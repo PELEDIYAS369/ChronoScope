@@ -6,6 +6,59 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-014: ESA Anomalies Dataset as the first real spacecraft telemetry; onset-order diagnosis
+
+**Date:** 2026-12-05
+
+**Status:** Accepted -- EXECUTED (code + tests); real run pending (EXP-008)
+
+**Context:** ChronoScope had never run on real spacecraft housekeeping
+telemetry -- the biggest gap for pilots, jobs and credibility (DEC-013). The
+ESA Anomalies Dataset is public, real, engineer-labelled telemetry.
+
+**Decision:**
+- New package src/chronoscope/spacecraft/ with esa_adb.py: ESAMission reads the
+  raw Zenodo layout (pickled channels/telecommands, labels.csv,
+  anomaly_types.csv, channels.csv, telecommands.csv); events group labels by ID
+  (Anomaly and Rare Event only; communication gaps skipped).
+- Diagnosis per event = DEC-003's first question, "which parameter deviated
+  first": robust-z onset order against each channel's own pre-event baseline,
+  telecommands in the look-back before the first deviation, optional PCMCI on
+  the event window (self-links dropped).
+- Read the RAW dataset, not ESA-ADB's preprocessed TimeEval CSVs: raw keeps
+  telecommand timestamps and every channel.
+
+**Alternatives considered:**
+- *NASA SMAP/MSL benchmark:* smaller, single-channel labels, also anonymised.
+  Kept as a later second dataset.
+- *Space-weather join on ESA-AD:* impossible -- the timelines are anonymised
+  (EXP-008). Moved to SatNOGS / CubeSat pilot data with real dates.
+
+**Consequences:** First spacecraft-level diagnosis capability. Onset order is
+evidence, not proof (sampling rate and sensitivity affect who "moves first");
+reports say so. pandas.read_pickle can execute code -- load only the official
+Zenodo files.
+
+## DEC-013: Go-to-market plan -- free pilots first, company after 3 customers
+
+**Date:** 2026-12-05
+
+**Status:** Accepted (plan; execution starts now)
+
+**Context:** The goal is a plan that makes ChronoScope useful for a career, sellable, and able to scale. ChronoScope has a validated causal engine on 10 years of DSCOVR data, but no run on real spacecraft telemetry, no customer, no company, and a solo founder (DEC-002).
+
+**Decision:**
+- ChronoScope doubles as portfolio proof for space-software roles while the business is validated.
+- Sales track: free pilots with university CubeSat teams -> paid investigations for small-sat startups (guess US$2-5k) -> monthly plan (guess US$500-2,000) -> insurer incident packages in year 2. Paid work starts only once the legal and company setup is in place.
+- Product next: ESA Anomaly Detection Benchmark adapter (first real spacecraft telemetry), README pilot offer, then the verifiable incident package + free verifier, cause query API, audit-chain link.
+- Targets: month 3 = 2 free pilots; month 12 = 3 paying customers + 1 co-founder committed.
+
+**Alternatives considered:**
+- *Sell the project/IP now:* rejected. No customers, revenue or team; the corpus is rebuilt from public data, so the price would be small.
+- *Compete on AI anomaly detection:* rejected. Crowded (Google + Aerospace Corp, MDA, ESA). Compete on cause explanation and verifiable evidence.
+
+**Consequences:** Next sessions focus on real-telemetry validation and pilot readiness, not new causal features. Prices and targets are untested guesses until pilots answer the price question.
+
 ## DEC-012: Honesty cleanup -- remove fabricated metrics from README and detector
 
 **Date:** 2026-06-13

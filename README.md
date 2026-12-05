@@ -1,6 +1,6 @@
 # ChronoScope
 
-![Tests](https://img.shields.io/badge/tests-511%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-522%20passing-brightgreen)
 ![Python](https://img.shields.io/badge/python-3.13-blue)
 ![Data](https://img.shields.io/badge/data-10yr%20DSCOVR%20corpus-orange)
 ![License](https://img.shields.io/badge/license-proprietary-red)
@@ -64,6 +64,37 @@ This is the core of the project and its novel contribution.
   explanation and a suggested action. *(This layer is rule-based, not a trained
   model; its confidence weights are hand-authored, not empirical success rates.)*
 - **Report** investigation summaries in structured JSON and Markdown.
+
+### 3. Spacecraft telemetry diagnosis — new, first real-data run in progress
+
+- Reads the public **ESA Anomalies Dataset** (real telemetry from ESA missions,
+  anomalies labelled by spacecraft operations engineers).
+- For each labelled event it answers the operator's first questions: **which
+  channel left its normal range first**, in what order the others followed, and
+  **which telecommands were sent just before** — then optionally runs causal
+  discovery on the event window.
+- Honest status: built and unit-tested on a synthetic mission; the run on the
+  full ESA mission data is logged as EXP-008 and not yet complete. Onset order is
+  evidence for a root cause, not proof.
+
+```bash
+python -m src.chronoscope.spacecraft.esa_adb --root <ESA-Mission1> --list
+python -m src.chronoscope.spacecraft.esa_adb --root <ESA-Mission1> --event <ID> --pcmci
+```
+
+---
+
+## Pilot program — free causal report for satellite teams
+
+Running a CubeSat or small satellite and seeing resets, power dips or attitude
+glitches you can't explain? Send us **1 to 3 months of housekeeping telemetry**
+(CSV or Parquet: timestamp plus one column per channel) and the **dates of the
+events** you care about. We send back a free report: which channel moved first,
+what followed, which commands came just before, and whether a space-weather
+storm was active at the time.
+
+Your data is used only for your report and is not shared. Contact:
+chronoscope.ai@gmail.com
 
 ---
 

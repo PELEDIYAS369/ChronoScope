@@ -1,9 +1,9 @@
 # ChronoScope — Current Status
 
-**Last updated:** 2026-06-13
-**Last session:** Completed the causal engine end-to-end. Attribution layer (DEC-011/EXP-007) plus a narrated demo (scripts/causal_demo.py) that runs the full pipeline on the corpus -- discovers Bz->Kp (scorecard PASS) and attributes the Gannon Kp-9 to sustained -59 nT southward Bz. Finished the honesty cleanup (DEC-012) across README, detector, API, and demos -- no fabricated metrics remain, guarded by a regression test. 511 tests, all committed and verified on remote.
+**Last updated:** 2026-12-05
+**Last session:** (1) Wrote the job / sales / scale plan (DEC-013). (2) Built the first real-spacecraft-telemetry path: src/chronoscope/spacecraft/esa_adb.py reads the ESA Anomalies Dataset and diagnoses each labelled event (which channel deviated first, telecommands just before it, optional PCMCI) -- DEC-014. 11 new tests, 522 passing. Finding: ESA anonymised the timelines, so ESA data cannot be joined with space weather (EXP-008).
 
-**Next session:** Build + cleanup are done; remaining work is *showing* it. (1) Make the repo public (currently private -> evidence invisible to reviewers). (2) Finalize + publish the write-up draft. (3) CDL application by July 10. (4) Remaining Phase 3 code (causal engine -> audit chain, REST API) and a pilot partner for real spacecraft housekeeping telemetry.
+**Next session:** (1) Utsav: download ESA-Mission1 from https://doi.org/10.5281/zenodo.12528696 (3.5 GB, put it on E:), then run `python -m src.chronoscope.spacecraft.esa_adb --root E:\ESA-AD\ESA-Mission1 --all --json exp008.json` and share the JSON -> fill EXP-008. (2) Claude: SatNOGS adapter for CubeSat telemetry with REAL dates -> space-weather cross-check. (3) README "Pilot" section + pilot email + CubeSat team list. (4) requirements.txt does not install cleanly: filelock==4.2.1 conflicts with safety 3.7.0 (needs filelock<4) -- pin filelock back to 3.x or bump safety.
 
 ---
 
@@ -12,7 +12,7 @@
 **Phase:** Phase 3 (production integration). Phase 1 (foundation) and Phase 2 (causal engine) complete; explanation generator + performance optimization done; audit-chain and REST API remaining.
 
 **Codebase health:**
-- 511 tests passing (was 501; +10 causal explanation/attribution)
+- 522 tests passing (+11 ESA spacecraft telemetry, 2026-12-05)
 - HAPI ingester column mapping verified (DEC-005)
 - Corpus storage layer implemented, unit-tested, AND populated with real data (DEC-004 fully executed)
 - **Historical DSCOVR corpus built: 271.4M MAG rows + 1.38M plasma rows across 3,601 days (2016-07-27 -> 2026-06-05), zero failed days**
@@ -175,7 +175,7 @@ If anything looks weird, paste the output back to me and we debug before buildin
 - ~~HAPI column verification.~~ Resolved by DEC-005.
 - ~~Post-2019 definitive plasma data.~~ Formalized in DEC-006: deferred to NOAA NCEI; corpus plasma intentionally stops at 2019-06-27 for now. MAG runs to present.
 - **ML cofounder timeline.** Same as last session.
-- **Pilot customer pipeline.** Same as last session.
+- **Pilot customer pipeline.** Plan in DEC-013: university CubeSat teams (free pilots) -> small-sat startups (paid) -> insurers (year 2).
 
 ---
 

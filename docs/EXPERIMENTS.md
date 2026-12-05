@@ -11,6 +11,42 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-008: First run on real spacecraft telemetry (ESA Anomalies Dataset)
+
+**Date:** 2026-12-05
+**Status:** PENDING -- tooling built and unit-tested; the real run needs the
+dataset on Utsav's machine (the build environment cannot reach Zenodo).
+
+**Question:** On real ESA mission telemetry with engineer-labelled anomalies,
+does the earliest-deviating channel match the labelled channels, how often does
+it lead the label start, and how often is it preceded by a telecommand?
+
+**Setup:**
+- Data: ESA Anomalies Dataset, Mission1 (76 channels, 698 telecommands, ~14
+  years, 3.51 GB compressed): https://doi.org/10.5281/zenodo.12528696
+- Tool: src/chronoscope/spacecraft/esa_adb.py (DEC-014). Per event: 6 h before /
+  1 h after, 30 s zero-order hold, robust z > 4 for 2 samples, telecommands in
+  the 30 min before the first deviation.
+- Run: python -m src.chronoscope.spacecraft.esa_adb --root <ESA-Mission1> --all --json exp008.json
+
+**Finding before the run (from the dataset paper):** ESA anonymised the
+timelines ("channel names, timelines, or types of measured values"), explicitly
+so that methods cannot "expect anomalies in specific times, e.g. during
+increased solar activity". So ESA-AD can NOT be joined with the DSCOVR corpus;
+the planned space-weather cross-check moves to a dataset with real dates
+(SatNOGS or a CubeSat pilot).
+
+**Results:** to fill in from exp008.json -- events, events_with_a_deviation,
+first_deviation_is_labelled_channel, first_deviation_before_label_start,
+telecommand_before_first_deviation, median_first_lead_seconds.
+
+**Synthetic check (unit test):** planted story -- telecommand at T-15 min,
+channel_1 drops at T-10 min, channel_2 follows at T+5 min, channel_3 unrelated.
+Recovered: first deviation channel_1 (9.5 min before label), then channel_2
+(5.5 min after), channel_3 quiet, TC_A flagged. 11 tests, 522 total passing.
+
+---
+
 ## EXP-007: Plasma-era discovery + first causal attribution of the Gannon storm
 
 **Date:** 2026-06-13
