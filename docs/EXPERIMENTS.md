@@ -24,15 +24,30 @@ storms (Kp >= 5) than in quiet time, per hour actually observed?
 present from SatNOGS DB, decoder "grbalpha", Kp from
 labels/geomagnetic/kp_ap.parquet, max gap 12 h.
 
-**Results:** to fill in from the analyze JSON.
+**Progress (2026-12-06):**
+- Fetch: SatNOGS DB rate-limits (HTTP 429, Retry-After ~45 s) and pages hold 25 frames, so the
+  full 2021-2026 history would take days. Fetched so far: 2021-03-22 -> 2021-04-30 (22,035 frames).
+  Now fetching +-4-day windows around 11 strong storms (Kp >= 7) in eras where housekeeping decodes.
+- Decodable coverage (samples of 200 frames): 2021-04 0/200 hk (but 862/22,035 over Mar-Apr 2021),
+  2022-06 102/200, 2023-06 2/200, 2024-05 0/200, 2025-06 57/200. 2023-May 2024 frames are mostly
+  CSP data packets (prefix 8DC333); all 171 satnogs-decoders were tried on 5 of them and none gives
+  real reset/uptime values (Fox parses header bytes as a constant 'reset_count 30833'). So the
+  2023-24 solar-max storms, including Gannon (2024-05-11), cannot be tested with this decoder.
+- Preliminary (Mar-Apr 2021 only): 862 frames, 44 resets, exposure 14 h storm / 813 h quiet,
+  0 storm vs 40 quiet resets (1.18/day quiet), ratio CI 0-5.6 -> 'Not enough data'.
+- Known flaw: COM and OBC packets alternate, and resets are compared only between consecutive
+  frames, so a reset whose fields sit in non-adjacent frames can be missed. Fix before the final run:
+  compare each counter with its own previous non-NaN value.
+
+**Results:** final numbers pending the storm-window fetch.
 
 ---
 
 ## EXP-008: First run on real spacecraft telemetry (ESA Anomalies Dataset)
 
 **Date:** 2026-12-05
-**Status:** COMPLETE (2026-12-06) -- see Results; key caveat: only labelled
-channels were scanned.
+**Status:** COMPLETE (2026-12-06) -- labelled-only run PASS on its own terms;
+all-channel rerun FAIL (root channel found at chance level). See both tables.
 
 **Question:** On real ESA mission telemetry with engineer-labelled anomalies,
 does the earliest-deviating channel match the labelled channels, how often does
@@ -88,6 +103,38 @@ channel ordering an engineer can check.
 3. Onset = robust z > 4 against the 6 h before; slow drifts may be missed or
    dated late. PCMCI was not run (--pcmci off).
 4. Timelines are anonymised, so none of this can be tied to space weather.
+
+**All-channel rerun (2026-12-06, `--all --all-channels`, all 76 channels
+compete; 196 events, ~2 h, no errors; data/exp008_allch.json, not committed):**
+
+| Metric | Labelled-only | All 76 channels |
+|---|---|---|
+| Events with a deviation | 180 | 196 |
+| First deviation is a labelled channel | 180 (by construction) | **37 / 196 (19%)** |
+| Chance level for that (random deviating channel) | -- | ~38.5 / 196 |
+| First deviation before the label start | 107 | 196 |
+| Median first-onset lead | -14.5 min | -29.7 min (quartiles -29.8 / -28.4) |
+| Telecommand in 30 min before first deviation | 73 | 63 |
+| Channels deviating per event (median) | -- | 35 of 76 |
+| Rank of the first labelled channel (median; top-3 / top-5) | -- | 7th (55 / 77 events) |
+
+**Verdict: FAIL for unaided root-channel finding.** Once all channels compete,
+the earliest-deviation rule picks a labelled channel no more often than chance
+(37 vs ~38.5 expected). The "leads by ~30 min" number is an artefact: onset
+search starts at label start - 30 min (`baseline_end_margin`), and with 76
+channels some channel almost always trips z > 4 at the first allowed sample
+(median 35 channels "deviate" per event; the same few channels -- 35, 27, 37 --
+are "first" again and again). The labelled-only median of -14.5 min is also
+floored by the same 30 min margin, so "labels start late" (above) is weaker
+than it looked.
+
+**What it means for ChronoScope:** a plain z > 4 "who moved first" rule is not
+a usable root-cause finder on a real 76-channel spacecraft. Needed next:
+per-channel noise calibration (z threshold chosen so each channel's false-onset
+rate in quiet windows is ~1%), a search window that can start earlier than
+-30 min, a quiet-window baseline (same rule on random non-event windows) to
+report lift over chance, and ranking by evidence (peak z, persistence) rather
+than by time alone. Re-test EXP-008 against the 37/196 chance-level baseline.
 
 **Synthetic check (unit test):** planted story -- telecommand at T-15 min,
 channel_1 drops at T-10 min, channel_2 follows at T+5 min, channel_3 unrelated.
