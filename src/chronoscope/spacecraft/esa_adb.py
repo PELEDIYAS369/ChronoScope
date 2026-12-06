@@ -89,6 +89,14 @@ class ChannelOnset:
     peak_z: float
     lead_seconds: float | None  # onset - event.start; negative = before the label starts
     labelled: bool  # True if engineers labelled this channel as part of the event
+    threshold: float = float("nan")  # z threshold used for this channel (per-channel when calibrated)
+
+    @property
+    def evidence(self) -> float:
+        """Peak |z| relative to the channel's own threshold (>1 = deviated)."""
+        if not np.isfinite(self.threshold) or self.threshold <= 0:
+            return float("nan")
+        return self.peak_z / self.threshold
 
 
 @dataclass
@@ -305,16 +313,30 @@ def _read_series(path: Path, name: str, start, end) -> pd.Series:
 
 def onset_order(window: pd.DataFrame, event_start: pd.Timestamp, *,
                 labelled: tuple[str, ...] = (), baseline_end_margin: pd.Timedelta = pd.Timedelta(minutes=30),
-                k: float = 4.0, min_run: int = 2) -> list[ChannelOnset]:
+                k: float = 4.0, min_run: int = 2, calibrate: bool = False,
+                calib_frac: float = 0.3, calib_margin: float = 1.25,
+                rank: str = "time") -> list[ChannelOnset]:
     """
-    Rank channels by when they first left their own baseline.
+    Rank channels by when (or how strongly) they left their own baseline.
 
     Baseline = samples before ``event_start - baseline_end_margin``. A channel's
     onset is the first time at or after the baseline end where its robust
-    z-score (median / 1.4826*MAD) exceeds ``k`` for ``min_run`` consecutive
-    samples. Channels flat over the baseline count any change as a deviation.
-    Channels that never deviate get onset None and sort last.
+    z-score (median / 1.4826*MAD) exceeds its threshold for ``min_run``
+    consecutive samples. Channels flat over the baseline count any change as a
+    deviation. Channels that never deviate get onset None and sort last.
+
+    calibrate=True (DEC-016): the baseline is split; the median/MAD come from the
+    first (1 - calib_frac) and the last ``calib_frac`` is a quiet hold-out. Each
+    channel's threshold becomes max(k, calib_margin * the highest z it sustained
+    for ``min_run`` samples in the hold-out), so a channel that is routinely
+    noisy must exceed its own normal noise before it counts. This stops noisy
+    channels from "deviating first" at the edge of the search window (EXP-008).
+
+    rank="time" orders deviating channels by onset; rank="evidence" by peak z
+    relative to the channel's threshold (strongest departure first).
     """
+    if rank not in ("time", "evidence"):
+        raise ValueError("rank must be 'time' or 'evidence'")
     baseline_end = event_start - baseline_end_margin
     results = []
     for ch in window.columns:
@@ -324,27 +346,47 @@ def onset_order(window: pd.DataFrame, event_start: pd.Timestamp, *,
         if base.empty or after.dropna().empty:
             results.append(ChannelOnset(ch, None, float("nan"), None, ch in labelled))
             continue
-        med = float(base.median())
-        scale = 1.4826 * float((base - med).abs().median())
-        if not np.isfinite(scale) or scale == 0:
-            scale = float(base.std(ddof=0))
-        if not np.isfinite(scale) or scale == 0:
-            scale = max(abs(med), 1.0) * 1e-9  # flat baseline: any change is a deviation
+        fit, hold = base, None
+        if calibrate and len(base) >= 10:
+            cut = int(len(base) * (1 - calib_frac))
+            fit, hold = base.iloc[:cut], base.iloc[cut:]
+        med, scale = _robust_center_scale(fit)
+        thr = k
+        if hold is not None and len(hold) >= min_run:
+            zc = ((hold - med) / scale).abs()
+            sustained = float(zc.rolling(min_run).min().max())
+            if np.isfinite(sustained):
+                thr = max(k, calib_margin * sustained)
         z = ((after - med) / scale).abs()
-        hot = (z > k).astype(int)
+        hot = (z > thr).astype(int)
         run = hot.groupby((hot != hot.shift()).cumsum()).cumsum() * hot
         hit = run[run >= min_run]
         peak = float(np.nanmax(z.to_numpy())) if z.notna().any() else float("nan")
+        peak = min(peak, 1e6)
         if hit.empty:
-            results.append(ChannelOnset(ch, None, min(peak, 1e6), None, ch in labelled))
+            results.append(ChannelOnset(ch, None, peak, None, ch in labelled, thr))
             continue
         # onset = start of the first qualifying run
         pos = after.index.get_loc(hit.index[0]) - (min_run - 1)
         onset = after.index[max(pos, 0)]
         lead = (onset - event_start).total_seconds()
-        results.append(ChannelOnset(ch, onset, min(peak, 1e6), lead, ch in labelled))
-    results.sort(key=lambda o: (o.onset is None, o.onset or pd.Timestamp.max, -o.peak_z))
+        results.append(ChannelOnset(ch, onset, peak, lead, ch in labelled, thr))
+    if rank == "time":
+        results.sort(key=lambda o: (o.onset is None, o.onset or pd.Timestamp.max, -o.peak_z))
+    else:
+        results.sort(key=lambda o: (o.onset is None, -(o.evidence if np.isfinite(o.evidence) else 0.0),
+                                    o.onset or pd.Timestamp.max))
     return results
+
+
+def _robust_center_scale(base: pd.Series) -> tuple[float, float]:
+    med = float(base.median())
+    scale = 1.4826 * float((base - med).abs().median())
+    if not np.isfinite(scale) or scale == 0:
+        scale = float(base.std(ddof=0))
+    if not np.isfinite(scale) or scale == 0:
+        scale = max(abs(med), 1.0) * 1e-9  # flat baseline: any change is a deviation
+    return med, scale
 
 
 def diagnose_event(mission: ESAMission, event: AnomalyEvent | str, *,
@@ -354,13 +396,16 @@ def diagnose_event(mission: ESAMission, event: AnomalyEvent | str, *,
                    freq: str = "30s", k: float = 4.0,
                    tc_lookback: pd.Timedelta = pd.Timedelta(minutes=30),
                    tc_min_priority: int | None = None,
-                   pcmci: bool = False, tau_max: int = 5) -> EventDiagnosis:
+                   pcmci: bool = False, tau_max: int = 5,
+                   search_lead: pd.Timedelta = pd.Timedelta(minutes=30),
+                   calibrate: bool = False, rank: str = "time") -> EventDiagnosis:
     """Full diagnosis of one event (see module docstring)."""
     if isinstance(event, str):
         event = mission.event(event)
     channels = list(event.channels) + [c for c in (context_channels or []) if c not in event.channels]
     win = mission.window(event, channels=channels, before=before, after=after, freq=freq)
-    onsets = onset_order(win, event.start, labelled=event.channels, k=k)
+    onsets = onset_order(win, event.start, labelled=event.channels, k=k,
+                         baseline_end_margin=search_lead, calibrate=calibrate, rank=rank)
 
     first = next((o for o in onsets if o.onset is not None), None)
     anchor = first.onset if first is not None else event.start
@@ -406,6 +451,18 @@ def summarize_diagnoses(diags: list[EventDiagnosis]) -> dict:
     multi = [d for d in diags if len(d.event.channels) >= 2]
     multi_onset = [d for d in multi if sum(o.onset is not None for o in d.onsets) >= 2]
     leads = [d.first.lead_seconds for d in with_onset if d.first.lead_seconds is not None]
+    # chance level: a random pick among each event's deviating channels
+    chance = 0.0
+    ranks = []
+    n_dev = []
+    for d in diags:
+        dev = [o for o in d.onsets if o.onset is not None]
+        n_dev.append(len(dev))
+        if dev:
+            chance += sum(o.labelled for o in dev) / len(dev)
+            r = next((i + 1 for i, o in enumerate(dev) if o.labelled), None)
+            if r is not None:
+                ranks.append(r)
     return {
         "events": n,
         "events_with_a_deviation": len(with_onset),
@@ -415,7 +472,39 @@ def summarize_diagnoses(diags: list[EventDiagnosis]) -> dict:
         "multi_channel_events": len(multi),
         "multi_channel_events_with_ordering": len(multi_onset),
         "median_first_lead_seconds": float(np.median(leads)) if leads else None,
+        "chance_expected_first_labelled": round(chance, 1),
+        "median_channels_deviating": float(np.median(n_dev)) if n_dev else None,
+        "labelled_rank_median": float(np.median(ranks)) if ranks else None,
+        "labelled_in_top3": sum(r <= 3 for r in ranks),
+        "labelled_in_top5": sum(r <= 5 for r in ranks),
     }
+
+
+def null_events(mission: ESAMission, n: int, *, length: pd.Timedelta = pd.Timedelta(minutes=30),
+                guard: pd.Timedelta = pd.Timedelta(hours=12), seed: int = 0,
+                max_tries: int = 100_000) -> list[AnomalyEvent]:
+    """
+    Random quiet pseudo-events: windows with no label of any kind within
+    ``guard``. Running the same diagnosis on them measures how often the rule
+    "finds" deviations where engineers saw nothing (the false-alarm baseline).
+    """
+    labels = mission._labels
+    lo, hi = labels["StartTime"].min(), labels["EndTime"].max()
+    if pd.isna(lo) or pd.isna(hi) or hi <= lo:
+        return []
+    rng = np.random.default_rng(seed)
+    span = (hi - lo).total_seconds()
+    starts, ends = labels["StartTime"].to_numpy(), labels["EndTime"].to_numpy()
+    out = []
+    tries = 0
+    while len(out) < n and tries < max_tries:
+        tries += 1
+        s = (lo + pd.Timedelta(seconds=float(rng.uniform(0, span)))).floor("30s")
+        a, b = (s - guard).to_datetime64(), (s + length + guard).to_datetime64()
+        if ((starts <= b) & (ends >= a)).any():
+            continue
+        out.append(AnomalyEvent(f"null_{len(out) + 1}", "Null", (), s, s + length))
+    return out
 
 
 # --------------------------------------------------------------------------- #
@@ -441,6 +530,16 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--all-channels", action="store_true",
                    help="Scan every mission channel, not only the labelled ones, so unlabelled "
                         "channels compete for the first deviation (slower).")
+    p.add_argument("--calibrate", action="store_true",
+                   help="Per-channel thresholds from a quiet hold-out of the baseline (DEC-016).")
+    p.add_argument("--search-lead", default="30min",
+                   help="Start looking for onsets this long before the label start (default 30min).")
+    p.add_argument("--rank", choices=["time", "evidence"], default="time",
+                   help="Order deviating channels by onset time or by strength vs own threshold.")
+    p.add_argument("--null", type=int, default=0,
+                   help="With --all: also diagnose N random quiet windows (false-alarm baseline).")
+    p.add_argument("--null-guard", default="12h",
+                   help="A quiet window must be this far from any label (default 12h).")
     p.add_argument("--json", default=None, help="Write results to this JSON file.")
     args = p.parse_args(argv)
 
@@ -456,7 +555,8 @@ def main(argv: list[str] | None = None) -> None:
 
     kw = dict(before=pd.Timedelta(args.before), after=pd.Timedelta(args.after), freq=args.freq,
               k=args.k, tc_lookback=pd.Timedelta(args.tc_lookback),
-              tc_min_priority=args.tc_min_priority, pcmci=args.pcmci)
+              tc_min_priority=args.tc_min_priority, pcmci=args.pcmci,
+              search_lead=pd.Timedelta(args.search_lead), calibrate=args.calibrate, rank=args.rank)
     if args.all_channels:
         kw["context_channels"] = list(mission.channels)
     events = [mission.event(args.event)] if args.event else mission.events()[: args.limit]
@@ -474,9 +574,30 @@ def main(argv: list[str] | None = None) -> None:
         print("-" * 64)
         for key, val in summarize_diagnoses(diags).items():
             print(f"{key:<40} {val}")
+    null_summary = None
+    if args.null and not args.event:
+        nkw = dict(kw)
+        nkw["context_channels"] = nkw.get("context_channels") or list(mission.channels)
+        nulls = []
+        for ev in null_events(mission, args.null, guard=pd.Timedelta(args.null_guard)):
+            try:
+                nulls.append(diagnose_event(mission, ev, **nkw))
+            except Exception as exc:
+                print(f"null {ev.event_id}: FAILED ({exc})")
+        n_dev = [sum(o.onset is not None for o in d.onsets) for d in nulls]
+        null_summary = {
+            "null_windows": len(nulls),
+            "null_with_a_deviation": sum(x > 0 for x in n_dev),
+            "null_median_channels_deviating": float(np.median(n_dev)) if n_dev else None,
+        }
+        print("-" * 64)
+        for key, val in null_summary.items():
+            print(f"{key:<40} {val}")
     if args.json:
-        payload = {"mission": mission.root.name, "settings": {k: str(v) for k, v in kw.items()},
-                   "summary": summarize_diagnoses(diags), "events": [d.to_dict() for d in diags]}
+        payload = {"mission": mission.root.name,
+                   "settings": {k: (f"{len(v)} channels" if isinstance(v, list) else str(v)) for k, v in kw.items()},
+                   "summary": summarize_diagnoses(diags), "null": null_summary,
+                   "events": [d.to_dict() for d in diags]}
         Path(args.json).write_text(json.dumps(payload, indent=2))
         print(f"saved: {args.json}")
 

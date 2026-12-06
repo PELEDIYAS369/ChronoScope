@@ -17,6 +17,7 @@ from src.chronoscope.spacecraft.esa_adb import (
     ESAMission,
     diagnose_event,
     main,
+    null_events,
     onset_order,
     summarize_diagnoses,
 )
@@ -191,3 +192,87 @@ def test_pcmci_on_window(mission_root):
     assert isinstance(d.causal_edges, list)
     for e in d.causal_edges:
         assert {"source", "target", "lag", "strength", "p"} <= set(e)
+
+
+# --------------------------------------------------------------------------- #
+# DEC-016: calibrated thresholds, evidence ranking, chance and null baselines
+# --------------------------------------------------------------------------- #
+
+
+def _noisy_window(seed=1):
+    """'noisy' is a quantised channel that blips every 15 min (incl. right at the
+    search start); 'cause' steps at T-5 min. Mirrors EXP-008's failure mode."""
+    rng = np.random.default_rng(seed)
+    idx = pd.date_range("2003-01-01", periods=6 * 120 + 120, freq="30s")
+    t0 = idx[6 * 120]
+    noisy = np.full(len(idx), 10.0)
+    for start in range(1, len(idx) - 2, 30):  # 2-sample blip every 15 min
+        noisy[start:start + 2] += 1.0
+    cause = rng.normal(0, 1, len(idx))
+    cause[idx >= t0 - pd.Timedelta(minutes=5)] += 25
+    return pd.DataFrame({"noisy": noisy, "cause": cause}, index=idx), t0
+
+
+def test_uncalibrated_noisy_channel_wins_by_time():
+    win, t0 = _noisy_window()
+    onsets = onset_order(win, t0, labelled=("cause",))
+    assert onsets[0].channel == "noisy"  # the EXP-008 failure mode
+
+
+def test_calibration_suppresses_noisy_channel():
+    win, t0 = _noisy_window()
+    onsets = onset_order(win, t0, labelled=("cause",), calibrate=True)
+    first = onsets[0]
+    assert first.channel == "cause"
+    assert first.lead_seconds == pytest.approx(-300, abs=60)
+    noisy = next(o for o in onsets if o.channel == "noisy")
+    assert noisy.threshold > 4  # raised to its own normal noise level
+    assert first.evidence > 1
+
+
+def test_rank_by_evidence():
+    win, t0 = _noisy_window()
+    onsets = onset_order(win, t0, labelled=("cause",), rank="evidence")
+    assert onsets[0].channel == "cause"
+    with pytest.raises(ValueError):
+        onset_order(win, t0, rank="bogus")
+
+
+def test_summary_chance_and_rank(mission_root):
+    m = ESAMission(mission_root)
+    d = diagnose_event(m, "id_1", context_channels=["channel_3"])
+    s = summarize_diagnoses([d])
+    # both deviating channels are labelled -> chance of a labelled first pick = 1
+    assert s["chance_expected_first_labelled"] == 1.0
+    assert s["labelled_rank_median"] == 1.0
+    assert s["labelled_in_top3"] == 1
+    assert s["median_channels_deviating"] == 2.0
+
+
+def test_search_lead_moves_the_search_window(mission_root):
+    m = ESAMission(mission_root)
+    d = diagnose_event(m, "id_1", search_lead=pd.Timedelta(hours=2), calibrate=True)
+    assert d.first.channel == "channel_1"
+    assert d.first.lead_seconds == pytest.approx(-600, abs=90)
+
+
+def test_null_events_avoid_labels(mission_root):
+    m = ESAMission(mission_root)
+    nulls = null_events(m, 3, guard=pd.Timedelta(minutes=10), seed=4)
+    labels = pd.read_csv(mission_root / "labels.csv")
+    for ev in nulls:
+        assert ev.category == "Null" and ev.channels == ()
+        for _, row in labels.iterrows():
+            s = pd.Timestamp(row["StartTime"]).tz_localize(None) if pd.Timestamp(row["StartTime"]).tzinfo else pd.Timestamp(row["StartTime"])
+            e = pd.Timestamp(row["EndTime"])
+            e = e.tz_localize(None) if e.tzinfo else e
+            assert not (s <= ev.end + pd.Timedelta(minutes=10) and e >= ev.start - pd.Timedelta(minutes=10))
+
+
+def test_cli_null_and_calibrate(mission_root, tmp_path):
+    out = tmp_path / "null.json"
+    main(["--root", str(mission_root), "--all", "--calibrate", "--rank", "evidence",
+          "--search-lead", "1h", "--null", "2", "--null-guard", "5min", "--json", str(out)])
+    payload = json.loads(out.read_text())
+    assert payload["null"]["null_windows"] >= 1
+    assert payload["events"][0]["first_deviation"] == "channel_1"

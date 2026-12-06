@@ -6,6 +6,35 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-016: Calibrated per-channel thresholds + chance/null baselines for onset diagnosis
+
+**Date:** 2026-12-06
+
+**Status:** Accepted -- EXECUTED (code + tests); real re-test pending (EXP-010)
+
+**Context:** EXP-008's all-channel rerun showed the plain z > 4 "who moved
+first" rule finds the labelled channel at chance level (37/196 vs ~38.5):
+noisy and quantised channels trip at the first sample of the search window.
+
+**Decision (src/chronoscope/spacecraft/esa_adb.py):**
+- `--calibrate`: split each channel's pre-event baseline; fit median/MAD on the
+  first 70%, and set the channel's threshold to max(k, 1.25 x the highest z it
+  sustained in the quiet last 30%). A channel must beat its own normal noise.
+- `--rank evidence`: order deviating channels by peak z / own threshold, not by
+  time alone. Every onset now carries its threshold, so both rankings can be
+  recomputed from the JSON.
+- `--search-lead`: start looking earlier than 30 min before the label.
+- Summary reports the chance level (expected labelled-first picks if a
+  deviating channel were chosen at random), the labelled channel's rank
+  (median, top-3, top-5) and channels deviating per event.
+- `--null N`: the same diagnosis on N random windows at least 12 h from any
+  label, giving the false-alarm baseline.
+
+**Consequences:** Results are now reported as lift over chance and over quiet
+windows, not as raw counts. Success bar for EXP-010: first-labelled clearly
+above the chance line, and far fewer deviating channels in null windows than
+in real events.
+
 ## DEC-015: SatNOGS CubeSat telemetry for the space-weather link; resets vs Kp as the first test
 
 **Date:** 2026-12-06
