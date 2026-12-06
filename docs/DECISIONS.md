@@ -6,6 +6,26 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-017: Pool satellites within satellite x month strata, with an exact conditional CI
+
+**Date:** 2026-12-06
+
+**Status:** Accepted -- EXECUTED (src/chronoscope/spacecraft/storm_pool.py, 10 tests)
+
+**Context:** GRBAlpha alone had 5 resets in storms. Its crude ratio (0.43) was
+misleading because resets became rare just as solar maximum brought more storms.
+
+**Decision:** Compare storm and quiet time only within the same satellite and
+month. Given a stratum's total resets, the storm share is binomial and does not
+depend on that stratum's rate; the sum over strata gives an exact CI.
+
+**Alternatives considered:** crude pooling (confounded); Poisson regression with
+stratum fixed effects (same estimate, but approximate CI at these small counts).
+
+**Consequences:** Months without both storm and quiet time, or without resets,
+add nothing, so the CI honestly reflects how little data informs the answer.
+Bursts still make it too narrow; a one-reset-per-24 h check is always reported.
+
 ## DEC-016: Calibrated per-channel thresholds + chance/null baselines for onset diagnosis
 
 **Date:** 2026-12-06

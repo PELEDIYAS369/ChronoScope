@@ -11,6 +11,31 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-011: Pooled storm-vs-quiet reset rates over several CubeSats
+
+**Date:** 2026-12-06
+**Status:** IN PROGRESS -- plan below committed before any new satellite's storm
+results were computed.
+
+**Question:** Pooled over several satellites, do resets happen more often during
+geomagnetic storms? EXP-009 alone could not exclude an effect of up to ~3x.
+
+**Plan (fixed in advance):**
+- Satellites: 5-10 from SatNOGS DB with a decodable reset counter or uptime clock
+  and frames covering 2023-2025. Chosen on counter quality and coverage only,
+  sampled on fixed neutral dates. Commissioning reset loops are cut using the
+  counter alone, without looking at Kp. GRBAlpha (EXP-009) is included, and the
+  pool is also reported without it because its result is already known.
+- Primary: Kp >= 5, gaps <= 12 h, one counter per satellite, common rate ratio
+  stratified by satellite x month, exact conditional 95% CI (DEC-017).
+- Secondary: Kp >= 6; one reset per 24 h; leave-one-satellite-out.
+- Reading: CI above 1 = storms raise resets; CI below 1 = fewer; otherwise no
+  detectable effect, and the upper limit is the largest effect not ruled out.
+
+**Results:** pending.
+
+---
+
 ## EXP-010: Calibrated onset diagnosis on ESA-Mission1 (re-test of EXP-008)
 
 **Date:** 2026-12-06
