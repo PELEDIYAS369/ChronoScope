@@ -31,8 +31,8 @@ labels/geomagnetic/kp_ap.parquet, max gap 12 h.
 ## EXP-008: First run on real spacecraft telemetry (ESA Anomalies Dataset)
 
 **Date:** 2026-12-05
-**Status:** PENDING -- tooling built and unit-tested; the real run needs the
-dataset on Utsav's machine (the build environment cannot reach Zenodo).
+**Status:** COMPLETE (2026-12-06) -- see Results; key caveat: only labelled
+channels were scanned.
 
 **Question:** On real ESA mission telemetry with engineer-labelled anomalies,
 does the earliest-deviating channel match the labelled channels, how often does
@@ -53,9 +53,41 @@ increased solar activity". So ESA-AD can NOT be joined with the DSCOVR corpus;
 the planned space-weather cross-check moves to a dataset with real dates
 (SatNOGS or a CubeSat pilot).
 
-**Results:** to fill in from exp008.json -- events, events_with_a_deviation,
-first_deviation_is_labelled_channel, first_deviation_before_label_start,
-telecommand_before_first_deviation, median_first_lead_seconds.
+**Run (2026-12-06):** Utsav's machine, default settings, 196 events, 76
+channels, 698 TCs, no errors. JSON: data/exp008.json (not committed).
+
+**Results:**
+
+| Metric | Value |
+|---|---|
+| Diagnosable events (118 Anomaly, 78 Rare Event) | 196 |
+| Events with a deviation (robust z > 4) | 180 (92%) |
+| First deviation is a labelled channel | 180 / 180 (tautological, see caveat 1) |
+| First deviation before the label start | 107 / 180 (59%) |
+| Telecommand in the 30 min before the first deviation | 73 / 180 (41%) |
+| -- Rare Events / Anomalies | 58 / 74 (78%) vs 21 / 106 (20%) |
+| Multi-channel events / with >= 2 onsets (an ordering) | 164 / 148 |
+| First-onset lead vs label start: median (quartiles) | -14.5 min (-26.5, +0.3) |
+| First onset within +-30 min of the label start | 175 / 180 |
+
+**What it means:** On real ESA telemetry the onset-order tool finds a clear
+deviation in 92% of labelled events, and in most of them it starts a few
+minutes to half an hour *before* the engineers' label begins -- i.e. labels
+tend to start slightly late, and the tool can point at where the event really
+began. Rare Events are mostly commanded (78% have a telecommand just before),
+while Anomalies mostly are not (20%), so "was it commanded?" is a cheap, useful
+first triage question. For 148 multi-channel events the tool gives an explicit
+channel ordering an engineer can check.
+
+**Caveats (honest):**
+1. Only the labelled channels are scanned (no context channels), so "first
+   deviation is labelled" is true by construction. Scanning all 76 channels is
+   the real test of whether the tool would find the right channel unaided.
+2. "Telecommand before" is co-occurrence in a 30 min window, not causation; no
+   baseline rate of TCs in random 30 min windows yet.
+3. Onset = robust z > 4 against the 6 h before; slow drifts may be missed or
+   dated late. PCMCI was not run (--pcmci off).
+4. Timelines are anonymised, so none of this can be tied to space weather.
 
 **Synthetic check (unit test):** planted story -- telecommand at T-15 min,
 channel_1 drops at T-10 min, channel_2 follows at T+5 min, channel_3 unrelated.
