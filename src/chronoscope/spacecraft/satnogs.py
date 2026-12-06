@@ -175,29 +175,36 @@ def detect_resets(df: pd.DataFrame, *, uptime_cols: list[str] | None = None,
     """
     Resets between consecutive frames.
 
-    A reset is flagged between frames i-1 and i when any uptime column drops,
-    or any reset/boot counter rises. Several signals in the same gap count as
-    one reset. Returns columns: t_prev, t, evidence.
+    Each counter is compared with its OWN previous reading (frames of other
+    packet types, where it is missing, are skipped), so interleaved packet
+    types (e.g. COM and OBC beacons) do not hide resets. A reset seen at frame
+    i is placed in the gap between frames i-1 and i. A drop in any uptime
+    column or a rise in any reset/boot counter counts; several signals at the
+    same frame count as one reset. A change must be confirmed by the counter's
+    next reading not falling back below the new value (filters single corrupted
+    frames). Returns columns: t_prev, t, evidence.
     """
     auto_up, auto_rs = _auto_columns(df)
     uptime_cols = auto_up if uptime_cols is None else uptime_cols
     reset_cols = auto_rs if reset_cols is None else reset_cols
     if not uptime_cols and not reset_cols:
         raise ValueError("no uptime or reset counter columns found; pass them explicitly")
-    out = []
     times = df.index
-    for i in range(1, len(df)):
-        why = []
-        for c in uptime_cols:
-            a, b = df[c].iloc[i - 1], df[c].iloc[i]
-            if pd.notna(a) and pd.notna(b) and b < a:
-                why.append(f"{c} {a:g}->{b:g}")
-        for c in reset_cols:
-            a, b = df[c].iloc[i - 1], df[c].iloc[i]
-            if pd.notna(a) and pd.notna(b) and b > a:
-                why.append(f"{c} {a:g}->{b:g}")
-        if why:
-            out.append({"t_prev": times[i - 1], "t": times[i], "evidence": "; ".join(why)})
+    why: dict[int, list[str]] = {}
+    for cols, is_reset in ((uptime_cols, lambda a, b: b < a), (reset_cols, lambda a, b: b > a)):
+        for c in cols:
+            pos = np.flatnonzero(df[c].notna().to_numpy())
+            vals = df[c].to_numpy()[pos]
+            for j in range(1, len(pos)):
+                a, b = vals[j - 1], vals[j]
+                # confirmed by the next reading of the same counter (a single corrupted
+                # frame that jumps and comes back is not a reset)
+                if j + 1 < len(pos) and vals[j + 1] < b:
+                    continue
+                if is_reset(a, b):
+                    why.setdefault(int(pos[j]), []).append(f"{c} {a:g}->{b:g}")
+    out = [{"t_prev": times[i - 1], "t": times[i], "evidence": "; ".join(why[i])}
+           for i in sorted(why) if i > 0]
     return pd.DataFrame(out, columns=["t_prev", "t", "evidence"])
 
 

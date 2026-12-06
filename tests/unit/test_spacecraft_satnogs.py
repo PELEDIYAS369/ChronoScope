@@ -82,6 +82,26 @@ def test_detect_resets_uptime_and_counter():
         detect_resets(pd.DataFrame({"batt": [1.0]}, index=idx[:1]))
 
 
+def test_detect_resets_across_interleaved_packet_types():
+    # COM and OBC beacons alternate; each counter only exists in its own packet type.
+    idx = pd.date_range("2024-01-01", periods=6, freq="h", tz="UTC")
+    df = pd.DataFrame({
+        "reset_count": [5, np.nan, 5, np.nan, 6, np.nan],       # COM: rises at frame 4
+        "obc_uptime_rst": [np.nan, 100, np.nan, 50, np.nan, 80],  # OBC: drops at frame 3
+    }, index=idx)
+    r = detect_resets(df)
+    assert list(r["t"]) == [idx[3], idx[4]]
+    assert list(r["t_prev"]) == [idx[2], idx[3]]
+    assert "obc_uptime_rst 100->50" in r.iloc[0]["evidence"]
+
+
+def test_detect_resets_ignores_single_corrupted_frame():
+    idx = pd.date_range("2024-01-01", periods=5, freq="h", tz="UTC")
+    df = pd.DataFrame({"reset_count": [81, 6527, 81, 82, 82]}, index=idx)
+    r = detect_resets(df)
+    assert list(r["t"]) == [idx[3]]  # the 6527 spike is not a reset; 81->82 is
+
+
 def test_max_kp_includes_running_block():
     kp = _kp()
     t0 = pd.Timestamp("2024-05-11T01:00:00Z")
