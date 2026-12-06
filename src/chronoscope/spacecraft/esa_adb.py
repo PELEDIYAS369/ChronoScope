@@ -438,6 +438,9 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--tc-lookback", default="30min", help="Telecommand look-back before the first deviation.")
     p.add_argument("--tc-min-priority", type=int, default=None)
     p.add_argument("--pcmci", action="store_true", help="Also run PCMCI on the event window (needs tigramite).")
+    p.add_argument("--all-channels", action="store_true",
+                   help="Scan every mission channel, not only the labelled ones, so unlabelled "
+                        "channels compete for the first deviation (slower).")
     p.add_argument("--json", default=None, help="Write results to this JSON file.")
     args = p.parse_args(argv)
 
@@ -454,6 +457,8 @@ def main(argv: list[str] | None = None) -> None:
     kw = dict(before=pd.Timedelta(args.before), after=pd.Timedelta(args.after), freq=args.freq,
               k=args.k, tc_lookback=pd.Timedelta(args.tc_lookback),
               tc_min_priority=args.tc_min_priority, pcmci=args.pcmci)
+    if args.all_channels:
+        kw["context_channels"] = list(mission.channels)
     events = [mission.event(args.event)] if args.event else mission.events()[: args.limit]
     diags = []
     for i, ev in enumerate(events, 1):

@@ -171,6 +171,19 @@ def test_cli_list_event_and_json(mission_root, tmp_path, capsys):
     assert payload["events"][0]["first_deviation"] == "channel_1"
 
 
+def test_cli_all_channels_scans_unlabelled(mission_root, tmp_path):
+    out = tmp_path / "diag_all.json"
+    main(["--root", str(mission_root), "--all", "--json", str(out)])
+    labelled_only = {o["channel"] for o in json.loads(out.read_text())["events"][0]["onsets"]}
+    assert "channel_3" not in labelled_only
+    main(["--root", str(mission_root), "--all", "--all-channels", "--json", str(out)])
+    payload = json.loads(out.read_text())
+    onsets = {o["channel"]: o for o in payload["events"][0]["onsets"]}
+    assert "channel_3" in onsets and onsets["channel_3"]["labelled"] is False
+    assert payload["events"][0]["first_deviation"] == "channel_1"
+    assert "context_channels" in payload["settings"]
+
+
 def test_pcmci_on_window(mission_root):
     pytest.importorskip("tigramite")
     m = ESAMission(mission_root)
