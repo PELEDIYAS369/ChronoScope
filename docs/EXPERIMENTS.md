@@ -66,32 +66,65 @@ mission, then tested once on the rest.
 ## EXP-009: Do GRBAlpha's resets cluster in geomagnetic storms?
 
 **Date:** 2026-12-06
-**Status:** PENDING -- tooling built and unit-tested (10 tests); real run on
-Utsav's machine.
+**Status:** COMPLETE -- **NULL RESULT** (no detectable storm effect; large effects
+not seen, modest ones not excluded)
 
 **Question:** Is GRBAlpha's (NORAD 47959) reset rate higher during geomagnetic
-storms (Kp >= 5) than in quiet time, per hour actually observed?
+storms than in quiet time, per hour actually observed?
 
-**Setup:** src/chronoscope/spacecraft/satnogs.py (DEC-015). Frames 2021-04-01 ->
-present from SatNOGS DB, decoder "grbalpha", Kp from
-labels/geomagnetic/kp_ap.parquet, max gap 12 h.
+**Data:** Full SatNOGS DB export (3.48 GB): 9,650,141 frames, 100,856 unique
+decoded with the grbalpha decoder, 2021-03-22 -> 2025-06-09 (none decoded later).
 
-**Progress (2026-12-06):**
-- Fetch: SatNOGS DB rate-limits (HTTP 429, Retry-After ~45 s) and pages hold 25 frames, so the
-  full 2021-2026 history would take days. Fetched so far: 2021-03-22 -> 2021-04-30 (22,035 frames).
-  Now fetching +-4-day windows around 11 strong storms (Kp >= 7) in eras where housekeeping decodes.
-- Decodable coverage (samples of 200 frames): 2021-04 0/200 hk (but 862/22,035 over Mar-Apr 2021),
-  2022-06 102/200, 2023-06 2/200, 2024-05 0/200, 2025-06 57/200. 2023-May 2024 frames are mostly
-  CSP data packets (prefix 8DC333); all 171 satnogs-decoders were tried on 5 of them and none gives
-  real reset/uptime values (Fox parses header bytes as a constant 'reset_count 30833'). So the
-  2023-24 solar-max storms, including Gannon (2024-05-11), cannot be tested with this decoder.
-- Preliminary (Mar-Apr 2021 only): 862 frames, 44 resets, exposure 14 h storm / 813 h quiet,
-  0 storm vs 40 quiet resets (1.18/day quiet), ratio CI 0-5.6 -> 'Not enough data'.
-- Known flaw: COM and OBC packets alternate, and resets are compared only between consecutive
-  frames, so a reset whose fields sit in non-adjacent frames can be missed. Fix before the final run:
-  compare each counter with its own previous non-NaN value.
+| Year | Decoded frames | With reset_count | Days with reset_count |
+|---|---|---|---|
+| 2021 (from 22 Mar) | 10,162 | 4,562 | 283 |
+| 2022 | 23,970 | 12,956 | 365 |
+| 2023 | 30,744 | 16,579 | 365 |
+| 2024 | 24,324 | 12,898 | 366 |
+| 2025 (to 9 Jun) | 11,656 | 6,171 | 160 |
 
-**Results:** final numbers pending the storm-window fetch.
+Most raw frames do not decode, but beacons are interleaved with them all the way
+through. CORRECTION: an earlier note here, based on samples of 200 frames, said
+2023-24 could not be tested. That was wrong; solar maximum is well covered.
+
+**Method:** satnogs analyze --start 2021-04-10 --reset-cols reset_count
+--uptime-cols none, max gap 12 h. Only reset_count (the radio/COM counter) is
+used: auto columns count one reset twice (COM and OBC) and include false uptime
+drops from misordered frames. Check: boot time (frame time - uptime) falls inside
+the detected gap for all 288 resets.
+
+| | Kp >= 5 | Kp >= 6 |
+|---|---|---|
+| Observed storm / quiet hours | 1,503 / 33,204 | 528 / 34,179 |
+| Resets storm / quiet (27 more in gaps > 12 h, excluded) | 5 / 256 | 1 / 260 |
+| Resets per day storm / quiet | 0.080 / 0.185 | 0.045 / 0.183 |
+| Rate ratio (95% CI) | 0.43 (0.14-1.02) | 0.25 (0.01-1.40) |
+
+Verdict printed: "No clear difference" for both.
+
+**The raw ratio below 1 is confounded, not protection by storms.** Resets became
+rare late in the mission (115 in 2021 after 10 Apr, 96 in 2022, 67 in 2023, 7 in
+2024, 3 in 2025) just as solar maximum brought more storms. Checks using exact
+boot times (E:\satnogs\exp009_robust.py):
+- Kp >= 5 at boot: 4 resets, 3.5 expected from each month's own rate
+  (month-stratified ratio 1.13). Kp >= 6: 0, 0.9 expected.
+- Kp >= 5 within the previous 24 h: 14 resets, 18.7 expected (ratio 0.73).
+- Starting 2021-06-01 instead (skipping a second reset burst on 30 Apr-1 May
+  2021) changes nothing: ratio 0.45 (0.15-1.07).
+
+**Gannon storm (10-13 May 2024):** 131 counter frames, reset_count constant at
+337 and uptime rising through 51 -> 55 days. GRBAlpha's radio did not reset.
+Across all 51 observed hours at Kp >= 8 there were no resets.
+
+**Caveats:**
+1. Low power: only 4 resets coincide with storms, so a storm effect of up to
+   roughly 3x (Kp >= 5) cannot be excluded.
+2. Resets come in bursts (software / power), so the Poisson intervals are too
+   narrow. Bursts inside one gap count once.
+3. Kp is planetary; LEO dose also depends on the South Atlantic Anomaly and on
+   solar protons, which Kp does not measure.
+4. One satellite, one counter (COM). The robustness checks were chosen after
+   seeing the raw result.
 
 ---
 

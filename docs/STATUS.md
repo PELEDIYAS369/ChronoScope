@@ -1,9 +1,9 @@
 # ChronoScope — Current Status
 
-**Last updated:** 2026-12-05
+**Last updated:** 2026-12-06
 **Last session:** (1) Wrote the job / sales / scale plan (DEC-013). (2) Built the first real-spacecraft-telemetry path: src/chronoscope/spacecraft/esa_adb.py reads the ESA Anomalies Dataset and diagnoses each labelled event (which channel deviated first, telecommands just before it, optional PCMCI) -- DEC-014. 11 new tests, 522 passing. Finding: ESA anonymised the timelines, so ESA data cannot be joined with space weather (EXP-008).
 
-**Update 2026-12-06:** EXP-008 COMPLETE on real ESA-Mission1 telemetry (E:\ESA-AD). Labelled-only run: deviation in 180/196, median first onset -14.5 min, telecommand just before in 54/74 Rare Events vs 19/106 Anomalies (corrected). All-channel rerun (new --all-channels flag, 533 tests): first deviating channel is a labelled one in only 37/196 = chance level (~38.5); the -30 min 'lead' is an artefact of the search window. => the plain z>4 onset rule is NOT a root-cause finder on 76 channels; EXP-010 tried exactly that (calibration, evidence ranking, 60 quiet windows): **FAIL** -- 20/196 (evidence) and 44/196 (time) vs 41 by chance; short events look like quiet windows (19 vs 18 channels). Next: learn normal behaviour from weeks of data, tune on early mission, test once on the rest. EXP-009 (SatNOGS GRBAlpha): API key set; SatNOGS rate-limits (429, 25 frames/page) so a full 5-yr fetch takes days -> fetching +-4-day windows around 11 strong storms in eras where housekeeping decodes (2021, 2025-26). 2023-24 frames are CSP data packets no existing decoder reads (all 171 tried). Preliminary on Mar-Apr 2021 (862 decoded frames): 44 resets, only 14 h storm time -> not enough data yet.
+**Update 2026-12-06:** EXP-008 COMPLETE on real ESA-Mission1 telemetry (E:\ESA-AD). Labelled-only run: deviation in 180/196, median first onset -14.5 min, telecommand just before in 54/74 Rare Events vs 19/106 Anomalies (corrected). All-channel rerun (new --all-channels flag, 544 tests now): first deviating channel is a labelled one in only 37/196 = chance level (~38.5); the -30 min 'lead' is an artefact of the search window. => the plain z>4 onset rule is NOT a root-cause finder on 76 channels; EXP-010 tried exactly that (calibration, evidence ranking, 60 quiet windows): **FAIL** -- 20/196 (evidence) and 44/196 (time) vs 41 by chance; short events look like quiet windows (19 vs 18 channels). Next: learn normal behaviour from weeks of data, tune on early mission, test once on the rest. EXP-009 (SatNOGS GRBAlpha, full export 2021-03 -> 2025-06): COMPLETE, **null result** -- 5 resets in 1,503 storm hours vs 256 in 33,204 quiet hours, ratio 0.43 (0.14-1.02), and ~1.1 once the mission-long decline in resets is controlled for. No reset during Gannon. Next: solar protons / South Atlantic Anomaly instead of Kp, and more satellites for power.
 
 **Next session (old list):** (1) Utsav: download ESA-Mission1 from https://doi.org/10.5281/zenodo.12528696 (3.5 GB, put it on E:), then run `python -m src.chronoscope.spacecraft.esa_adb --root E:\ESA-AD\ESA-Mission1 --all --json exp008.json` and share the JSON -> fill EXP-008. (2) Claude: SatNOGS adapter for CubeSat telemetry with REAL dates -> space-weather cross-check. (3) README "Pilot" section + pilot email + CubeSat team list. (4) requirements.txt does not install cleanly: filelock==4.2.1 conflicts with safety 3.7.0 (needs filelock<4) -- pin filelock back to 3.x or bump safety.
 
@@ -14,7 +14,7 @@
 **Phase:** Phase 3 (production integration). Phase 1 (foundation) and Phase 2 (causal engine) complete; explanation generator + performance optimization done; audit-chain and REST API remaining.
 
 **Codebase health:**
-- 532 tests passing (+11 ESA spacecraft telemetry, +10 SatNOGS, 2026-12-06)
+- 544 tests passing (ESA spacecraft telemetry + SatNOGS added, 2026-12-06)
 - HAPI ingester column mapping verified (DEC-005)
 - Corpus storage layer implemented, unit-tested, AND populated with real data (DEC-004 fully executed)
 - **Historical DSCOVR corpus built: 271.4M MAG rows + 1.38M plasma rows across 3,601 days (2016-07-27 -> 2026-06-05), zero failed days**
