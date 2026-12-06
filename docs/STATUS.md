@@ -3,7 +3,9 @@
 **Last updated:** 2026-12-05
 **Last session:** (1) Wrote the job / sales / scale plan (DEC-013). (2) Built the first real-spacecraft-telemetry path: src/chronoscope/spacecraft/esa_adb.py reads the ESA Anomalies Dataset and diagnoses each labelled event (which channel deviated first, telecommands just before it, optional PCMCI) -- DEC-014. 11 new tests, 522 passing. Finding: ESA anonymised the timelines, so ESA data cannot be joined with space weather (EXP-008).
 
-**Next session:** (1) Utsav: download ESA-Mission1 from https://doi.org/10.5281/zenodo.12528696 (3.5 GB, put it on E:), then run `python -m src.chronoscope.spacecraft.esa_adb --root E:\ESA-AD\ESA-Mission1 --all --json exp008.json` and share the JSON -> fill EXP-008. (2) Claude: SatNOGS adapter for CubeSat telemetry with REAL dates -> space-weather cross-check. (3) README "Pilot" section + pilot email + CubeSat team list. (4) requirements.txt does not install cleanly: filelock==4.2.1 conflicts with safety 3.7.0 (needs filelock<4) -- pin filelock back to 3.x or bump safety.
+**Update 2026-12-06:** branch pushed; ESA-Mission1 downloaded to E:\ESA-AD (196 diagnosable events, 76 channels, 698 TCs); --all run in progress. SatNOGS module built (DEC-015, 10 tests, 532 passing) -> EXP-009 pending.
+
+**Next session (old list):** (1) Utsav: download ESA-Mission1 from https://doi.org/10.5281/zenodo.12528696 (3.5 GB, put it on E:), then run `python -m src.chronoscope.spacecraft.esa_adb --root E:\ESA-AD\ESA-Mission1 --all --json exp008.json` and share the JSON -> fill EXP-008. (2) Claude: SatNOGS adapter for CubeSat telemetry with REAL dates -> space-weather cross-check. (3) README "Pilot" section + pilot email + CubeSat team list. (4) requirements.txt does not install cleanly: filelock==4.2.1 conflicts with safety 3.7.0 (needs filelock<4) -- pin filelock back to 3.x or bump safety.
 
 ---
 
@@ -12,7 +14,7 @@
 **Phase:** Phase 3 (production integration). Phase 1 (foundation) and Phase 2 (causal engine) complete; explanation generator + performance optimization done; audit-chain and REST API remaining.
 
 **Codebase health:**
-- 522 tests passing (+11 ESA spacecraft telemetry, 2026-12-05)
+- 532 tests passing (+11 ESA spacecraft telemetry, +10 SatNOGS, 2026-12-06)
 - HAPI ingester column mapping verified (DEC-005)
 - Corpus storage layer implemented, unit-tested, AND populated with real data (DEC-004 fully executed)
 - **Historical DSCOVR corpus built: 271.4M MAG rows + 1.38M plasma rows across 3,601 days (2016-07-27 -> 2026-06-05), zero failed days**

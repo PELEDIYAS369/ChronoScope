@@ -11,6 +11,23 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-009: Do GRBAlpha's resets cluster in geomagnetic storms?
+
+**Date:** 2026-12-06
+**Status:** PENDING -- tooling built and unit-tested (10 tests); real run on
+Utsav's machine.
+
+**Question:** Is GRBAlpha's (NORAD 47959) reset rate higher during geomagnetic
+storms (Kp >= 5) than in quiet time, per hour actually observed?
+
+**Setup:** src/chronoscope/spacecraft/satnogs.py (DEC-015). Frames 2021-04-01 ->
+present from SatNOGS DB, decoder "grbalpha", Kp from
+labels/geomagnetic/kp_ap.parquet, max gap 12 h.
+
+**Results:** to fill in from the analyze JSON.
+
+---
+
 ## EXP-008: First run on real spacecraft telemetry (ESA Anomalies Dataset)
 
 **Date:** 2026-12-05

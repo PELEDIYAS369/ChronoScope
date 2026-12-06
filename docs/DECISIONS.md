@@ -6,6 +6,40 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-015: SatNOGS CubeSat telemetry for the space-weather link; resets vs Kp as the first test
+
+**Date:** 2026-12-06
+
+**Status:** Accepted -- EXECUTED (code + tests); real run pending (EXP-009)
+
+**Context:** ESA-AD timelines are anonymised (EXP-008), so the space-weather
+question needs telemetry with real dates. SatNOGS DB stores frames from a
+worldwide amateur ground-station network with real timestamps, and the
+community satnogs-decoders package decodes ~170 CubeSats.
+
+**Decision:**
+- src/chronoscope/spacecraft/satnogs.py: fetch (SatNOGS DB telemetry API,
+  paged, 429-aware, token from SATNOGS_DB_TOKEN), decode (satnogs-decoders,
+  de-duplicating frames heard by several stations), detect resets (uptime drops
+  or reset-counter rises between consecutive frames), and compare reset RATES in
+  storm (max Kp >= 5 in the gap) vs quiet gaps, exposure-weighted, with an exact
+  Poisson rate-ratio 95% CI (conditional binomial / Clopper-Pearson).
+- First target: GRBAlpha (NORAD 47959, launched 2021): a 1U CubeSat whose
+  beacon carries reset_count and uptime, observed through the 2024 solar
+  maximum including the May 2024 Gannon storm.
+- Gaps longer than 12 h are excluded (a reset cannot be timed inside them).
+
+**Alternatives considered:**
+- Per-channel storm/quiet distribution tests (temperature, battery): confounded
+  by season, eclipse and orbit; left for later.
+- Historic NOAA satellite anomaly database: real dates, but it ends long before
+  the DSCOVR era.
+
+**Consequences:** The first ChronoScope result that could link a real
+spacecraft's behaviour to real space weather. Kp is planetary; LEO dose also
+depends on the South Atlantic Anomaly and orbit, not modelled yet. satnogs-decoders
+is an optional dependency (pip install satnogs-decoders).
+
 ## DEC-014: ESA Anomalies Dataset as the first real spacecraft telemetry; onset-order diagnosis
 
 **Date:** 2026-12-05
