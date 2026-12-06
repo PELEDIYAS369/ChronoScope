@@ -1,4 +1,4 @@
-﻿# ChronoScope
+# ChronoScope
 
 ![Tests](https://img.shields.io/badge/tests-533%20passing-brightgreen)
 ![Python](https://img.shields.io/badge/python-3.13-blue)
