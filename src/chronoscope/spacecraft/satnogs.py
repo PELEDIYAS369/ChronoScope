@@ -351,8 +351,10 @@ def main(argv: list[str] | None = None) -> None:
     a.add_argument("--kp", required=True, help="labels/geomagnetic/kp_ap.parquet from the corpus")
     a.add_argument("--storm-kp", type=float, default=STORM_KP)
     a.add_argument("--max-gap-hours", type=float, default=12.0)
-    a.add_argument("--uptime-cols", default=None)
-    a.add_argument("--reset-cols", default=None)
+    a.add_argument("--uptime-cols", default=None, help="Comma-separated, or 'none' (default: auto).")
+    a.add_argument("--reset-cols", default=None, help="Comma-separated, or 'none' (default: auto).")
+    a.add_argument("--start", default=None, help="Ignore frames before this UTC date (e.g. to skip commissioning).")
+    a.add_argument("--end", default=None, help="Ignore frames at or after this UTC date.")
     a.add_argument("--json", default=None)
     args = p.parse_args(argv)
 
@@ -379,8 +381,19 @@ def main(argv: list[str] | None = None) -> None:
         df = pd.read_parquet(args.hk)
         if df.index.tz is None:
             df.index = df.index.tz_localize("UTC")
-        split = lambda s: [c.strip() for c in s.split(",")] if s else None  # noqa: E731
-        resets = detect_resets(df, uptime_cols=split(args.uptime_cols), reset_cols=split(args.reset_cols))
+        if args.start:
+            df = df[df.index >= pd.Timestamp(args.start, tz="UTC")]
+        if args.end:
+            df = df[df.index < pd.Timestamp(args.end, tz="UTC")]
+        split = lambda s: None if not s else [] if s.lower() == "none" else [c.strip() for c in s.split(",")]  # noqa: E731
+        auto_up, auto_rs = _auto_columns(df)
+        up, rs = split(args.uptime_cols), split(args.reset_cols)
+        up, rs = (auto_up if up is None else up), (auto_rs if rs is None else rs)
+        # Only frames that carry a chosen counter can bracket a reset; other packet
+        # types would squeeze it into a short, wrongly timed gap (wrong Kp).
+        if up + rs:
+            df = df.dropna(subset=up + rs, how="all")
+        resets = detect_resets(df, uptime_cols=up, reset_cols=rs)
         kp = load_kp(args.kp)
         res = storm_reset_rates(df, resets, kp, storm_kp=args.storm_kp,
                                 max_gap=pd.Timedelta(hours=args.max_gap_hours))

@@ -196,3 +196,37 @@ def test_cli_analyze(tmp_path, capsys):
     assert payload["result"]["resets_storm"] == 2
     assert len(payload["resets"]) == 3
     assert "resets detected 3" in capsys.readouterr().out
+
+
+def test_cli_analyze_start_and_end(tmp_path):
+    hk = tmp_path / "hk.parquet"
+    decode_frames(_rows(), _fake_decoder).to_parquet(hk)
+    kpf = tmp_path / "kp.parquet"
+    kp = _kp()
+    pd.DataFrame({"timestamp": kp.index, "kp": kp.to_numpy()}).to_parquet(kpf)
+    out = tmp_path / "res.json"
+    base = ["analyze", "--hk", str(hk), "--kp", str(kpf), "--json", str(out)]
+    main(base + ["--start", "2024-05-11"])  # drops the hour-5 reset
+    payload = json.loads(out.read_text())
+    assert payload["result"]["frames"] == 24
+    assert len(payload["resets"]) == 2
+    main(base + ["--end", "2024-05-11"])  # keeps only the hour-5 reset
+    assert len(json.loads(out.read_text())["resets"]) == 1
+
+
+def test_cli_single_counter_brackets_reset_with_its_own_frames(tmp_path):
+    # An OBC frame one minute before the COM frame must not squeeze the reset into that minute.
+    idx = pd.to_datetime(["2024-05-10T22:00Z", "2024-05-11T13:59Z", "2024-05-11T14:00Z", "2024-05-11T15:00Z"])
+    df = pd.DataFrame({"reset_count": [1, np.nan, 2, 2], "uptime": [9, np.nan, 5, 4],
+                       "obc_uptime_rst": [np.nan, 100, np.nan, np.nan]}, index=idx)
+    hk, kpf, out = tmp_path / "hk.parquet", tmp_path / "kp.parquet", tmp_path / "r.json"
+    df.to_parquet(hk)
+    kp = _kp()
+    pd.DataFrame({"timestamp": kp.index, "kp": kp.to_numpy()}).to_parquet(kpf)
+    main(["analyze", "--hk", str(hk), "--kp", str(kpf), "--json", str(out), "--max-gap-hours", "24",
+          "--reset-cols", "reset_count", "--uptime-cols", "none"])
+    payload = json.loads(out.read_text())
+    assert payload["result"]["frames"] == 3
+    assert len(payload["resets"]) == 1  # uptime drops ignored
+    assert payload["resets"][0]["t_prev"].startswith("2024-05-10 22:00")
+    assert payload["resets"][0]["max_kp"] == 8.7

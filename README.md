@@ -1,6 +1,6 @@
 # ChronoScope
 
-![Tests](https://img.shields.io/badge/tests-542%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-544%20passing-brightgreen)
 ![Python](https://img.shields.io/badge/python-3.13-blue)
 ![Data](https://img.shields.io/badge/data-10yr%20DSCOVR%20corpus-orange)
 ![License](https://img.shields.io/badge/license-proprietary-red)
