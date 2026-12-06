@@ -11,6 +11,58 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-010: Calibrated onset diagnosis on ESA-Mission1 (re-test of EXP-008)
+
+**Date:** 2026-12-06
+**Status:** COMPLETE -- **FAIL** (both success criteria missed)
+
+**Question:** Do per-channel calibrated thresholds and evidence ranking
+(DEC-016) find the labelled channel among all 76 better than chance, and do
+real events look different from quiet windows?
+
+**Setup:** esa_adb --all --all-channels --calibrate --rank evidence
+--search-lead 2h --null 60. 196 events, 60 null windows, no failures.
+The time ranking was recomputed from the same JSON. PASS bar, set before the
+results were read: first-is-labelled at least ~1.5x chance AND clearly more
+deviating channels in events than in null windows.
+
+| Metric | EXP-008 all-ch | EXP-010 evidence | EXP-010 time |
+|---|---|---|---|
+| First deviation is a labelled channel | 37 / 196 | **20 / 196** | **44 / 196** |
+| Chance level | ~38.5 | 41.0 | 41.0 |
+| Lift over chance | 0.96x | 0.49x | 1.07x |
+| Labelled channel rank (median) | 7 | 5 | 5 |
+| Labelled in top 3 / top 5 | 55 / 77 | 52 / 91 | 72 / 91 |
+| Median first lead vs label start | -29.7 min | +0.3 min | -116.8 min (edge artefact) |
+| Channels deviating per event (median) | 35 | 27 | 27 |
+
+Null windows: 60 / 60 contain a deviation; median 18 channels deviate.
+
+**Verdict: FAIL.**
+1. Root channel: time ranking is at chance (44 vs 41); evidence ranking is
+   worse than chance (20 vs 41).
+2. Events vs quiet: 27 vs 18 channels looks like a difference, but event windows
+   are longer (median event 5.4 h vs 30 min). The 60 events of 30 min or less
+   show 19 -- the same as quiet time.
+
+**Why it failed:**
+- Evidence ranking is dominated by nearly constant channels: their noise scale is
+  almost zero, so any change gives a huge z. In 131 / 196 events the winner hit the
+  z cap (1e6); channels 3 and 1 alone "won" 85 times. Excluding capped channels
+  post hoc does not rescue it (35 vs ~44 chance).
+- A few hours of baseline does not cover normal operations (mode changes,
+  eclipses, daily cycles), so about 18 channels leave it in any quiet window.
+- Moving the search start to -2 h only moved the edge artefact to -2 h. The
+  "labels start late" reading in EXP-008 is therefore not supported.
+
+**Consequence:** ChronoScope cannot currently claim root-cause finding on real
+spacecraft telemetry. More threshold tuning on these same 196 events risks
+overfitting; a next attempt should learn normal behaviour from weeks of data
+(including periodic and commanded changes) and be tuned on an early part of the
+mission, then tested once on the rest.
+
+---
+
 ## EXP-009: Do GRBAlpha's resets cluster in geomagnetic storms?
 
 **Date:** 2026-12-06
@@ -80,7 +132,7 @@ channels, 698 TCs, no errors. JSON: data/exp008.json (not committed).
 | First deviation is a labelled channel | 180 / 180 (tautological, see caveat 1) |
 | First deviation before the label start | 107 / 180 (59%) |
 | Telecommand in the 30 min before the first deviation | 73 / 180 (41%) |
-| -- Rare Events / Anomalies | 58 / 74 (78%) vs 21 / 106 (20%) |
+| -- Rare Events / Anomalies (corrected 2026-12-06; first written as 58/74, 21/106) | 54 / 74 (73%) vs 19 / 106 (18%) |
 | Multi-channel events / with >= 2 onsets (an ordering) | 164 / 148 |
 | First-onset lead vs label start: median (quartiles) | -14.5 min (-26.5, +0.3) |
 | First onset within +-30 min of the label start | 175 / 180 |
@@ -89,8 +141,8 @@ channels, 698 TCs, no errors. JSON: data/exp008.json (not committed).
 deviation in 92% of labelled events, and in most of them it starts a few
 minutes to half an hour *before* the engineers' label begins -- i.e. labels
 tend to start slightly late, and the tool can point at where the event really
-began. Rare Events are mostly commanded (78% have a telecommand just before),
-while Anomalies mostly are not (20%), so "was it commanded?" is a cheap, useful
+began. Rare Events mostly follow a telecommand (73% have one just before),
+while Anomalies mostly do not (18%), so "was it commanded?" is a cheap, useful
 first triage question. For 148 multi-channel events the tool gives an explicit
 channel ordering an engineer can check.
 
