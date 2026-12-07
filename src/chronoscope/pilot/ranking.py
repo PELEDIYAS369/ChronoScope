@@ -1,0 +1,195 @@
+"""
+Which channels misbehaved at a given time? The frozen EXP-012 method on a pilot store.
+
+Status channels use EXP-016's rule (one 0/1 series per state, largest score). The reference is
+everything stored before the event window, minus known events. Two guards, which never come up
+on complete data: a channel (or one of its two errors) without any reference is not scored, and
+a channel without samples in the window is not ranked.
+
+Validated on years of dense history only; ``warnings`` says when the data fall short of that.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import numpy as np
+import pandas as pd
+from scipy.ndimage import maximum_filter1d
+
+from src.chronoscope.pilot.config import PilotError, utc
+from src.chronoscope.pilot.store import Store
+from src.chronoscope.spacecraft import root_channel as rc
+from src.chronoscope.spacecraft.esa_adb import AnomalyEvent
+from src.chronoscope.spacecraft.status_channels import indicators
+
+FLAG = 3.29  # EXP-012's frozen flag threshold
+GUARD = 24  # bins around a known event kept out of the reference, as in EXP-012
+MIN_WINDOWS = 100
+MAX_STATES = 50
+DAY = pd.Timedelta(days=1)
+DEFAULT_LENGTH = pd.Timedelta(minutes=30)
+
+
+@dataclass
+class ChannelResult:
+    channel: str
+    kind: str
+    score: float
+    coverage: float  # share of reference bins with a sample
+    onset: pd.Timestamp | None = None  # first unusual 5-minute bin; indicative only
+    detail: str = ""
+
+    @property
+    def flagged(self) -> bool:
+        return self.score >= FLAG
+
+
+@dataclass
+class RankResult:
+    start: pd.Timestamp
+    end: pd.Timestamp
+    window: tuple[pd.Timestamp, pd.Timestamp]
+    reference: tuple[pd.Timestamp, pd.Timestamp]
+    ranked: list[ChannelResult] = field(default_factory=list)
+    skipped: dict[str, str] = field(default_factory=dict)
+    warnings: list[str] = field(default_factory=list)
+
+
+def _describe(kind: str, s: pd.Series, a: pd.Timestamp, b: pd.Timestamp) -> str:
+    """What the channel did in the window [a, b], next to the 3 days before it."""
+    x, past = s.loc[a:b], s.loc[a - 3 * DAY:a - pd.Timedelta(1)]
+    if kind == "status":
+        now = list(dict.fromkeys(x))
+        shown = ", ".join(map(str, now[:6])) + (", ..." if len(now) > 6 else "")
+        new = [w for w in now if w not in set(s.loc[:a - pd.Timedelta(1)])]
+        text = f"states in the window: {shown}"
+        return text + (f"; never seen before: {', '.join(map(str, new[:6]))}" if new else "")
+    text = f"ranged {x.min():.4g} to {x.max():.4g} in the window"
+    return text + (f"; {past.min():.4g} to {past.max():.4g} in the 3 days before" if len(past) else "")
+
+
+def rank(store: Store, start, end=None, *, baseline_days: float | None = None) -> RankResult:
+    start = utc(start)
+    end = utc(end) if end is not None else start + DEFAULT_LENGTH
+    if end < start:
+        raise PilotError("the end of the anomaly is before its start")
+    a, b = rc.event_window(AnomalyEvent("pilot", "Anomaly", (), start, end))
+    loaded, firsts = {}, []
+    for c in store.channels:
+        kind, s = store.load(c)
+        s = s.loc[:b]
+        if len(s):
+            firsts.append(s.index[0])
+            loaded[c] = (kind, s)
+    if not loaded:
+        raise PilotError(f"the store has no data before {b} UTC")
+    t0 = min(firsts).floor("D")
+    if baseline_days:
+        t0 = max(t0, (a - baseline_days * DAY).floor("D"))
+    n_dev, ia, ib = int((a - t0) // rc.BIN), int((a - t0) // rc.BIN), int((b - t0) // rc.BIN)
+    w = next(q for q in rc.LENGTHS if q >= ib - ia + 1)
+    warmup = rc.WARMUP_BINS if n_dev >= 3 * rc.WARMUP_BINS else rc.ENV_BINS
+    nominal = np.ones(max(n_dev, 0), dtype=bool)
+    for x, y in store.meta["known_events"]:
+        lo, hi = int((utc(x) - t0) // rc.BIN) - GUARD, int((utc(y) - t0) // rc.BIN) + GUARD + 1
+        nominal[max(0, lo):max(0, hi)] = False
+    bad = np.r_[0, np.cumsum(~nominal)]
+    at = np.arange(min(warmup, n_dev), max(n_dev - w, 0))
+    usable = int((bad[at + w] - bad[at] == 0).sum()) if len(at) else 0
+    if usable < MIN_WINDOWS:
+        raise PilotError(f"not enough normal history before {a} UTC: the store starts {min(firsts)} UTC and the method "
+                         "needs at least about 4 days (months are better)")
+    starts = rc.null_starts(nominal, w, warmup)
+
+    res = RankResult(start, end, (a, b), (t0, a))
+    found = []
+    for c, (kind, full) in loaded.items():
+        s = full.loc[t0:]
+        x = s.loc[a:b]
+        if x.empty:
+            res.skipped[c] = "no data in the window"
+            continue
+        if kind == "status" and s.nunique() > MAX_STATES:
+            res.skipped[c] = f"text with more than {MAX_STATES} different values"
+            continue
+        series = indicators(s) if kind == "status" else [s]
+        best, onset = None, None
+        for q in series:
+            bins = rc.bin_series(q, t0, ib + 1)
+            err = rc.ChannelErrors(bins)
+            roll = maximum_filter1d(err.series[:, :n_dev], w, axis=1, origin=-(w // 2))
+            null = np.sort(roll[:, starts], axis=1)
+            has = [k for k in range(2) if null[k, -1] >= 0]
+            if not has:
+                continue
+            e = rc.window_error(err, ia, ib, q.loc[max(a, t0 + rc.BIN * ib):b])
+            v = sum(rc.rarity(e[k], null[k]) for k in has)
+            if best is None or v > best:
+                best = v
+                hit = np.zeros(ib + 1 - ia, dtype=bool)
+                for k in has:
+                    hit |= err.series[k, ia:ib + 1] > max(np.quantile(null[k], 0.95), 0)
+                onset = t0 + rc.BIN * (ia + int(np.argmax(hit))) if hit.any() else None
+        if best is None:
+            res.skipped[c] = "no history to compare with"
+            continue
+        seen = np.unique(((s.loc[:a - pd.Timedelta(1)].index - t0) // rc.BIN).to_numpy())
+        found.append(ChannelResult(c, kind, float(best), len(seen) / n_dev, onset, _describe(kind, full, a, b)))
+    if not found:
+        raise PilotError(f"no channel has both data between {a} and {b} UTC and history before it")
+    score = np.array([f.score for f in found])
+    order = rc.ranking(score, np.ones(len(found), dtype=bool), np.random.default_rng(rc.SEED))
+    res.ranked = [found[i] for i in order]
+
+    days = n_dev / 288
+    if days < 90:
+        res.warnings.append(f"Only {days:.0f} days of history; the method was validated with years.")
+    sparse = [f for f in found if f.coverage < 1 / 3]
+    if sparse:
+        res.warnings.append(f"{len(sparse)} of {len(found)} channels are sparse (data in under a third of the 5-minute "
+                            "steps), so gaps can look like normal behaviour and scores run high. Not validated on such data.")
+    if len(found) <= 3:
+        res.warnings.append("Three channels or fewer: a top-3 ranking says nothing.")
+    if not res.ranked[0].flagged:
+        res.warnings.append("No channel stands out: all scores are below the 3.29 flag level.")
+    return res
+
+
+def check(store: Store) -> dict:
+    """Data-quality summary of a store."""
+    rows = []
+    for c in store.channels:
+        kind, s = store.load(c)
+        if s.empty:
+            rows.append({"channel": c, "kind": kind, "samples": 0, "notes": ["no usable samples"]})
+            continue
+        step = s.index.to_series().diff().dropna()
+        bins = len(np.unique((s.index - s.index[0].floor("D")) // rc.BIN))
+        span = max(1, int((s.index[-1] - s.index[0]) // rc.BIN) + 1)
+        notes = []
+        if s.nunique() == 1:
+            notes.append("never changes")
+        if kind == "status" and s.nunique() > MAX_STATES:
+            notes.append("too many different texts, will not be ranked")
+        if bins / span < 1 / 3:
+            notes.append("sparse")
+        if s.index[-1] > pd.Timestamp.now("UTC").tz_localize(None) + DAY:
+            notes.append("has times in the future")
+        if s.index[0] < pd.Timestamp("1990-01-01"):
+            notes.append("has times before 1990")
+        rows.append({"channel": c, "kind": kind, "unit": store.meta["units"].get(c, ""), "samples": len(s),
+                     "first": str(s.index[0]), "last": str(s.index[-1]),
+                     "typical_step_s": float(step.median().total_seconds()) if len(step) else None,
+                     "longest_gap_h": round(step.max().total_seconds() / 3600, 2) if len(step) else None,
+                     "coverage": round(bins / span, 3),
+                     "range": f"{s.min():.4g} to {s.max():.4g}" if kind == "numeric" else f"{s.nunique()} states",
+                     "notes": notes})
+    have = [r for r in rows if r["samples"]]
+    if not have:
+        raise PilotError("the store is empty")
+    first, last = min(r["first"] for r in have), max(r["last"] for r in have)
+    days = (pd.Timestamp(last) - pd.Timestamp(first)) / DAY
+    return {"name": store.meta["name"], "first": first, "last": last, "days": round(days, 1),
+            "numeric": sum(r["kind"] == "numeric" for r in have), "status": sum(r["kind"] == "status" for r in have),
+            "sparse": sum("sparse" in r["notes"] for r in have), "ready": days >= 5, "channels": rows}

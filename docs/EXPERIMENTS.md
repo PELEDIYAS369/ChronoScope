@@ -11,6 +11,327 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-016: ESA-Mission3 with its status words turned into 0/1
+
+**Date:** 2026-12-07
+**Status:** COMPLETE: FAIL, "could not separate them". Plan pushed before any event was scored. Requested by Utsav after EXP-014 got no
+verdict. A new experiment, not a rerun of EXP-014.
+
+**Question:** on status channels turned into 0/1, does the frozen EXP-012 method still put an
+affected channel in its top 3?
+
+**Data:** ESA-Mission3, split 2004-01-01 (EXP-014's rule). Counted beforehand, from labels and
+the reference half only: 24 target channels, of which 5 have one state, 15 have two and 4
+have six or seven. Test half: **4 anomalies** and 15 rare events; reference half 4 and 10.
+
+**Encoding (one rule for every channel):** each state becomes a series that is 1 while the
+channel is in that state and 0 otherwise. The channel's score is the largest over its states.
+For a two-state channel both series score the same, so which word is "1" does not matter.
+
+**Method:** EXP-012's, unchanged, on those series (`spacecraft/status_channels.py`).
+
+**Baselines, on the same series:** random (exact chance); usual suspects; GlobalSTD with ESA's
+unlabelled-only mean and SD. A state that never changed in the reference half has SD 0.
+EXP-012's code would score it 0, which would hand us a win, so its SD is floored: any change
+there ranks at the top. That version decides; the unfloored one is reported only.
+
+**Pass rule (EXP-012's, test-half anomalies):** top-3 hits beat chance with one-sided exact
+p < 0.01, AND beat GlobalSTD with the paired bootstrap 95% CI (seed 12) above 0. If it beats
+chance but not GlobalSTD, the FAIL is reported as "could not separate them".
+
+**Said in advance:**
+- With 4 anomalies, beating GlobalSTD needs at least 3 net wins out of 4. A PASS is very
+  unlikely however good the method is, and any result is weak evidence.
+- On 0/1 data a jump's size means nothing; what is left is "did it flip, and how rarely does
+  it normally flip". GlobalSTD sees nearly the same thing, so a tie is the likely outcome.
+- A channel that never varied in the reference half cannot be scaled: any flip gets an
+  arbitrary, huge score from both. Ties are broken at random (seed 12).
+
+**Secondary, no effect on the verdict:** rare events; reference-half events (their reference
+includes later data); channel flags at 3.29; 60 quiet test windows.
+
+**Procedure:** run once, report every number.
+
+**Results (run once, 2026-12-07): FAIL, reported as "could not separate them".** The method found
+an affected channel in all 4 test anomalies, and so did GlobalSTD.
+
+| Top-3 hits | Events | Chance | **Method** | GlobalSTD | GlobalSTD, no floor | Usual suspects |
+|---|---|---|---|---|---|---|
+| **Test anomalies (verdict)** | 4 | 1.3 | **4** | 4 | 4 | 1 |
+| Test rare events | 15 | 2.3 | 15 | 13 | 11 | 1 |
+| Reference anomalies | 4 | 1.2 | 4 | 4 | 4 | 4 |
+| Reference rare events | 10 | 1.6 | 10 | 10 | 8 | 1 |
+
+1. Beats chance: yes, p = 0.0096, just under 0.01 (4 of 4 is the most possible).
+2. Beats GlobalSTD: **no**, identical (difference 0). Test rare events: 15 vs 13, 95% CI of the
+   difference 0 to +33 points, not conclusive.
+
+**Flags at 3.29:** test anomalies 10 right, 1 wrong, 1 missed; test rare events 15 right, 13
+wrong, 0 missed; none in 60 quiet windows.
+
+**Reading it:** 33 of 33 events, so turning states into 0/1 works, but Mission3's events are
+easy: a channel that rarely flips, flips. The simple method does that nearly as well.
+Not evidence that ChronoScope is better; evidence that it can handle status channels.
+File: `E:/ESA-AD/exp016/result.json` (not in git).
+
+---
+
+## EXP-015: Automatic anomaly detection on ESA-Mission1
+
+**Date:** 2026-12-07
+**Status:** COMPLETE: FAIL (2 of 3 conditions met). The plan was written before any EXP-015 code was written or run.
+
+**Question:** without being told when anything happened, can ChronoScope raise alarms on
+ESA-Mission1 with fewer false alarms than GlobalSTD at useful recall?
+
+**Data and split:** as EXP-012: 58 target channels, development before 2007-01-01, test
+2007-01-01 to the end of 2013 (84 months), used once. All tuning on development only.
+
+**Task:** a set of alarm intervals for the mission (union over channels). Online: at time t
+only data up to t may be used. Nominal references come from the development half, or
+from earlier data without using test labels. Test labels are used for scoring only.
+
+**Scoring (ESA-ADB's corrected event-wise F0.5):**
+- An event (all fragments of one ID) is found if any alarm overlaps any of its labelled
+  fragments. A false alarm is an alarm interval overlapping no labelled fragment.
+- Precision = found / (found + false alarms) x TNR, where TNR is the share of unlabelled
+  time with no alarm. Recall = found / events. F0.5 combines them.
+- Main score: anomalies + rare events. Also anomalies alone: alarms on rare events are
+  ignored. Communication gaps are ignored throughout.
+
+**Baselines:**
+- **B1 GlobalSTD**, ESA's version: mean and SD from development nominal data; 3 and 5 SD.
+- **B1t tuned GlobalSTD:** the same, with its threshold and alarm merging tuned on the
+  development half exactly as the method's are. This is the one that matters: ESA's
+  fixed thresholds raise so many alarms that beating them proves little.
+- Published ESA-ADB scores: context only (different code and resampling).
+- Not run: Telemanom, which needs a deep-learning library this project does not use.
+
+**Candidate method:** EXP-012's two per-channel errors (2 h jump, 3-day envelope), turned
+into online alarms; threshold, merging, and any requirement for agreement between
+channels are chosen on development data. The final choice goes into a freeze record.
+
+**Pass bar (fixed now).** PASS only if all three hold on the test half:
+1. Main F0.5 beats the best of B1 (3 SD), B1 (5 SD) and B1t, with the bootstrap 95% CI of
+   the difference above 0 (resample the 84 calendar months, 10,000 times, seed 15;
+   an event belongs to the month it starts in, a false alarm likewise).
+2. At most 4 false alarms a month on average (about one a week).
+3. At least half of the 55 anomalies found.
+
+**Always reported:** recall by category, false alarms per month, TNR, anomalies-only F0.5.
+
+**Procedure:** push this plan; develop; push the freeze record; run the test half once;
+report PASS or FAIL. Then, as a secondary check with no effect on the verdict, run the
+frozen method once on ESA-Mission2 (with its own development-half reference).
+
+**Known limits:** the test half is not pristine. EXP-012 ran on it, so we know the two errors
+rank channels well there and that 10 of 60 quiet windows had a flag. The test is
+still fair on false alarms across 84 months, which nothing has measured yet.
+
+**FREEZE RECORD, 2026-12-07 (before the test half was run):** `src/chronoscope/spacecraft/detect.py`.
+- Each channel's jump and envelope errors per 5-minute bin become rarities (-log10 of the
+  share of nominal development bins with an error as large, plus log10 of the excess
+  beyond the largest); the channel's rarity is the larger one. Alarm when 3 channels reach
+  4, 2 reach 5, or 1 reaches 7. Alarms up to 1 h apart are one. The reference is the
+  development half, never updated.
+- B1t: GlobalSTD at 25 SD, no merging. Its development optimum is a plateau (17.5 to 33
+  SD); the middle is used so that it is not put at a disadvantage. Extra, not in the
+  verdict: GlobalSTD with a 3-channel agreement rule at 3.5 SD.
+- Baseline SDs are of 30 s samples; alarms and time are counted in 5-minute bins.
+
+| Development half (tuned on it, so optimistic) | F0.5 | Anomalies | Rare | False alarms/month |
+|---|---|---|---|---|
+| Method | 0.916 | 49/63 | 34/42 | 0.05 |
+| B1 3 SD / 5 SD | 0.005 / 0.007 | 58 / 56 | 39 / 37 | 272 / 190 |
+| B1t | 0.836 | 32/63 | 21/42 | 0.00 |
+| B1 + agreement (extra) | 0.656 | 20/63 | 9/42 | 0.00 |
+
+Difference from B1t +0.080 (95% CI +0.028 to +0.162). The harder check, each year 2001-06 with
+references from earlier years only: F0.5 0.88, 26 of 39 anomalies, 0.04 false alarms a
+month (thresholds still tuned on it). The one-channel rule matters almost only in 2000,
+when one channel spiked repeatedly. About 60 settings families were tried on development.
+
+**Results (test half, run once, 2026-12-07): FAIL.**
+
+| Test half, 84 months | F0.5 | F0.5, anomalies only | Anomalies | Rare | False alarms/month | TNR |
+|---|---|---|---|---|---|---|
+| **Method** | **0.707** | 0.646 | **34/55** | **19/36** | 0.21 | 0.9999 |
+| B1 3 SD | 0.001 | 0.001 | 54/55 | 29/36 | 764 | 0.620 |
+| B1 5 SD | 0.006 | 0.004 | 51/55 | 25/36 | 163 | 0.838 |
+| B1t (25 SD) | 0.700 | **0.838** | 28/55 | 1/36 | **0.00** | 1.0000 |
+| B1 + agreement (extra) | 0.670 | 0.697 | 34/55 | 10/36 | 0.06 | 0.826 |
+
+1. Beats the best baseline: **NO.** +0.006 over B1t (95% CI -0.120 to +0.146).
+2. At most 4 false alarms a month: yes, 0.21 (18 in 7 years).
+3. At least half of the anomalies: yes, 34 of 55 (62%).
+
+**Reading it:** a simple threshold, once tuned, is as good on this score, and better on
+anomalies alone. The method found everything B1t found plus 24 more events (6 anomalies,
+18 rare), at the price of 18 false alarms; F0.5 rewards precision, so they cancel. It is far
+better than GlobalSTD at ESA's thresholds, but tuning the threshold explains that. Events
+touching 3 channels or fewer remain the weak spot: 5 of 23 anomalies (B1t 1).
+
+**Overfitting:** 0.916 on development, 0.707 on test; false alarms 0.05 to 0.21 a month.
+
+**Secondary, ESA-Mission2 (frozen method, run once): worse than B1t.** F0.5 0.946 vs 0.990
+(difference -0.044, 95% CI -0.062 to -0.027); anomalies 2 of 6 vs 1; rare events 356 of 356
+vs 343; 1.14 false alarms a month vs 0.
+
+**Not claimed:** that ChronoScope detects anomalies better than a tuned simple threshold.
+Deep-learning detectors were not compared. Files: `E:/ESA-AD/exp015/` (not in git).
+
+---
+
+## EXP-014: ESA-Mission3 check of the frozen EXP-012 method
+
+**Date:** 2026-12-07
+**Status:** NO VERDICT: the test cannot be run as planned. When planned, everything known about Mission3 came
+from the ESA-ADB paper (arXiv 2406.17826, supplement 2.1).
+
+**Question:** does the frozen method also work on a third spacecraft?
+
+**Expect little from it.** Mission3 has 24 target channels, 8 anonymised years and only
+**8 anomalies** and 25 rare events, against 397 communication gaps and 156 invalid
+segments. ESA left it out of its benchmark mainly for its gaps, corrupted data, long
+constant signals and few, trivial anomalies. If the anomalies are trivial, GlobalSTD
+may find them too, so the "beats B1" half of the pass rule may be out of reach however
+good the method is.
+
+**Data:** ESA-Mission3.zip, Zenodo 12528696 (3.73 GB), md5
+34b8a8857e2242fb1f00b368b7421595, checked before any pickle is loaded.
+
+**Split (no official one exists):** midpoint between the first and last sample of the
+first target channel, rounded down to the first of the month. Reference = before;
+test half = after.
+
+**Method and baselines:** EXP-012's, unchanged: nothing tuned, seed 12, threshold 3.29, B0,
+B1, B2 and B3. Communication gaps and invalid segments only count as non-nominal time.
+
+**Pass rule (EXP-012's, test-half anomalies):** top-3 hits beat chance with one-sided exact
+p < 0.01, AND beat B1 with the paired bootstrap 95% CI (seed 12) above 0. With fewer
+than 3 test-half anomalies: no verdict. If the method ties B1 near the maximum, the
+FAIL is reported as "could not separate them".
+
+**Secondary, no effect on the verdict:** test-half rare events; first-half anomalies and
+rare events (their reference includes later data).
+
+**Procedure:** run once, report every number.
+
+**Addendum, 2026-12-07 (zip checksum verified, nothing extracted or scored yet):** EXP-012's B1
+took its mean and SD from all reference data; ESA's GlobalSTD uses unlabelled data only. To
+PASS the method must now beat **both** versions, each with its bootstrap CI above 0. Both
+are reported. This can only make the test harder.
+
+**Results, 2026-12-07: NO VERDICT. Not a pass, not a fail; no event was scored.** Checksum
+correct; split 2004-01-01 by the planned rule. All 24 target channels hold status words
+(`value_0`, `value_1`, ...), not numbers. In the twelve channels looked at (reference half
+only), the targets took between one and seven values and some never changed. The method
+measures the size of numeric jumps and ranges, and GlobalSTD needs a mean and SD, so
+neither applies. The single run stopped at the first channel, before any score.
+
+**Why not number the words (value_k = k) and run anyway:** the order would be arbitrary, and
+GlobalSTD would score zero on any channel that never changed in the reference half, so
+"beating" it would be an artefact. Leaving Mission3's events unscored also keeps it
+clean for a method designed for status channels, with its own plan.
+
+**Limit this exposes:** ChronoScope's channel-finding works on numeric telemetry only. (Later the
+same day: EXP-016 tries the words as 0/1.)
+
+---
+
+## Dataset review, 2026-12-07: what else can test "which channel is affected?"
+
+A fair test needs (1) several channels recorded over the same time, (2) labels saying which
+of them were affected, and (3) at least days of continuous normal history per channel.
+
+| Dataset | Verdict | Why |
+|---|---|---|
+| NASA SMAP / MSL (Hundman 2018) | No | Time is anonymised and each channel is a separate file with its own length; nothing documents a shared timeline, so "which of these channels, at this moment?" cannot be asked (1). Its quality is also disputed: Wu & Keogh (arXiv 2009.13807) criticise the NASA data, and the OPS-SAT paper says not to benchmark on it |
+| OPS-SAT-AD (Zenodo 15108715) | No | 2,123 short hand-picked fragments of one channel each (9 channels), each labelled on its own (2), with no documented continuous history (3). Timestamps exist, but a score would only say whether a fragment looks odd. May suit roadmap step 2 (detection) |
+| ESA-Mission3 | Weak yes | Has the same structure as Missions 1 and 2, but 8 anomalies; see EXP-014 |
+
+So no public dataset reviewed here can make step 1 much stronger than it is now. The best
+source of new evidence is a pilot's labelled telemetry (roadmap step 3).
+
+---
+
+## EXP-013: ESA-Mission2 confirmation of the frozen EXP-012 method
+
+**Date:** 2026-12-07
+**Status:** COMPLETE -- PASS (small sample). Plan written before any Mission2 telemetry was scored; only label counts,
+channel lists and time ranges had been read.
+
+**Question:** does the method frozen in EXP-012 also work on a spacecraft it was never
+developed on?
+
+**Data:** ESA-Mission2 (Zenodo 12528696, checksum verified), 47 target channels. Split
+(ESA-ADB's): first 21 months, 2000-01-01 to 2001-10-01, give the nominal reference;
+the rest is the test half: **6 anomalies** and 356 rare events, by event start.
+
+**Method:** EXP-012's, unchanged: same errors, windows, 1,500 nominal windows, seed 12 and
+flag threshold 3.29. Nothing is tuned on Mission2. The code only gains options for the
+split date and for skipping baseline B2 (memory, with 362 events). B0, B1 and B3 stay.
+
+**Pass rule (EXP-012's, on the test-half anomalies):** top-3 hits beat chance with
+one-sided exact p < 0.01, AND beat B1 with the paired bootstrap 95% CI (seed 12) above 0.
+
+**Known in advance:** EXP-012's plan set no pass bar here because there are so few
+anomalies. With 6, even a perfect score passes only if B1 gets at most 3. So a PASS
+is meaningful, but a FAIL could be lack of data, and will be read that way if the
+method's top-3 count is at least B1's.
+
+**Secondary, better powered, no effect on the verdict:**
+1. The same two tests on the 356 test-half rare events (labels cover many channels, so
+   chance is already high; many similar events, so not independent).
+2. The first 21 months' 25 anomalies and 257 rare events: also never used to develop the
+   method, but their nominal reference includes later data. B3 is in-sample there.
+
+**Procedure:** commit and push this plan, then run once. Report every number.
+
+**Results (2026-12-07, run once): PASS, on only 6 anomalies.**
+
+A labelled channel in the top 3:
+
+| Events | N | ChronoScope | Chance | B1 GlobalSTD | B3 usual suspects |
+|---|---|---|---|---|---|
+| **Test-half anomalies (primary)** | 6 | **5** | 1.4 | 1 | 1 |
+| Test-half rare events | 356 | 350 | 265.7 | 340 | 348 |
+| First-21-month anomalies | 25 | 19 | 8.3 | 14 | 17 (in-sample) |
+| First-21-month rare events | 257 | 252 | 186.2 | 237 | 254 (in-sample) |
+
+Primary: beats chance, p = 0.0003; beats B1 by 66.7 points (95% CI +33.3 to +100).
+
+Secondary, method minus B1 in top-3 rate (95% CI): test rare events +2.8 points (+1.1 to
++4.8), first-21-month anomalies **+20.0 (-8.0 to +48.0, not conclusive)**,
+first-21-month rare events +5.8 (+2.7 to +9.3). All four beat chance at p < 0.01.
+
+**Weak points:**
+- Weaker than on Mission1: ranked first in 2 of 6 test anomalies (50 of 55 on Mission1),
+  and 19 of 25 on the first-21-month anomalies, where B1 is not clearly beaten.
+- Flags are poor on the test anomalies: 4 right, 15 wrong, 24 missed (F0.5 0.19; B1 0.00).
+  On rare events F0.5 is 0.91 (B1 0.58 at 3 SD). The 3.29 threshold came from Mission1.
+- On rare events, telemetry-free B3 does as well (348 vs 350), so that sample says little
+  about reading telemetry.
+- Quiet test windows with a flag: 8 of 60 (B1: 8 at 3 SD, 0 at 5 SD).
+
+**Reading:** the ranking carries over to a second spacecraft without retuning, which
+supports EXP-012, but 6 anomalies cannot say how well. Raw results:
+`E:/ESA-AD/exp013/` (not in git).
+
+**Correction check, 2026-12-07 (after the results; verdict unchanged):** ESA's GlobalSTD takes
+its mean and SD from nominal data only; ours used the whole development half, as our
+plan said. Rerun ESA's way, B1's top-3 counts are:
+test anomalies 1 of 6 (unchanged), test rare events 351 of 356 (was 340; method 350),
+first-21-month anomalies 17 of 25 (was 14; method 19) and rare events 254 of 257 (was
+237; method 252). So the PASS stands, but **the method has no advantage over GlobalSTD
+on Mission2 rare events**, and its lead on the 25 anomalies shrinks to +8 points (95% CI
+-8 to +24). The secondary comparisons with B1 above are too favourable.
+
+Anomaly counts: the paper lists 9 test anomalies; the released labels have 6, with the
+same 644 events in total.
+
+---
+
 ## EXP-012: Held-out root-channel test on ESA-Mission1 (the roadmap's "bet")
 
 **Date:** 2026-12-07
@@ -176,6 +497,12 @@ Secondary:
 
 Raw results: `E:/ESA-AD/exp012/test_result.json` (not in git). Next: the optional
 ESA-Mission2 confirmation with the frozen method.
+
+**Correction check, 2026-12-07 (after the results; verdict unchanged):** ESA's GlobalSTD takes
+its mean and SD from nominal data only; ours used the whole development half, as our
+plan said. Rerun ESA's way, B1's top-3 counts are:
+anomalies 32 of 55 (unchanged), rare events 31 of 36 (was 21; method 35). So the PASS
+stands, but the advantage on rare events is much smaller: +11 points (95% CI +3 to +22).
 
 ---
 

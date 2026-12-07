@@ -273,6 +273,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["pilot"]:
+        from src.chronoscope.pilot.cli import main as pilot_main
+        return pilot_main(argv[1:])
     parser = build_parser()
     args = parser.parse_args(argv)
 

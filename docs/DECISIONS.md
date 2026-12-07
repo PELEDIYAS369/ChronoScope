@@ -6,6 +6,63 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-021: Pilot kit, so a satellite team's data can be plugged in the same day
+
+**Date:** 2026-12-07
+
+**Status:** Accepted -- EXECUTED (`src/chronoscope/pilot/`, docs/PILOT_QUICKSTART.md)
+
+**Context:** the next step is a pilot with a CubeSat team. Nothing could read their data. This is
+engineering, not an experiment: no new accuracy claim.
+
+**Decision:**
+- One form inside (time, channel, value), one Parquet file per channel, and a YAML/JSON mapping file
+  per satellite that refuses unknown settings.
+- Ranking is the frozen EXP-012 method; a test checks that it orders channels exactly as the
+  experiment code does. Status channels use EXP-016's rule. The reference is all history before the
+  event window, so later data never change a result.
+- Two guards: an error with no reference is not scored (it would get an arbitrary, huge score), and
+  less than about 4 days of history is refused. Short or sparse history only warns.
+- Every report carries a fixed "Limits" box. Live alerts are labelled UNVALIDATED (DEC-020).
+- Servers are read-only: secrets come from environment variables, only over https, and redirects
+  are not followed. A fetch that fails halfway is repeated in full; each fetch re-reads the last day,
+  because satellites often send stored data late.
+- No new dependency. Plots are hand-written SVG, so a report is one file with no scripts.
+
+**Not done:** live tests of InfluxDB and Yamcs (mocked answers only); a COSMOS connection (CSV export
+instead); raw CCSDS packets (need each mission's packet definitions).
+
+**Alternatives considered:**
+- *Retune the method for sparse data:* rejected for now, there is nothing to validate it on.
+- *Extend the DSCOVR controller:* rejected, it is built around one fixed data format.
+
+---
+
+## DEC-020: Detection is not a ChronoScope strength yet; do not retune on the same data
+
+**Date:** 2026-12-07
+
+**Status:** Accepted
+
+**Context:** EXP-015 failed: our detector tied a tuned GlobalSTD threshold on ESA-Mission1 and
+lost to it on ESA-Mission2.
+
+**Decision:**
+- Keep `src/chronoscope/spacecraft/detect.py` as a working alarm (0.2 to 1.1 false alarms a
+  month), and describe it as "on par with a tuned simple threshold", never as better.
+- The test halves of Missions 1 and 2 are used up for detection. A new detector needs a new
+  plan and data it has not been scored on.
+- Lead with what passed: pointing to an affected channel once an event is known
+  (EXP-012/013).
+
+**Alternatives considered:**
+- *Adjust the thresholds and rerun:* rejected, that is tuning on the test.
+- *Report only the win over GlobalSTD at 3 and 5 SD:* rejected, misleading.
+
+**Consequences:** roadmap step 2 is not done.
+
+---
+
 ## DEC-019: Rank affected channels by rarity against their own nominal history
 
 **Date:** 2026-12-07

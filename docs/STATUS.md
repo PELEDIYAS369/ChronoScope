@@ -1,31 +1,51 @@
 # ChronoScope — Current Status
 
+## Roadmap: toward a tool operators can rely on (set 2026-12-07)
+
+1. **More missions:** test until results hold across spacecraft. *In progress:* ESA
+   Missions 1 and 2 passed (2 is a small sample); Mission3 was a tie: too easy to
+   separate us from a simple method (EXP-016).
+2. **Detection:** find anomalies automatically, cut false alarms, test fairly again.
+   *First try failed* (EXP-015): no better than a tuned simple threshold.
+3. **Pilot:** a real CubeSat team, live telemetry. *Kit built* (DEC-021,
+   docs/PILOT_QUICKSTART.md); a team is the missing part.
+4. **Paper** and outside review.
+5. **Product:** reliability, security, docs, easy interface.
+
+Every test: commit a dated plan first, run once, report failures too.
+
 ## Waiting on Utsav (do these at your PC, then tell Claude in the chat)
 
 Updated 2026-12-07. Big picture: docs/ROADMAP.md.
 
-1. **Add the test workflow.** Save `tests.yml` as `.github\workflows\tests.yml` in
-   this folder (the folder is there but empty; ask Claude in the chat to send the file
-   again). Then in PowerShell: `git add .github/workflows/tests.yml`, commit, push to
-   `claude/project-thread-r11cte`.
-2. **Open a pull request into main** for the EXP-012 result.
-3. *Recommended:* download `ESA-Mission2.zip` (4.1 GB) from
-   https://zenodo.org/records/12528696 into `E:\ESA-AD` for the confirmation run.
-4. *No rush (see docs/ROADMAP.md):* ask a lawyer about the GPL/AGPL licenses,
+1. **Open a pull request into main** from `claude/project-thread-r11cte` (EXP-013 to EXP-016, and
+   the pilot kit).
+2. *No rush (see docs/ROADMAP.md):* ask a lawyer about the GPL/AGPL licenses,
    plan the company registration, start looking for a co-founder.
 
-Done 2026-12-07: install, trust fixes, EXP-012 plan, pull request 24 merged.
+Done 2026-12-07: install, trust fixes, EXP-012 result, pull requests 24-26 merged,
+`tests.yml` added, ESA-Mission2 and ESA-Mission3 downloaded.
 
 When done, say in the chat: "read STATUS.md and let's continue."
 
 ---
 
 **Last updated:** 2026-12-07
-**EXP-012 COMPLETE (2026-12-07): PASS.** On 55 unseen ESA-Mission1 anomalies, ChronoScope put an affected channel in its top 3 for 51 (93%), vs 18.9 by chance and 32 for GlobalSTD (+34.5 points, 95% CI +21.8 to +47.3). Method frozen and pushed before the single test run (DEC-019). Limits: needs the event time; affected channel, not root cause; one mission; on few-channel events a "usual suspects" guess does as well (21 vs 19 of 23). 589 tests passing. Next: ESA-Mission2 confirmation, then write-up and pilots (docs/ROADMAP.md).
+**Pilot kit v1 (2026-12-07, DEC-021):** `python -m src.chronoscope.cli pilot` imports CSV, Parquet, SatNOGS, InfluxDB and Yamcs telemetry, checks it, ranks affected channels with the frozen method, writes reports and has a live mode. Tried on real GRBAlpha data (import, check, storm, ranking at 15 random times: no channel flagged). InfluxDB and Yamcs not tested on a live server. 676 tests passing.
+
+**EXP-016 COMPLETE (2026-12-07): FAIL, could not separate from GlobalSTD.** Mission3 status words as 0/1: an affected channel in the top 3 for 4 of 4 test anomalies (chance 1.3), but GlobalSTD also got 4 of 4. Rare events 15 of 15 vs 13, not conclusive. Very small, easy sample. 603 tests passing.
+
+**EXP-014 (2026-12-07): NO VERDICT.** All 24 ESA-Mission3 target channels hold status words, not numbers, so neither our method nor GlobalSTD applies. Nothing was scored. EXP-016 then tried the words as 0/1.
+
+**EXP-015 COMPLETE (2026-12-07): FAIL.** Automatic detection on ESA-Mission1's unseen 7 years: 34 of 55 anomalies and 19 of 36 rare events found, 18 false alarms in 84 months (0.21 a month). Two of three goals met, but F0.5 0.707 only ties a tuned GlobalSTD threshold (0.700; difference 95% CI -0.120 to +0.146), and on ESA-Mission2 it loses (0.946 vs 0.990). See DEC-020: no retuning on these data. 599 tests passing.
+
+**EXP-013 COMPLETE (2026-12-07): PASS, small sample.** The frozen EXP-012 method, not retuned, on a second spacecraft (ESA-Mission2): an affected channel in the top 3 for 5 of 6 test anomalies, vs 1.4 by chance and 1 for GlobalSTD. Weaker on a larger secondary sample: 19 of 25 vs 14 for GlobalSTD (17 when run ESA's way), not conclusive. Next: write-up and pilots (docs/ROADMAP.md).
+
+**EXP-012 COMPLETE (2026-12-07): PASS.** On 55 unseen ESA-Mission1 anomalies, ChronoScope put an affected channel in its top 3 for 51 (93%), vs 18.9 by chance and 32 for GlobalSTD (+34.5 points, 95% CI +21.8 to +47.3). Method frozen and pushed before the single test run (DEC-019). Limits: needs the event time; affected channel, not root cause; one mission; on few-channel events a "usual suspects" guess does as well (21 vs 19 of 23). 589 tests passing. 
 
 **Earlier session (2026-12-07):** Outside review + trust fixes (DEC-018): clean install (safety dropped, filelock 4.3.3, pip-audit clean), GitHub Actions CI, API keys from CHRONOSCOPE_API_KEYS (fail closed), HMAC-signed and file-saved audit log with `cli audit --file`, honest demo/README/INSTALLATION/CONTRIBUTING wording. **575 tests passing.** Review verdict: strong engineering and honesty, but root-cause finding on real spacecraft telemetry is unproven (EXP-008/010) and GPL/AGPL dependencies block a closed-source sale. Full review, scorecard and dated plan: **docs/ROADMAP.md** (visual copy on a private claude.ai Whiteboard).
 
-**Next session (new list):** (1) Utsav: the "Waiting on Utsav" list at the top of this file. (2) License decision with a lawyer: Tigramite GPL-3.0, satnogs-decoders AGPL-3.0 (options: sell reports you run yourself; open-source the engine and sell support; replace those parts). (3) ~~EXP-012~~ DONE: PASS. Next: ESA-Mission2 confirmation. (4) Put /dashboard, /map, /globe behind the API key. (5) ~~Finish EXP-011~~ DONE: null result.
+**Next session (new list):** (1) Utsav: the "Waiting on Utsav" list at the top of this file. (2) License decision with a lawyer: Tigramite GPL-3.0, satnogs-decoders AGPL-3.0 (options: sell reports you run yourself; open-source the engine and sell support; replace those parts). (3) ~~EXP-012~~ DONE: PASS, and EXP-013 (ESA-Mission2) PASS. (4) Put /dashboard, /map, /globe behind the API key. (5) ~~Finish EXP-011~~ DONE: null result.
 
 **Previous session:** (1) Wrote the job / sales / scale plan (DEC-013). (2) Built the first real-spacecraft-telemetry path: src/chronoscope/spacecraft/esa_adb.py reads the ESA Anomalies Dataset and diagnoses each labelled event (which channel deviated first, telecommands just before it, optional PCMCI) -- DEC-014. 11 new tests, 522 passing. Finding: ESA anonymised the timelines, so ESA data cannot be joined with space weather (EXP-008).
 
@@ -42,7 +62,7 @@ When done, say in the chat: "read STATUS.md and let's continue."
 **Phase:** Phase 3 (production integration). Phase 1 (foundation) and Phase 2 (causal engine) complete; explanation generator + performance optimization done; audit-chain and REST API remaining.
 
 **Codebase health:**
-- 589 tests passing (2026-12-07); GitHub Actions workflow NOT yet added (see the list at the top)
+- 676 tests passing (2026-12-07); GitHub Actions workflow on main
 - HAPI ingester column mapping verified (DEC-005)
 - Corpus storage layer implemented, unit-tested, AND populated with real data (DEC-004 fully executed)
 - **Historical DSCOVR corpus built: 271.4M MAG rows + 1.38M plasma rows across 3,601 days (2016-07-27 -> 2026-06-05), zero failed days**

@@ -1,0 +1,205 @@
+"""Anomaly report: Markdown and one self-contained HTML file (inline SVG plots, no scripts, no network)."""
+
+from __future__ import annotations
+
+from html import escape
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from src.chronoscope.pilot.ranking import FLAG, RankResult
+from src.chronoscope.pilot.store import Store
+
+TOP = 5
+BEFORE, AFTER = pd.Timedelta(hours=24), pd.Timedelta(hours=6)
+MAX_LANES = 6
+
+LIMITS = [
+    "This finds the channels an anomaly affected. It does not find the cause.",
+    "It needs the time of the anomaly from you.",
+    "Validated on two ESA missions with numeric telemetry: an affected channel was in the top 3 for 51 of 55 and 5 of 6 "
+    "unseen anomalies. On a third mission with status channels it got 4 of 4, but so did a much simpler method.",
+    "Not validated on your satellite, on sparse data, or on short histories.",
+    "Automatic detection is not validated: our test of it failed (EXP-015).",
+    "Onset times are indicative only. The order in which channels react has not worked as a guide to the cause (EXP-010).",
+]
+
+
+def _t(t: pd.Timestamp) -> str:
+    return t.strftime("%Y-%m-%d %H:%M")
+
+
+def explanation(r: RankResult) -> str:
+    """Plain-English summary."""
+    top = r.ranked[0]
+    if not top.flagged:
+        return (f"Nothing stands out. Between {_t(r.window[0])} and {_t(r.window[1])} UTC every channel behaved about as it "
+                "normally does. The anomaly may not show in these channels, or the time may be off.")
+    n = sum(x.flagged for x in r.ranked) - 1
+    others = f" {n} other channel{'s' if n > 1 else ''} also stood out." if n else ""
+    return (f"{top.channel} behaved most unusually between {_t(r.window[0])} and {_t(r.window[1])} UTC, compared with its "
+            f"own history ({top.detail}).{others} Start looking there; it may be a symptom rather than the cause.")
+
+
+# --------------------------------------------------------------------------- #
+# Plots
+# --------------------------------------------------------------------------- #
+
+W, H, LEFT, RIGHT, TOP_PAD, BOTTOM = 720, 150, 96, 10, 8, 24
+
+
+def _thin(x: np.ndarray, y: np.ndarray, n: int = 600) -> tuple[np.ndarray, np.ndarray]:
+    """At most about 2n points, keeping each slot's minimum and maximum so spikes survive."""
+    if len(x) <= 2 * n:
+        return x, y
+    slot = np.minimum(((x - x[0]) * n / max(x[-1] - x[0], 1)).astype(int), n - 1)
+    keep = []
+    for idx in np.split(np.arange(len(x)), np.flatnonzero(np.diff(slot)) + 1):
+        keep += sorted({idx[int(np.argmin(y[idx]))], idx[int(np.argmax(y[idx]))]})
+    return x[keep], y[keep]
+
+
+def svg_plot(s: pd.Series, kind: str, r: RankResult, unit: str = "") -> str:
+    """The channel from a day before the anomaly to six hours after it."""
+    lo, hi = r.start - BEFORE, min(r.end, r.start + pd.Timedelta(days=1)) + AFTER
+    s = s.loc[lo:hi]
+    if s.empty:
+        return "<p>No samples to plot.</p>"
+    pw, ph = W - LEFT - RIGHT, H - TOP_PAD - BOTTOM
+    if kind == "status":
+        lanes = list(dict.fromkeys(s))
+        if len(lanes) > MAX_LANES:
+            lanes = lanes[:MAX_LANES - 1] + ["(other)"]
+        place = {w: i for i, w in enumerate(lanes)}
+        vals = np.array([place.get(v, len(lanes) - 1) for v in s], dtype=float)
+        ymin, ymax, ticks = -0.5, len(lanes) - 0.5, [(i, str(w)) for i, w in enumerate(lanes)]
+    else:
+        vals = s.to_numpy(dtype=float)
+        ymin, ymax = float(vals.min()), float(vals.max())
+        pad = (ymax - ymin) * 0.06 or max(abs(ymax) * 0.05, 0.5)
+        ticks = [(v, f"{v:.4g}") for v in dict.fromkeys((ymin, ymax))]
+        ymin, ymax = ymin - pad, ymax + pad
+
+    def px(t):
+        return LEFT + pw * ((t - lo) / (hi - lo))
+
+    def py(v):
+        return TOP_PAD + ph * (1 - (v - ymin) / (ymax - ymin))
+
+    sec = (s.index - lo).total_seconds().to_numpy()
+    step = float(np.median(np.diff(sec))) if len(sec) > 1 else 0.0
+    x, y = _thin(sec, vals)
+    span = (hi - lo).total_seconds()
+    parts, prev = [], None
+    for xi, yi in zip(x, y):
+        gx, gy = LEFT + pw * xi / span, py(yi)
+        if prev is None or xi - prev > max(10 * step, 3600):  # break the line at gaps
+            parts.append(f"M{gx:.1f} {gy:.1f}h.01")
+        else:
+            parts.append(f"H{gx:.1f}V{gy:.1f}" if kind == "status" else f"L{gx:.1f} {gy:.1f}")
+        prev = xi
+    x0, x1, xs = px(r.window[0]), px(r.window[1]), px(r.start)
+    name = escape(str(s.name))
+    out = [f'<svg viewBox="0 0 {W} {H}" role="img" aria-label="{name} around the anomaly">',
+           f'<rect class="win" x="{x0:.1f}" y="{TOP_PAD}" width="{max(x1 - x0, 2):.1f}" height="{ph}"><title>Window '
+           f'examined: {_t(r.window[0])} to {_t(r.window[1])} UTC</title></rect>']
+    for v, label in ticks:
+        short = label if len(label) <= 14 else label[:13] + "…"
+        out.append(f'<line class="grid" x1="{LEFT}" x2="{W - RIGHT}" y1="{py(v):.1f}" y2="{py(v):.1f}"/>'
+                   f'<text x="{LEFT - 6}" y="{py(v) + 4:.1f}" text-anchor="end">{escape(short)}</text>')
+    label = name + (f" ({escape(unit)})" if unit else "")
+    out.append(f'<path class="data" d="{"".join(parts)}"><title>{label}</title></path>')
+    out.append(f'<line class="mark" x1="{xs:.1f}" x2="{xs:.1f}" y1="{TOP_PAD}" y2="{TOP_PAD + ph}"/>')
+    for t, anchor in ((lo, "start"), (hi, "end")):
+        out.append(f'<text x="{px(t):.1f}" y="{H - 8}" text-anchor="{anchor}">{_t(t)}</text>')
+    out.append(f'<text x="{min(xs, 520):.1f}" y="{H - 8}" text-anchor="middle">anomaly {r.start:%H:%M}</text></svg>')
+    return "".join(out)
+
+
+# --------------------------------------------------------------------------- #
+# Files
+# --------------------------------------------------------------------------- #
+
+CSS = """
+:root{--bg:#fff;--ink:#1d2327;--soft:#5b6670;--line:#d9dee3;--data:#2a78d6;--win:#e9edf1;--warn:#fff6df;--warnline:#c98a00}
+@media (prefers-color-scheme:dark){:root{--bg:#16191c;--ink:#e8ebee;--soft:#a3adb6;--line:#363d44;--data:#6aa9f0;--win:#262d34;--warn:#2d2614}}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif;max-width:760px;margin:2rem auto;padding:0 1rem}
+h1{font-size:1.5rem;margin-bottom:.2rem}h2{font-size:1.15rem;margin-top:2rem}h3{font-size:1rem;margin:1.2rem 0 .2rem}
+h1,h3,td,p,li{overflow-wrap:anywhere}
+.soft{color:var(--soft);font-size:.9rem;margin:0}.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:560px;font-size:.9rem;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:.35rem .6rem .35rem 0;border-bottom:1px solid var(--line);vertical-align:top}
+.box{background:var(--warn);border-left:4px solid var(--warnline);padding:.6rem 1rem;margin:1.2rem 0}
+.box ul{margin:.3rem 0;padding-left:1.1rem}
+svg{width:100%;height:auto;display:block}svg text{fill:var(--soft);font-size:11px}
+.win{fill:var(--win)}.grid{stroke:var(--line);stroke-width:1}
+.data{fill:none;stroke:var(--data);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.mark{stroke:var(--ink);stroke-width:1.5;stroke-dasharray:4 3}
+"""
+HEAD = ["#", "Channel", "Score", "First unusual (UTC)", "What it did"]
+
+
+def _rows(r: RankResult) -> list[list[str]]:
+    return [[str(i), x.channel, f"{x.score:.2f}{' (unusual)' if x.flagged else ''}",
+             _t(x.onset) if x.onset is not None else "-", x.detail] for i, x in enumerate(r.ranked[:20], 1)]
+
+
+def _context(r: RankResult) -> list[str]:
+    return [f"Anomaly: {_t(r.start)} to {_t(r.end)} UTC. Window examined: {_t(r.window[0])} to {_t(r.window[1])} UTC.",
+            f"Compared with each channel's own history, {_t(r.reference[0])} to {_t(r.reference[1])} UTC.",
+            f"Scores of {FLAG} or more are marked unusual. {len(r.ranked)} channels ranked, {len(r.skipped)} not."]
+
+
+def _md(text: str) -> str:
+    return str(text).replace("\\", "\\\\").replace("|", "\\|").replace("<", "&lt;").replace("\n", " ")
+
+
+def markdown(store: Store, r: RankResult) -> str:
+    out = [f"# {_md(store.meta['name'])}: anomaly at {_t(r.start)} UTC", "", _md(explanation(r)), ""]
+    if r.warnings:
+        out += ["**Warnings**", "", *[f"- {_md(w)}" for w in r.warnings], ""]
+    out += ["## Channels, most unusual first", "", "| " + " | ".join(HEAD) + " |", "|---" * len(HEAD) + "|",
+            *["| " + " | ".join(map(_md, row)) + " |" for row in _rows(r)], "", *[f"- {c}" for c in _context(r)], ""]
+    if r.skipped:
+        out += ["**Not ranked**", "", *[f"- {_md(c)}: {why}" for c, why in r.skipped.items()], ""]
+    return "\n".join(out + ["## Limits", "", *[f"- {x}" for x in LIMITS], ""])
+
+
+def _list(items) -> str:
+    return "<ul>" + "".join(f"<li>{escape(str(x))}</li>" for x in items) + "</ul>"
+
+
+def html(store: Store, r: RankResult) -> str:
+    def e(x):
+        return escape(str(x))
+
+    title = f"{e(store.meta['name'])}: anomaly at {_t(r.start)} UTC"
+    out = ['<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" '
+           f'content="width=device-width,initial-scale=1"><title>{title}</title><style>{CSS}</style></head><body>',
+           f"<h1>{title}</h1>", *[f'<p class="soft">{e(c)}</p>' for c in _context(r)], f"<p>{e(explanation(r))}</p>"]
+    if r.warnings:
+        out.append('<div class="box"><strong>Warnings</strong>' + _list(r.warnings) + "</div>")
+    out.append('<div class="box"><strong>Limits</strong>' + _list(LIMITS) + "</div>")
+    out.append('<h2>Most unusual channels</h2><p class="soft">Shaded: window examined. Dashed line: anomaly time. '
+               "Times in UTC.</p>")
+    for i, x in enumerate(r.ranked[:TOP], 1):
+        kind, s = store.load(x.channel)
+        unit = str(store.meta["units"].get(x.channel, ""))
+        out.append(f"<h3>{i}. {e(x.channel)}{f' ({e(unit)})' if unit else ''}</h3>"
+                   f'<p class="soft">Score {x.score:.2f}. {e(x.detail)}.</p>' + svg_plot(s, kind, r, unit))
+    out.append('<h2>Ranking</h2><div class="scroll"><table><tr>' + "".join(f"<th>{h}</th>" for h in HEAD) + "</tr>" +
+               "".join("<tr>" + "".join(f"<td>{e(c)}</td>" for c in row) + "</tr>" for row in _rows(r)) + "</table></div>")
+    if r.skipped:
+        out.append("<h2>Not ranked</h2>" + _list(f"{c}: {w}" for c, w in r.skipped.items()))
+    return "".join(out) + "</body></html>\n"
+
+
+def write_report(store: Store, r: RankResult, folder: str | Path) -> tuple[Path, Path]:
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    stem = f"anomaly_{r.start:%Y%m%dT%H%M%S}"
+    md, page = folder / f"{stem}.md", folder / f"{stem}.html"
+    md.write_text(markdown(store, r), encoding="utf-8")
+    page.write_text(html(store, r), encoding="utf-8")
+    return md, page

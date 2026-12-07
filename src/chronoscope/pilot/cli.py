@@ -1,0 +1,150 @@
+"""
+Pilot command line. Start with docs/PILOT_QUICKSTART.md.
+
+    python -m src.chronoscope.cli pilot ingest --config sat.yaml --store sat_store
+    python -m src.chronoscope.cli pilot check  --store sat_store
+    python -m src.chronoscope.cli pilot report --store sat_store --time 2026-03-01T12:00:00Z
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from src.chronoscope.pilot.config import PilotError, load_config
+from src.chronoscope.pilot.store import Store
+
+
+def _parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="chronoscope pilot", description="Plug a satellite's telemetry into ChronoScope.")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    def add(name, text, *, config=False, when=False):
+        s = sub.add_parser(name, help=text, description=text)
+        s.add_argument("--store", required=True, type=Path, help="Folder for the imported telemetry.")
+        if config:
+            s.add_argument("--config", required=True, type=Path, help="Mapping file (YAML or JSON).")
+        if when:
+            s.add_argument("--time", required=True, help="When the anomaly began, e.g. 2026-03-01T12:00:00Z (UTC).")
+            s.add_argument("--end", help="When it ended (default: 30 minutes later).")
+        return s
+
+    add("ingest", "Import telemetry into the store.", config=True)
+    add("check", "Summarise the data's quality.").add_argument("--json", type=Path)
+    for name, text in (("rank", "List the channels that misbehaved at a given time."),
+                       ("report", "Write a Markdown and an HTML report about an anomaly.")):
+        s = add(name, text, when=True)
+        s.add_argument("--baseline-days", type=float, help="Days of history to compare with (default: all).")
+        if name == "report":
+            s.add_argument("--out", type=Path, help="Folder (default: STORE/reports).")
+    s = add("storm", "Compare reset rates in geomagnetic storms and in quiet time.")
+    s.add_argument("--kp", required=True, type=Path, help="Kp file (kp_ap.parquet).")
+    s.add_argument("--reset-counter", help="Channel that counts resets.")
+    s.add_argument("--uptime", help="Channel that counts time since the last reset.")
+    s.add_argument("--uptime-scale", type=float, default=1.0, help="Seconds per unit of --uptime.")
+    s.add_argument("--storm-kp", type=float, default=5.0)
+    s = add("watch", "Live mode: keep importing, show unvalidated alerts, report marked anomalies.", config=True)
+    s.add_argument("--interval", type=float, default=60, help="Seconds between rounds.")
+    s.add_argument("--baseline-days", type=float, default=365)
+    s.add_argument("--cycles", type=int, help="Stop after this many rounds.")
+    s.add_argument("--out", type=Path, help="Folder for reports (default: STORE/reports).")
+    add("mark", "Tell a running watch about an anomaly, so that it writes a report.", when=True)
+    return p
+
+
+def _check(store: Store, path: Path | None) -> None:
+    from src.chronoscope.pilot.ranking import check
+
+    c = check(store)
+    if path:
+        path.write_text(json.dumps(c, indent=1), encoding="utf-8")
+    print(f"{c['name']}: {c['numeric']} numeric and {c['status']} status channels, {c['days']} days "
+          f"({c['first'][:16]} to {c['last'][:16]} UTC)")
+    print(f"{'channel':<32} {'kind':<8} {'samples':>9} {'step':>8} {'max gap':>9} {'filled':>7}  range / notes")
+    for r in c["channels"]:
+        if not r["samples"]:
+            print(f"{r['channel'][:32]:<32} {r['kind']:<8} {0:>9}  {', '.join(r['notes'])}")
+            continue
+        step = f"{r['typical_step_s']:.0f} s" if r["typical_step_s"] is not None else "-"
+        gap = f"{r['longest_gap_h']:.1f} h" if r["longest_gap_h"] is not None else "-"
+        tail = f"{r['range']} {r['unit']}".strip()
+        notes = f"; {', '.join(r['notes'])}" if r["notes"] else ""
+        print(f"{r['channel'][:32]:<32} {r['kind']:<8} {r['samples']:>9,} {step:>8} {gap:>9} {r['coverage']:>7.0%}  {tail}{notes}")
+    if not c["ready"]:
+        print("Not ready: the ranking needs about 5 days of history at least; months are better.")
+    if c["sparse"]:
+        print(f"{c['sparse']} channels are sparse (data in under a third of the 5-minute steps): results there are not validated.")
+
+
+def _run(args: argparse.Namespace) -> None:
+    if args.cmd == "ingest":
+        from src.chronoscope.pilot.sources import ingest
+
+        cfg = load_config(args.config)
+        store = Store(args.store, create=True)
+        got = ingest(cfg, store)
+        print(f"{got['new']:,} new samples; the store has {len(store.channels)} channels")
+        if not store.channels:
+            raise PilotError("nothing was imported: check the time range and the channel list in the mapping file")
+        return
+    if args.cmd == "watch":
+        from src.chronoscope.pilot.watch import watch
+
+        cfg = load_config(args.config)
+        print("Watching. Ctrl-C stops. Alerts are unvalidated range checks.")
+        watch(cfg, Store(args.store, create=True), args.out or args.store / "reports", interval=args.interval,
+              baseline_days=args.baseline_days, cycles=args.cycles)
+        return
+    store = Store(args.store)
+    if args.cmd == "check":
+        _check(store, args.json)
+    elif args.cmd in ("rank", "report"):
+        from src.chronoscope.pilot.ranking import rank
+        from src.chronoscope.pilot.report import LIMITS, explanation, write_report
+
+        r = rank(store, args.time, args.end, baseline_days=args.baseline_days)
+        print(explanation(r) + "\n")
+        for i, x in enumerate(r.ranked[:10], 1):
+            print(f"{i:>3}. {x.channel:<32} score {x.score:6.2f}{' unusual' if x.flagged else '        '}  {x.detail}")
+        for w in r.warnings:
+            print(f"Warning: {w}")
+        print(LIMITS[0])
+        if args.cmd == "report":
+            md, page = write_report(store, r, args.out or args.store / "reports")
+            print(f"saved {page}\nsaved {md}")
+    elif args.cmd == "storm":
+        from src.chronoscope.pilot.storm import storm_check
+        from src.chronoscope.spacecraft.satnogs import load_kp
+
+        if not args.kp.exists():
+            raise PilotError(f"Kp file not found: {args.kp} (docs/PILOT_QUICKSTART.md says how to get it)")
+        r = storm_check(store, load_kp(args.kp), reset_counter=args.reset_counter, uptime=args.uptime,
+                        uptime_scale=args.uptime_scale, storm_kp=args.storm_kp)
+        print(f"channel {r['channel']}, storm = Kp {r['storm_kp']:g} or more")
+        print(f"storm: {r['resets_storm']} resets in {r['hours_storm']} h; quiet: {r['resets_quiet']} in {r['hours_quiet']} h")
+        print(r["verdict"])
+    else:
+        from src.chronoscope.pilot.watch import mark
+
+        mark(store, args.time, args.end)
+        print("marked; a running 'pilot watch' will write the report")
+
+
+def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):  # channel names may not fit the console's code page
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
+    try:
+        _run(_parser().parse_args(argv))
+    except PilotError as e:
+        print(f"Error: {e}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print("stopped")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

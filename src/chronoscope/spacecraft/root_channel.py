@@ -302,6 +302,8 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--root", required=True)
     p.add_argument("--half", choices=["dev", "test"], required=True)
     p.add_argument("--threshold", type=float, default=None, help="Flag threshold (required for the test half).")
+    p.add_argument("--split", default=str(SPLIT), help="First instant of the test half (default: ESA-Mission1's).")
+    p.add_argument("--no-onset-rule", action="store_true", help="Skip baseline B2 (memory-hungry with many events).")
     p.add_argument("--json", required=True)
     args = p.parse_args(argv)
     if args.half == "test":
@@ -309,7 +311,8 @@ def main(argv: list[str] | None = None) -> None:
             p.error("the test half needs the frozen --threshold")
         if Path(args.json).exists():
             p.error(f"{args.json} exists: the test half is run once")
-    r = run(ESAMission(args.root), args.half, threshold=args.threshold)
+    r = run(ESAMission(args.root), args.half, threshold=args.threshold, split=pd.Timestamp(args.split),
+            onset_rule=not args.no_onset_rule)
     Path(args.json).write_text(json.dumps(r, indent=1), encoding="utf-8")
     print(json.dumps({k: v for k, v in r.items() if k not in ("events", "channels")}, indent=1))
 
