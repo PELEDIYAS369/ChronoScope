@@ -105,6 +105,16 @@ Anything else is FAIL. Secondary outcomes are reported either way.
 ChronoScope): run the frozen method once on its test half and report. It has few
 anomalies, so there is no pass bar.
 
+**Addendum 1, 2026-12-07 (before any EXP-012 outcome, development or test):** the plan
+and pass bar are unchanged. Two clarifications and one extra baseline:
+- Split: development = before 2007-01-01 00:00 (84 months from 2000-01-01), by event
+  start. Labels give 63 anomalies + 42 rare events for development and 55 + 36 for the
+  test, as the plan says; no event straddles the split or lacks a target channel.
+- Channel labels repeat a lot in the development half (e.g. channels 14/21/29, 41-46).
+  So a rule that never looks at telemetry could beat chance. Extra baseline, reported
+  with no pass bar: **B3, usual suspects** = rank channels by how many development
+  anomalies label them. The candidate method must not use label history.
+
 **Freeze record (fill in before the test run):** code commit = …;
 parameters = …; split timestamp = …; test events after filtering = …
 anomalies / … rare events; frozen on = ….
