@@ -50,6 +50,9 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--baseline-days", type=float, default=365)
     s.add_argument("--cycles", type=int, help="Stop after this many rounds.")
     s.add_argument("--out", type=Path, help="Folder for reports (default: STORE/reports).")
+    s = add("listen", "Receive Grafana alerts, so that a running watch writes a report for each.")
+    s.add_argument("--host", default="127.0.0.1", help="Address to listen on (default: this computer only).")
+    s.add_argument("--port", type=int, default=8787)
     add("mark", "Tell a running watch about an anomaly, so that it writes a report.", when=True)
     return p
 
@@ -117,6 +120,11 @@ def _run(args: argparse.Namespace) -> None:
         if args.cmd == "report":
             md, page = write_report(store, r, args.out or args.store / "reports")
             print(f"saved {page}\nsaved {md}")
+    elif args.cmd == "listen":
+        from src.chronoscope.pilot.alarms import listen
+
+        print(f"Listening on http://{args.host}:{args.port}/grafana. Ctrl-C stops.")
+        listen(store, args.host, args.port)
     elif args.cmd == "storm":
         from src.chronoscope.pilot.storm import storm_check
         from src.chronoscope.spacecraft.satnogs import load_kp

@@ -72,9 +72,12 @@ def run_pcmci(
     spurious reverse edges -- a known artifact between autocorrelated coupled
     series -- from being recorded.
     """
-    from tigramite import data_processing as pp
-    from tigramite.independence_tests.parcorr import ParCorr
-    from tigramite.pcmci import PCMCI
+    try:
+        from tigramite import data_processing as pp
+        from tigramite.independence_tests.parcorr import ParCorr
+        from tigramite.pcmci import PCMCI
+    except ImportError as e:
+        raise ImportError('causal discovery needs Tigramite (GPL-3.0): pip install "chronoscope[causal]"') from e
 
     if alpha_level is None:
         alpha_level = pc_alpha

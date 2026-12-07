@@ -22,7 +22,7 @@ _SOURCE_KEYS = {
     "satnogs": {"frames", "norad", "decoder", "start"},
     "influxdb": {"url", "version", "org", "bucket", "database", "measurements", "channel_tags", "token_env",
                  "user_env", "password_env", "start", "chunk_days"},
-    "yamcs": {"url", "instance", "parameters", "token_env", "user_env", "password_env", "start"},
+    "yamcs": {"url", "instance", "parameters", "token_env", "user_env", "password_env", "start", "alarms"},
 }
 _NEEDED = {"csv": {"path", "time_column"}, "parquet": {"path"}, "satnogs": {"decoder"},
            "influxdb": {"url", "measurements", "start"}, "yamcs": {"url", "instance", "parameters", "start"}}
@@ -96,6 +96,8 @@ def load_config(path: str | Path) -> PilotConfig:
     missing = _NEEDED[kind] - set(src)
     if missing:
         raise PilotError(f"source needs: {', '.join(sorted(missing))}")
+    if src.get("alarms", "WATCH") not in ("WATCH", "WARNING", "DISTRESS", "CRITICAL", "SEVERE"):
+        raise PilotError("source.alarms must be WATCH, WARNING, DISTRESS, CRITICAL or SEVERE")
     if kind in ("csv", "parquet"):
         layout = src.setdefault("layout", "wide")
         if layout not in ("wide", "long"):

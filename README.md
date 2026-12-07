@@ -271,6 +271,8 @@ and dated plan are in `docs/ROADMAP.md`.
 
 ## Quick Start
 
+To use the pilot kit on satellite telemetry, see [docs/PILOT_QUICKSTART.md](docs/PILOT_QUICKSTART.md). To work on the code:
+
 ```bash
 git clone https://github.com/PELEDIYAS369/ChronoScope.git
 cd ChronoScope
