@@ -14,7 +14,8 @@ Format: most recent experiments at the top. Number them sequentially
 ## EXP-017: Was it triggered by a command? (first "cause hint")
 
 **Date:** 2026-12-07
-**Status:** PLANNED. Written before any EXP-017 code, before Mission2's telecommands were looked at.
+**Status:** COMPLETE: PASS by the plan's rule, but the Mission2 part is weaker than its headline number (see "The
+catch"). Plan written before any EXP-017 code, before Mission2's telecommands were looked at.
 
 **Question:** does "an unusual telecommand was sent just before" separate ESA's Rare Events (unusual
 but expected) from Anomalies? If so, it is a useful first hint about what kind of event it is.
@@ -65,6 +66,33 @@ key. A better status-data test needs a pilot's data.
 **FREEZE RECORD, 2026-12-07 (before either test set was run):** `src/chronoscope/spacecraft/command_hint.py`,
 **W = 15 min, alpha = 0.01**. On the tuning data (not evidence): 35 of 42 Rare Events and 1 of 63 Anomalies
 command-linked, balanced accuracy 0.909. All 30 settings scored 0.80 to 0.91, so the choice matters little.
+
+**Results (each set run once, 2026-12-07): PASS on both sets.**
+
+| Test set | Rare Events linked | Anomalies linked | **Balanced accuracy** | 95% CI | Any command in 30 min |
+|---|---|---|---|---|---|
+| Mission1 from 2007 | 31 of 36 | 2 of 55 | **0.912** | 0.762 to 0.969 | 0.844 |
+| Mission2, all | 567 of 613 | 3 of 31 | **0.914** | 0.822 to 0.959 | 0.499 |
+| -- Mission2 from 2001-10 only | 328 of 356 | 2 of 6 | 0.794 | 0.577 to 0.963 | - |
+| -- Mission2 before 2001-10 only | 239 of 257 | 1 of 25 | 0.945 | 0.877 to 0.979 | - |
+
+Always the same answer scores 0.5. Fisher's p < 1e-15 on both sets. Plain accuracy: Mission1 92.3% (always
+"Anomaly": 60.4%); Mission2 92.4% (always "Rare Event": 95.2%, so there the hint loses on plain accuracy).
+
+**The catch (found after the run, by an extra check; verdict unchanged).** The reference leaves out labelled
+times, as planned. For Mission2's earlier events that means their own times were removed from
+"normal", so the commands that go with them look rarer than they are: the 0.945, and so the 0.914, are
+too favourable. With nothing left out, Mission1 keeps 0.903 but **Mission2 falls to 0.567 (CI 0.499 to
+0.623)**. So:
+- the fair Mission2 number is the later half, 0.794, with only 6 anomalies;
+- on Mission2 the hint needs the operator's list of past events. On Mission1 it does not.
+
+**Other limits:** engineers may have called an event "rare" partly because they knew a command was sent;
+then the hint repeats their reasoning rather than adding to it. A few commands repeat (one is behind 388
+Mission2 events). And it is co-occurrence: **not evidence of the cause.**
+
+**Reading it:** when no unusual command came before, an event is more likely a true anomaly: a useful hint, not a
+diagnosis. Files: `E:/ESA-AD/exp017/` (not in git).
 
 ---
 
