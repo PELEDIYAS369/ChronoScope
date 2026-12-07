@@ -1,8 +1,8 @@
 """
 Where telemetry comes from. ``fetch_*`` yield batches {channel: values indexed by naive-UTC time}.
 
-NOT TESTED AGAINST LIVE SERVERS: the InfluxDB and Yamcs readers were written from the public API
-documentation and are tested with made-up responses only. OpenC3 COSMOS: export with its Data
+CI tests the InfluxDB 2 and Yamcs readers on real servers (tests/live); InfluxDB 1 and Yamcs logins are
+tested with made-up responses only. OpenC3 COSMOS: export with its Data
 Extractor and use the csv source. Raw CCSDS packets are not supported.
 
 All readers only read. Passwords and tokens come from environment variables that the mapping file

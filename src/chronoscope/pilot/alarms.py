@@ -114,7 +114,7 @@ def yamcs_alarms(src: dict, start: pd.Timestamp, stop: pd.Timestamp, session=Non
             rank = SEVERITY.index(a["severity"]) if a.get("severity") in SEVERITY else 0
             if rank >= lowest and a.get("triggerTime"):
                 n = a.get("id") or {}
-                out.append((utc(a["triggerTime"]), f"{n.get('namespace', '')}/{n.get('name', '')}"))
+                out.append((utc(a["triggerTime"]), "/".join(x for x in (n.get("namespace"), n.get("name")) if x)))
         token = data.get("continuationToken")
         if not token or token in seen:
             return out
