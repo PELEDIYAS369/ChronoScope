@@ -11,6 +11,53 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-018: One-channel anomaly detection, tested on OPS-SAT
+
+**Date:** 2026-12-07
+**Status:** PLANNED. Written before any EXP-018 code. The test data are not on this PC: downloading them needs
+Utsav's yes. Until then only Mission1 before 2007 is used.
+
+**Question:** can a method that learns each channel's normal *shapes* tell abnormal stretches of a single
+channel from normal ones? EXP-015's weak spot was anomalies touching 1 to 3 channels (5 of 23 found).
+
+**Test data:** OPS-SAT-AD v1 (Zenodo 12588359, `segments.csv`, 17,970,946 bytes, md5
+1f4b6ffd0359efac96a6698ff557e0f9), real telemetry of ESA's OPS-SAT CubeSat: 9 channels cut into about 2,100
+segments, each labelled normal or anomalous, with a fixed train/test split (test: 529 segments, 113 anomalous).
+v1 because the published scores were computed on it. A new spacecraft, never seen by us.
+ESA-Mission3 was considered and dropped: it has status words and 8 anomalies.
+
+**Idea:** summarise a segment by shape features (level, spread, extremes, jumps, roughness, skew, tails,
+trend), convert each to its rank among **normal training segments of the same channel**, and score how far
+the whole set lies from them. Segment length and duration are not used: they may reflect how people cut
+the data.
+
+**Developed on Mission1 before 2007 only:** labelled stretches of target channels against random unlabelled
+stretches of the same channel and length. Chosen there by average precision (AUC-PR): the feature list and the
+way features are combined (largest rarity, sum of rarities, Mahalanobis distance, distance to nearest
+neighbours). Mission1 from 2007, Mission2 and OPS-SAT are not used.
+
+**Test:** reference = OPS-SAT's normal training segments. Anomalous training segments are not used at all.
+Every test segment gets one score. Run once.
+
+**Pass rule:** test AUC-PR, with its bootstrap 95% CI (10,000, seed 18, resampling segments), must lie **above
+0.779**, the best of the 23 unsupervised methods in the OPS-SAT-AD paper (arXiv 2407.04730, MO-GAAL). And it must
+beat GlobalSTD's idea on the same segments (largest distance from the channel's normal training mean, in
+SDs): paired bootstrap CI of the difference above 0.
+
+**Also reported, no effect on the verdict:** AUC-ROC; precision, recall and F1 with an alarm level that 5% of normal
+training segments exceed (scored leaving each one out); results per channel; the paper's supervised methods (best AUC-PR 0.979).
+
+**Said in advance:**
+- We learn from segments known to be normal. If the paper's unsupervised methods were given the mixed training set,
+  ours has an advantage; we have not confirmed which they used.
+- The segments are already cut out. Passing would NOT mean ChronoScope can watch a live stream with few
+  false alarms: that was EXP-015's question, and it stays failed.
+- Mission1's channels are sampled differently from OPS-SAT's, so tuning may transfer badly.
+
+**Procedure:** push this plan; develop; push the freeze record; with Utsav's yes, download, check the md5, run once.
+
+---
+
 ## EXP-017: Was it triggered by a command? (first "cause hint")
 
 **Date:** 2026-12-07
