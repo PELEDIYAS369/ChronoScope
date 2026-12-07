@@ -4,12 +4,11 @@
 
 Updated 2026-12-07. Big picture: docs/ROADMAP.md.
 
-1. **Open a pull request into main** from `claude/project-thread-r11cte` (EXP-013 and
-   the GitHub test workflow).
+1. **Open a pull request into main** from `claude/project-thread-r11cte` (EXP-013).
 2. *No rush (see docs/ROADMAP.md):* ask a lawyer about the GPL/AGPL licenses,
    plan the company registration, start looking for a co-founder.
 
-Done 2026-12-07: install, trust fixes, EXP-012 result, pull requests 24 and 25 merged,
+Done 2026-12-07: install, trust fixes, EXP-012 result, pull requests 24-26 merged,
 `tests.yml` added, ESA-Mission2 downloaded.
 
 When done, say in the chat: "read STATUS.md and let's continue."
@@ -40,7 +39,7 @@ When done, say in the chat: "read STATUS.md and let's continue."
 **Phase:** Phase 3 (production integration). Phase 1 (foundation) and Phase 2 (causal engine) complete; explanation generator + performance optimization done; audit-chain and REST API remaining.
 
 **Codebase health:**
-- 589 tests passing (2026-12-07); GitHub Actions workflow added, not yet on main
+- 589 tests passing (2026-12-07); GitHub Actions workflow on main
 - HAPI ingester column mapping verified (DEC-005)
 - Corpus storage layer implemented, unit-tested, AND populated with real data (DEC-004 fully executed)
 - **Historical DSCOVR corpus built: 271.4M MAG rows + 1.38M plasma rows across 3,601 days (2016-07-27 -> 2026-06-05), zero failed days**
