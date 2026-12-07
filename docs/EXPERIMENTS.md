@@ -11,6 +11,43 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-013: ESA-Mission2 confirmation of the frozen EXP-012 method
+
+**Date:** 2026-12-07
+**Status:** PLANNED. Written before any Mission2 telemetry was scored; only label counts,
+channel lists and time ranges had been read.
+
+**Question:** does the method frozen in EXP-012 also work on a spacecraft it was never
+developed on?
+
+**Data:** ESA-Mission2 (Zenodo 12528696, checksum verified), 47 target channels. Split
+(ESA-ADB's): first 21 months, 2000-01-01 to 2001-10-01, give the nominal reference;
+the rest is the test half: **6 anomalies** and 356 rare events, by event start.
+
+**Method:** EXP-012's, unchanged: same errors, windows, 1,500 nominal windows, seed 12 and
+flag threshold 3.29. Nothing is tuned on Mission2. The code only gains options for the
+split date and for skipping baseline B2 (memory, with 362 events). B0, B1 and B3 stay.
+
+**Pass rule (EXP-012's, on the test-half anomalies):** top-3 hits beat chance with
+one-sided exact p < 0.01, AND beat B1 with the paired bootstrap 95% CI (seed 12) above 0.
+
+**Known in advance:** EXP-012's plan set no pass bar here because there are so few
+anomalies. With 6, even a perfect score passes only if B1 gets at most 3. So a PASS
+is meaningful, but a FAIL could be lack of data, and will be read that way if the
+method's top-3 count is at least B1's.
+
+**Secondary, better powered, no effect on the verdict:**
+1. The same two tests on the 356 test-half rare events (labels cover many channels, so
+   chance is already high; many similar events, so not independent).
+2. The first 21 months' 25 anomalies and 257 rare events: also never used to develop the
+   method, but their nominal reference includes later data. B3 is in-sample there.
+
+**Procedure:** commit and push this plan, then run once. Report every number.
+
+**Results:** pending.
+
+---
+
 ## EXP-012: Held-out root-channel test on ESA-Mission1 (the roadmap's "bet")
 
 **Date:** 2026-12-07
