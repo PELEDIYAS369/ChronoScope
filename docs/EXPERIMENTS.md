@@ -11,6 +11,51 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-016: ESA-Mission3 with its status words turned into 0/1
+
+**Date:** 2026-12-07
+**Status:** PLANNED. Pushed before any event was scored. Requested by Utsav after EXP-014 got no
+verdict. A new experiment, not a rerun of EXP-014.
+
+**Question:** on status channels turned into 0/1, does the frozen EXP-012 method still put an
+affected channel in its top 3?
+
+**Data:** ESA-Mission3, split 2004-01-01 (EXP-014's rule). Counted beforehand, from labels and
+the reference half only: 24 target channels, of which 5 have one state, 15 have two and 4
+have six or seven. Test half: **4 anomalies** and 15 rare events; reference half 4 and 10.
+
+**Encoding (one rule for every channel):** each state becomes a series that is 1 while the
+channel is in that state and 0 otherwise. The channel's score is the largest over its states.
+For a two-state channel both series score the same, so which word is "1" does not matter.
+
+**Method:** EXP-012's, unchanged, on those series (`spacecraft/status_channels.py`).
+
+**Baselines, on the same series:** random (exact chance); usual suspects; GlobalSTD with ESA's
+unlabelled-only mean and SD. A state that never changed in the reference half has SD 0.
+EXP-012's code would score it 0, which would hand us a win, so its SD is floored: any change
+there ranks at the top. That version decides; the unfloored one is reported only.
+
+**Pass rule (EXP-012's, test-half anomalies):** top-3 hits beat chance with one-sided exact
+p < 0.01, AND beat GlobalSTD with the paired bootstrap 95% CI (seed 12) above 0. If it beats
+chance but not GlobalSTD, the FAIL is reported as "could not separate them".
+
+**Said in advance:**
+- With 4 anomalies, beating GlobalSTD needs at least 3 net wins out of 4. A PASS is very
+  unlikely however good the method is, and any result is weak evidence.
+- On 0/1 data a jump's size means nothing; what is left is "did it flip, and how rarely does
+  it normally flip". GlobalSTD sees nearly the same thing, so a tie is the likely outcome.
+- A channel that never varied in the reference half cannot be scaled: any flip gets an
+  arbitrary, huge score from both. Ties are broken at random (seed 12).
+
+**Secondary, no effect on the verdict:** rare events; reference-half events (their reference
+includes later data); channel flags at 3.29; 60 quiet test windows.
+
+**Procedure:** run once, report every number.
+
+**Results:** pending.
+
+---
+
 ## EXP-015: Automatic anomaly detection on ESA-Mission1
 
 **Date:** 2026-12-07
