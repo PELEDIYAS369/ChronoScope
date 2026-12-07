@@ -6,6 +6,31 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-023: Default install without GPL or AGPL packages
+
+**Date:** 2026-12-07
+
+**Status:** Accepted -- EXECUTED (`pyproject.toml`, `scripts/check_licences.py`, `.github/workflows/pilot.yml`)
+
+**Context:** Utsav wants recurring income. Tigramite (GPL-3.0) and satnogs-decoders (AGPL-3.0) stand in the way of
+selling a closed-source install (DEC-018). The pilot kit needs neither, except to read SatNOGS data.
+
+**Decision:** `pip install` brings permissive packages only and gives a `chronoscope` command. The two are extras,
+`[causal]` and `[satnogs]`. CI fails if a GPL or AGPL package gets into the default install.
+
+**Alternatives considered:**
+- *Replace them:* rejected for now; Tigramite's PCMCI is tested work and not needed for a pilot.
+- *Release ChronoScope under the GPL:* Utsav's decision. LICENSE is unchanged (viewing only).
+
+**Consequences:**
+- `requirements.txt` still has Tigramite: it is the developers' environment.
+- The check reads what packages say about themselves. It is not legal advice; ask a lawyer before selling.
+- The installed package is called `src`, which can clash with other programs, so use a venv. Renaming touches every
+  import, so later.
+- Publishing to PyPI or Docker Hub is left to Utsav; a classifier makes PyPI refuse it.
+
+---
+
 ## DEC-022: Show a command hint in reports, as a hint
 
 **Date:** 2026-12-07

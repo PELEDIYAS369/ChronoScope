@@ -9,32 +9,53 @@ behaved most unusually then, compared with their own history.
 
 ## 1. Install (5 minutes)
 
-You need Python 3.11 or newer and a copy of this repository. Open a terminal in its folder.
+You need Python 3.11 or newer. A separate environment (venv) keeps it apart from your other Python programs.
+
+> The [LICENSE](../LICENSE) allows viewing only. To run ChronoScope, ask Utsav Sojitra for written permission.
 
 Windows (PowerShell):
 
 ```powershell
-python -m venv .venv
-.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+py -m venv chronoscope-env
+chronoscope-env\Scripts\Activate.ps1
+pip install https://github.com/PELEDIYAS369/ChronoScope/archive/refs/heads/main.zip
 ```
+
+If Windows refuses to run `Activate.ps1`, first type `Set-ExecutionPolicy -Scope Process RemoteSigned`.
 
 Mac or Linux:
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
+python3 -m venv chronoscope-env
+source chronoscope-env/bin/activate
+pip install https://github.com/PELEDIYAS369/ChronoScope/archive/refs/heads/main.zip
 ```
+
+With Git installed, `pip install "git+https://github.com/PELEDIYAS369/ChronoScope"` does the same. Check it with
+`chronoscope pilot --help`.
+
+The default install has no GPL or AGPL packages. Two extras add them: `satnogs` (AGPL, for `type: satnogs`)
+and `causal` (GPL, not needed here). For example:
+`pip install "chronoscope[satnogs] @ git+https://github.com/PELEDIYAS369/ChronoScope"`.
+
+**Docker instead** (from a copy of this repository):
+
+```bash
+docker build -t chronoscope .
+docker run --rm -v "$PWD:/data" chronoscope pilot check --store mysat_store
+```
+
+Every command below then starts with `docker run --rm -v "$PWD:/data" chronoscope` in place of `chronoscope`.
 
 ## 2. Try the example (2 minutes)
 
+Download this repository (green "Code" button, "Download ZIP") and open a terminal in its folder.
 `examples/pilot/` holds 26 days of **invented** telemetry with one invented fault.
 
 ```
-python -m src.chronoscope.cli pilot ingest --store demo_store --config examples/pilot/demosat.yaml
-python -m src.chronoscope.cli pilot check --store demo_store
-python -m src.chronoscope.cli pilot report --store demo_store --time 2026-01-25T14:00:00Z --end 2026-01-25T16:00:00Z
+chronoscope pilot ingest --store demo_store --config examples/pilot/demosat.yaml
+chronoscope pilot check --store demo_store
+chronoscope pilot report --store demo_store --time 2026-01-25T14:00:00Z --end 2026-01-25T16:00:00Z
 ```
 
 Open the `.html` file it names. `mode`, `radio_temp` and `batt_voltage` should be the top three. The
@@ -93,8 +114,8 @@ step 2 with your own file. `--end` is optional (default: 30 minutes after `--tim
 
 ## 4. Straight from a ground system
 
-> **Not tested against live servers yet.** The InfluxDB and Yamcs readers were built from the public
-> documentation and tested with made-up answers. Expect small fixes on first contact.
+> **Tested on real servers, not on a real team's.** Every change runs against InfluxDB 2.7 and the Yamcs 5.14
+> example simulator. InfluxDB 1, and logging in to Yamcs, are tested with made-up answers only.
 
 All of them only read. Give ChronoScope a read-only account. Tokens go in an environment variable that
 the mapping file names; never write one in the file.
@@ -125,7 +146,7 @@ source:
 ```yaml
 source:
   type: satnogs
-  decoder: grbalpha                # needs: pip install satnogs-decoders (AGPL licence)
+  decoder: grbalpha                # needs the satnogs extra, see step 1
   frames: grbalpha.jsonl           # or norad: 47959 and start:, with SATNOGS_DB_TOKEN set
 ```
 
@@ -135,17 +156,46 @@ source:
 ## 5. Live mode
 
 ```
-python -m src.chronoscope.cli pilot watch --store mysat_store --config mysat.yaml --interval 60
+chronoscope pilot watch --store mysat_store --config mysat.yaml --interval 60
 ```
 
 It re-reads changed files, or asks the server for new data, every 60 seconds. When something goes
 wrong, tell it in a second terminal, and it writes the report once the data have arrived:
 
 ```
-python -m src.chronoscope.cli pilot mark --store mysat_store --time 2026-03-01T12:00:00Z
+chronoscope pilot mark --store mysat_store --time 2026-03-01T12:00:00Z
 ```
 
 Lines marked `UNVALIDATED ALERT` are simple range checks. Do not rely on them.
+
+### Let your own alarms start the report
+
+Your alarms only mark the time, as `pilot mark` does. Keep `pilot watch` running too: it writes the report.
+Alarms within 30 minutes of a marked time count as the same problem.
+
+**Yamcs:** add one line to the `source` settings. `pilot watch` then asks Yamcs for alarms of at least that
+severity (`WATCH`, `WARNING`, `DISTRESS`, `CRITICAL` or `SEVERE`):
+
+```yaml
+  alarms: CRITICAL
+```
+
+**Grafana:** choose a secret of at least 16 characters and start the listener in another terminal
+(Mac and Linux: `export CHRONOSCOPE_HOOK_TOKEN=...`):
+
+```powershell
+$env:CHRONOSCOPE_HOOK_TOKEN = "your-long-secret"
+chronoscope pilot listen --store mysat_store
+```
+
+In Grafana: Alerting, Contact points, Add, type **Webhook**, URL `http://localhost:8787/grafana`. Under the
+optional settings, Authorization header scheme `Bearer`, credentials your secret. Press Test: it marks a time.
+Then choose this contact point in your alert rules or notification policy.
+
+If Grafana runs on another computer, add `--host 0.0.0.0` and use this computer's address. The secret then
+crosses the network unencrypted, so do this only inside a trusted network or behind an https proxy.
+
+Tested with Grafana 11.2 and Yamcs 5.14.
 
 ## 6. Resets and space weather (optional)
 
@@ -153,7 +203,7 @@ Download the Kp index, then compare reset rates in storms and quiet time:
 
 ```
 python -m src.chronoscope.labels.geomagnetic --root kp --start 2025-01-01 --end 2026-01-01
-python -m src.chronoscope.cli pilot storm --store mysat_store --kp kp/labels/geomagnetic/kp_ap.parquet --reset-counter reset_count
+chronoscope pilot storm --store mysat_store --kp kp/labels/geomagnetic/kp_ap.parquet --reset-counter reset_count
 ```
 
 Use `--uptime uptime_s` instead if the satellite reports time since its last reset.
