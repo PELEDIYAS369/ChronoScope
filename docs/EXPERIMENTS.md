@@ -14,7 +14,7 @@ Format: most recent experiments at the top. Number them sequentially
 ## EXP-015: Automatic anomaly detection on ESA-Mission1
 
 **Date:** 2026-12-07
-**Status:** PLANNED. Written before any EXP-015 code was written or run.
+**Status:** FROZEN. The plan was written before any EXP-015 code was written or run.
 
 **Question:** without being told when anything happened, can ChronoScope raise alarms on
 ESA-Mission1 with fewer false alarms than GlobalSTD at useful recall?
@@ -62,6 +62,29 @@ frozen method once on ESA-Mission2 (with its own development-half reference).
 **Known limits:** the test half is not pristine. EXP-012 ran on it, so we know the two errors
 rank channels well there and that 10 of 60 quiet windows had a flag. The test is
 still fair on false alarms across 84 months, which nothing has measured yet.
+
+**FREEZE RECORD, 2026-12-07 (before the test half was run):** `src/chronoscope/spacecraft/detect.py`.
+- Each channel's jump and envelope errors per 5-minute bin become rarities (-log10 of the
+  share of nominal development bins with an error as large, plus log10 of the excess
+  beyond the largest); the channel's rarity is the larger one. Alarm when 3 channels reach
+  4, 2 reach 5, or 1 reaches 7. Alarms up to 1 h apart are one. The reference is the
+  development half, never updated.
+- B1t: GlobalSTD at 25 SD, no merging. Its development optimum is a plateau (17.5 to 33
+  SD); the middle is used so that it is not put at a disadvantage. Extra, not in the
+  verdict: GlobalSTD with a 3-channel agreement rule at 3.5 SD.
+- Baseline SDs are of 30 s samples; alarms and time are counted in 5-minute bins.
+
+| Development half (tuned on it, so optimistic) | F0.5 | Anomalies | Rare | False alarms/month |
+|---|---|---|---|---|
+| Method | 0.916 | 49/63 | 34/42 | 0.05 |
+| B1 3 SD / 5 SD | 0.005 / 0.007 | 58 / 56 | 39 / 37 | 272 / 190 |
+| B1t | 0.836 | 32/63 | 21/42 | 0.00 |
+| B1 + agreement (extra) | 0.656 | 20/63 | 9/42 | 0.00 |
+
+Difference from B1t +0.080 (95% CI +0.028 to +0.162). The harder check, each year 2001-06 with
+references from earlier years only: F0.5 0.88, 26 of 39 anomalies, 0.04 false alarms a
+month (thresholds still tuned on it). The one-channel rule matters almost only in 2000,
+when one channel spiked repeatedly. About 60 settings families were tried on development.
 
 **Results:** pending.
 
