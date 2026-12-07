@@ -19,12 +19,11 @@ Every test: commit a dated plan first, run once, report failures too.
 
 Updated 2026-12-07. Big picture: docs/ROADMAP.md.
 
-1. **Open a pull request into main** from `claude/project-thread-r11cte` (EXP-013 to EXP-018,
-   the pilot kit and docs/CHECK_IT_YOURSELF.md).
+1. **Check the results yourself** when you like: docs/CHECK_IT_YOURSELF.md (about 30 minutes).
 2. *No rush (see docs/ROADMAP.md):* ask a lawyer about the GPL/AGPL licenses,
    plan the company registration, start looking for a co-founder.
 
-Done 2026-12-07: install, trust fixes, EXP-012 result, pull requests 24-26 merged,
+Done 2026-12-07: install, trust fixes, EXP-012 result, pull requests 24-28 merged,
 `tests.yml` added, ESA-Mission2 and ESA-Mission3 downloaded.
 
 When done, say in the chat: "read STATUS.md and let's continue."
