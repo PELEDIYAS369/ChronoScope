@@ -115,9 +115,25 @@ and pass bar are unchanged. Two clarifications and one extra baseline:
   with no pass bar: **B3, usual suspects** = rank channels by how many development
   anomalies label them. The candidate method must not use label history.
 
-**Freeze record (fill in before the test run):** code commit = …;
-parameters = …; split timestamp = …; test events after filtering = …
-anomalies / … rare events; frozen on = ….
+**Freeze record (frozen 2026-12-07, before any test-half outcome):**
+- Code commit: bad8ba4, `src/chronoscope/spacecraft/root_channel.py`.
+- Method: simpler than the plan's sketch, because own-history errors already worked on
+  the development half; other channels and telecommands are NOT used. On 5-min bins,
+  per channel: (1) largest distance of a sample from the median of the previous 2 h;
+  (2) how far a sample lies outside the previous 3 days' min-max range, relative to
+  that range. Each window maximum is compared with 1,500 random nominal
+  development windows of at least the same length; score = sum of the two -log10 tail
+  probabilities (extended beyond the sample by log10 of the excess). Seed 12.
+- Flag threshold: score >= 3.29 (best development F0.5).
+- Split: 2007-01-01 00:00. Test events: 55 anomalies / 36 rare events, before the
+  run's own check that a labelled channel has data.
+- B1 mean and SD: development half, 30 s zero-order hold. B2: onset rule with
+  calibration, 6 h of history, 58 target channels, both orderings. Quiet windows: 60,
+  30-min pseudo-events plus the 2 h lead.
+- Development result (not evidence): top-3 62/63 anomalies vs 20.9 by chance, B1 42,
+  B2 26 (time) / 50 (evidence), B3 24; 8 of 60 quiet windows had a flag. Calibrated on
+  the first 18 months only, the same rule got 35/36 later anomalies. Windows moved to
+  before the event or days earlier gave 23-26/63, close to chance.
 
 **Results:** pending.
 
