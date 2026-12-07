@@ -4,7 +4,7 @@
 
 Updated 2026-12-07. Big picture: docs/ROADMAP.md.
 
-1. **Add the test workflow.** Save `tests.yml` as `.github\workflows	ests.yml` in
+1. **Add the test workflow.** Save `tests.yml` as `.github\workflows\tests.yml` in
    this folder (the folder is there but empty; ask Claude in the chat to send the file
    again). Then in PowerShell: `git add .github/workflows/tests.yml`, commit, push to
    `claude/project-thread-r11cte`.
