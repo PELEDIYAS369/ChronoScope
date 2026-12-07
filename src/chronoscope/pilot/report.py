@@ -26,6 +26,9 @@ LIMITS = [
     "Onset times are indicative only. The order in which channels react has not worked as a guide to the cause (EXP-010).",
 ]
 
+SHORT_LIMITS = ("This shows which channels were affected, not why. It was tested on other satellites, not on yours. "
+                "Check the plots before acting.")
+
 
 def _t(t: pd.Timestamp) -> str:
     return t.strftime("%Y-%m-%d %H:%M")
@@ -41,6 +44,25 @@ def explanation(r: RankResult) -> str:
     others = f" {n} other channel{'s' if n > 1 else ''} also stood out." if n else ""
     return (f"{top.channel} behaved most unusually between {_t(r.window[0])} and {_t(r.window[1])} UTC, compared with its "
             f"own history ({top.detail}).{others} Start looking there; it may be a symptom rather than the cause.")
+
+
+def summary(r: RankResult) -> str:
+    n = sum(x.flagged for x in r.ranked)
+    when = f"Between {_t(r.window[0])} and {_t(r.window[1])} UTC"
+    if not n:
+        return f"{when}, no channel stood out. The problem may not show in these channels, or the time may be off."
+    return f"{when}, {n} of {len(r.ranked)} channels behaved unusually compared with their own history."
+
+
+def top3(r: RankResult) -> list[tuple[str, str]]:
+    """(channel, one-line reason) of the three most unusual channels."""
+    return [(x.channel, ("unusual: " if x.flagged else "within its usual behaviour: ") + x.detail) for x in r.ranked[:3]]
+
+
+def cause_hint(found: list[str]) -> str:
+    """The command hint if there is one; otherwise say that there is none."""
+    return next((h for h in found if h.startswith(("Command-linked", "Not command-linked"))),
+                "None. Add a command log to the mapping file to get one.")
 
 
 # --------------------------------------------------------------------------- #
@@ -134,6 +156,10 @@ th,td{text-align:left;padding:.35rem .6rem .35rem 0;border-bottom:1px solid var(
 .box{background:var(--warn);border-left:4px solid var(--warnline);padding:.6rem 1rem;margin:1.2rem 0}
 .box ul{margin:.3rem 0;padding-left:1.1rem}
 svg{width:100%;height:auto;display:block}svg text{fill:var(--soft);font-size:11px}
+.sum{border:1px solid var(--line);border-radius:8px;padding:.8rem 1.1rem;margin:1rem 0}
+a{color:var(--data)}
+.sum h2{font-size:.85rem;color:var(--soft);margin:.8rem 0 .1rem}.sum h2:first-child{margin-top:0}
+.sum p,.sum ol{margin:0}.sum ol{padding-left:1.3rem}.sum .box{margin:.8rem 0 0;padding:.4rem .8rem;font-size:.9rem}
 .win{fill:var(--win)}.grid{stroke:var(--line);stroke-width:1}
 .data{fill:none;stroke:var(--data);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
 .mark{stroke:var(--ink);stroke-width:1.5;stroke-dasharray:4 3}
@@ -181,11 +207,15 @@ def html(store: Store, r: RankResult) -> str:
     title = f"{e(store.meta['name'])}: anomaly at {_t(r.start)} UTC"
     out = ['<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" '
            f'content="width=device-width,initial-scale=1"><title>{title}</title><style>{CSS}</style></head><body>',
-           f"<h1>{title}</h1>", *[f'<p class="soft">{e(c)}</p>' for c in _context(r)], f"<p>{e(explanation(r))}</p>"]
+           f"<h1>{title}</h1>"]
+    h = hints(store, r)
+    out.append(f'<section class="sum"><h2>What happened</h2><p>{e(summary(r))}</p><h2>Look at these first</h2><ol>'
+               + "".join(f"<li><strong>{e(c)}</strong> {e(why)}</li>" for c, why in top3(r))
+               + f'</ol><h2>Cause hint</h2><p>{e(cause_hint(h))}</p><div class="box">{e(SHORT_LIMITS)} '
+               '<a href="#limits">All limits</a></div></section>')
+    out += [f'<p class="soft">{e(c)}</p>' for c in _context(r)]
     if r.warnings:
         out.append('<div class="box"><strong>Warnings</strong>' + _list(r.warnings) + "</div>")
-    out.append('<div class="box"><strong>Limits</strong>' + _list(LIMITS) + "</div>")
-    h = hints(store, r)
     if h:
         out.append(f'<h2>Hints</h2>{_list(h)}<p class="soft">{e(NOTE)}</p>')
     out.append('<h2>Most unusual channels</h2><p class="soft">Shaded: window examined. Dashed line: anomaly time. '
@@ -197,6 +227,7 @@ def html(store: Store, r: RankResult) -> str:
                    f'<p class="soft">Score {x.score:.2f}. {e(x.detail)}.</p>' + svg_plot(s, kind, r, unit))
     out.append('<h2>Ranking</h2><div class="scroll"><table><tr>' + "".join(f"<th>{h}</th>" for h in HEAD) + "</tr>" +
                "".join("<tr>" + "".join(f"<td>{e(c)}</td>" for c in row) + "</tr>" for row in _rows(r)) + "</table></div>")
+    out.append('<div class="box" id="limits"><strong>Limits</strong>' + _list(LIMITS) + "</div>")
     if r.skipped:
         out.append("<h2>Not ranked</h2>" + _list(f"{c}: {w}" for c, w in r.skipped.items()))
     return "".join(out) + "</body></html>\n"

@@ -35,6 +35,9 @@ def test_report_files(tmp_path):
         assert x in text and escape(x) in h
     assert h.count("<svg") == rp.TOP and "- old: no data in the window" in text
     assert "51 of 55" in h and "5 of 6" in h and "does not find the cause" in h
+    first = h[:h.index("</section>")]
+    assert all(x in first for x in ("What happened", "1 of 5 channels behaved unusually", "Cause hint", rp.SHORT_LIMITS))
+    assert first.count("<li>") == 3 and "<li><strong>" + escape(NASTY) in first
     # self-contained, and safe whatever the channel names are
     assert "<script" not in h and "<b>BAD" not in h and "http" not in h and "<script" not in text
     row = next(x for x in text.splitlines() if x.startswith("| 1 |"))
@@ -50,6 +53,12 @@ def test_explanation_says_when_nothing_stands_out():
     assert "Nothing stands out" in rp.explanation(_result(1.0))
     assert "volt behaved most unusually" in rp.explanation(_result(5.0))
     assert "symptom rather than the cause" in rp.explanation(_result(5.0))
+
+
+def test_summary_when_nothing_stands_out():
+    r = _result(1.0)
+    assert "no channel stood out" in rp.summary(r) and rp.top3(r)[0][1].startswith("within its usual")
+    assert rp.cause_hint([]).startswith("None.") and rp.cause_hint(["x", "Command-linked: y"]) == "Command-linked: y"
 
 
 def test_plots_survive_odd_data():
