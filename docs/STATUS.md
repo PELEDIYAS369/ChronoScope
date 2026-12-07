@@ -29,7 +29,7 @@ When done, say in the chat: "read STATUS.md and let's continue."
 ---
 
 **Last updated:** 2026-12-07
-**EXP-013 COMPLETE (2026-12-07): PASS, small sample.** The frozen EXP-012 method, not retuned, on a second spacecraft (ESA-Mission2): an affected channel in the top 3 for 5 of 6 test anomalies, vs 1.4 by chance and 1 for GlobalSTD. Weaker on a larger secondary sample: 19 of 25 vs 14 for GlobalSTD, not conclusive. Next: write-up and pilots (docs/ROADMAP.md).
+**EXP-013 COMPLETE (2026-12-07): PASS, small sample.** The frozen EXP-012 method, not retuned, on a second spacecraft (ESA-Mission2): an affected channel in the top 3 for 5 of 6 test anomalies, vs 1.4 by chance and 1 for GlobalSTD. Weaker on a larger secondary sample: 19 of 25 vs 14 for GlobalSTD (17 when run ESA's way), not conclusive. Next: write-up and pilots (docs/ROADMAP.md).
 
 **EXP-012 COMPLETE (2026-12-07): PASS.** On 55 unseen ESA-Mission1 anomalies, ChronoScope put an affected channel in its top 3 for 51 (93%), vs 18.9 by chance and 32 for GlobalSTD (+34.5 points, 95% CI +21.8 to +47.3). Method frozen and pushed before the single test run (DEC-019). Limits: needs the event time; affected channel, not root cause; one mission; on few-channel events a "usual suspects" guess does as well (21 vs 19 of 23). 589 tests passing. 
 
