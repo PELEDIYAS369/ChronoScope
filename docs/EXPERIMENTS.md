@@ -11,6 +11,420 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-012: Held-out root-channel test on ESA-Mission1 (the roadmap's "bet")
+
+**Date:** 2026-12-07
+**Status:** PLANNED. This plan was written before any EXP-012 code was written
+or run. Nothing in it may change after the freeze record (below) is filled in.
+
+**Question:** When an operator knows roughly when an anomaly happened, can
+ChronoScope point to the affected channel(s) better than chance and better than
+a published baseline, on ESA-Mission1 data it was never tuned on?
+
+**Why:** EXP-008 and EXP-010 showed that the plain "who moved first" z-score rule
+picks the labelled channel at chance level. docs/ROADMAP.md bets the next
+months on this question.
+
+**Data and split (ESA-ADB's own split, so others can compare):**
+- ESA-Mission1 from the ESA Anomalies Dataset (Zenodo 12528696, CC BY 3.0 IGO).
+- Development half = ESA-ADB's training part: the first 84 months (its last 3
+  months are ESA-ADB's validation part). All method choices, all tuning and any
+  look at individual events happen here only.
+- Test half = the rest of the mission. In ESA-ADB's full-channel setting it
+  holds 55 anomalies and 36 rare nominal events. Used ONCE.
+- Channels: the 58 target channels (channels.csv Target = YES). Labelled
+  channels that are not targets are dropped; an event left with no labelled
+  target channel is excluded, and the count is reported.
+
+**Task:** For each event the method sees the target channels over the window
+[label start − 2 h, label end] (capped at label start + 24 h), plus any data
+before it, and outputs (1) a ranking of all target channels and (2) a set of
+flagged channels.
+
+**Primary outcome:** a top-3 hit — at least one labelled channel is among the
+method's top 3 — counted over the test-half Anomalies.
+
+**Secondary outcomes (always reported, no pass bar):**
+- top-1 and top-5 hits; mean reciprocal rank of the first labelled channel;
+- event-window channel-aware F0.5: ESA-ADB's channel rule applied inside each
+  window (labelled and flagged = TP, labelled and not flagged = FN, flagged
+  but not labelled = FP);
+- the same outcomes for the test-half Rare Events;
+- false alarms: channels flagged in 60 random test-half windows at least 12 h
+  from any label.
+
+**Comparisons:**
+- **B0, chance:** for an event with L labelled channels among N available
+  target channels, a random ranking puts one in the top 3 with probability
+  1 − C(N−L, 3) / C(N, 3). The chance total is the sum over events; its exact
+  (Poisson-binomial) distribution gives the p-value.
+- **B1, published baseline:** ESA-ADB's GlobalSTD, reimplemented: mean and SD
+  per channel from the development half; rank channels by their largest |z| in
+  the window; flag at 3 SD and at 5 SD (the tolerances ESA-ADB lists).
+- **B2, EXP-010's calibrated onset rule**, for continuity.
+
+**Candidate method (developed on the development half, frozen before the
+test):** learn each channel's normal behaviour from years of nominal data
+(outside labelled windows); predict each target channel from its own recent
+values, the other channels and recent telecommands; score a channel in the
+event window by how rare its largest prediction error is compared with that
+channel's own errors over the development half (an empirical tail probability,
+so near-constant channels cannot dominate as they did in EXP-010); rank by that
+score. The model class and parameters may change during development; the final
+choice goes into the freeze record.
+
+**Pass bar (fixed now):** PASS only if, on the test-half Anomalies, both hold:
+1. the method's top-3 hits beat chance (B0) with a one-sided exact p < 0.01;
+2. the method beats GlobalSTD's ranking (B1) in top-3 hit rate, and the paired
+   bootstrap 95% CI of the difference (10,000 resamples of events, seed 12)
+   lies entirely above 0.
+
+Anything else is FAIL. Secondary outcomes are reported either way.
+
+**Procedure:**
+1. Commit this plan before any EXP-012 code runs on the test half.
+2. Develop only on the development half.
+3. Freeze: fill in the record below (git commit, parameters, exact split
+   timestamp, event counts after filtering) and commit it.
+4. Run once on the test half. Report every number, PASS or FAIL. No re-tuning.
+5. If FAIL: record why, move to the roadmap's fallback; any new method needs
+   fresh data (ESA-Mission2 or ESA-Mission3).
+
+**Known limits, stated up front:**
+- EXP-008 and EXP-010 already ran older methods on all 196 events, both halves,
+  and their totals were seen. To limit bias, no individual test-half event is
+  inspected before the test run.
+- Knowing the event time is a simplification (in operations an alarm gives
+  it). Finding events is a different task, scored by ESA-ADB's own pipeline, so
+  these results are not directly comparable to ESA-ADB's published detection
+  scores.
+- 55 test anomalies give moderate power; a small real gain may still FAIL.
+  That is accepted.
+
+**Optional confirmation:** ESA-Mission2 (ESA-Mission2.zip, 4.1 GB; never used by
+ChronoScope): run the frozen method once on its test half and report. It has few
+anomalies, so there is no pass bar.
+
+**Freeze record (fill in before the test run):** code commit = …;
+parameters = …; split timestamp = …; test events after filtering = …
+anomalies / … rare events; frozen on = ….
+
+**Results:** pending.
+
+---
+
+## EXP-011: Pooled storm-vs-quiet reset rates over several CubeSats
+
+**Date:** 2026-12-06
+**Status:** COMPLETE (8 satellites) -- null result. Plan below committed before any new satellite's storm
+results were computed.
+
+**Question:** Pooled over several satellites, do resets happen more often during
+geomagnetic storms? EXP-009 alone could not exclude an effect of up to ~3x.
+
+**Plan (fixed in advance):**
+- Satellites: 5-10 from SatNOGS DB with a decodable reset counter or uptime clock
+  and frames covering 2023-2025. Chosen on counter quality and coverage only,
+  sampled on fixed neutral dates. Commissioning reset loops are cut using the
+  counter alone, without looking at Kp. GRBAlpha (EXP-009) is included, and the
+  pool is also reported without it because its result is already known.
+- Primary: Kp >= 5, gaps <= 12 h, one counter per satellite, common rate ratio
+  stratified by satellite x month, exact conditional 95% CI (DEC-017).
+- Secondary: Kp >= 6; one reset per 24 h; leave-one-satellite-out.
+- Reading: CI above 1 = storms raise resets; CI below 1 = fewer; otherwise no
+  detectable effect, and the upper limit is the largest effect not ruled out.
+
+**Addendum 2026-12-07 (before any new satellite's storm results):** counter-only
+checks (SharjahSat-1 on a partial download) show scheduled reboots: KSU-CubeSat
+(`uptime`) after ~24 h (394 of its 865 resets in gaps <= 12 h fall at 23.9-25 h),
+SharjahSat-1 (`restart_count`) after ~48 h. Scheduled reboots cannot respond to
+storms and pull the ratio towards 1. The primary analysis is unchanged. One extra
+secondary analysis: drop resets whose estimated run length (last uptime + time to
+the next boot) is 23.5-25 h (KSU) or 47-49 h (SharjahSat-1). Same exposure.
+
+**Addendum 2, 2026-12-07 (still before any new satellite's storm results):** exports
+for Orbicraft-Zorkiy (`uptime_uhf`), UWE-4 (`beacon_payload_uptime`, clock 3.62% fast,
+corrected) and Alsat-1N (`uptime`) decoded. No commissioning loop to cut.
+- Detector fix: a lone corrupt reading, or a new uptime longer than the gap since the
+  last reading (impossible for a reboot), no longer counts as a reset. In gaps
+  <= 12 h: Zorkiy 88 -> 63, UWE-4 709 -> 621, Alsat-1N 793 -> 752, KSU 865 -> 863
+  (the UWE-4 change includes the clock correction).
+- More timers: UWE-4 96 h (565 of 621 resets), Alsat-1N 48 h (341 of 752),
+  Zorkiy 24 h (13 of 63). Final ranges for the no-timer analysis, in hours on each
+  satellite's clock (they replace addendum 1's): KSU 23.5-25, Zorkiy 23.5-25,
+  UWE-4 95-97, Alsat-1N and SharjahSat-1 47-49 (SharjahSat-1 from `system_uptime`,
+  since `restart_count` carries no run length).
+
+**Addendum 3, 2026-12-07 (still before any new satellite's storm results):** final
+first-round set = GRBAlpha, KSU-CubeSat, SharjahSat-1 (from 2023-03-01: 135 restarts
+in its first month are a commissioning loop), Zorkiy, UWE-4, Alsat-1N, VZLUSAT-2
+(`obc_boot_count`, one corrupt reading dropped) and ENSO (`ttc_resets`, which only
+rises, unlike `obdh_nb_of_obdh_resets`; cut at 2025-11-04, when late-stamped frames
+make it run backwards). ENSO and VZLUSAT-2 carry no uptime clock, so any timer
+reboots there cannot be removed.
+
+**Results (2026-12-07, 8 satellites): no detectable effect of storms on resets.**
+
+Primary (Kp >= 5): **pooled ratio 0.96 (95% CI 0.83-1.11)**; 212 storm resets in
+10,596 h vs 219.0 expected; 3,529 quiet resets in 208,345 h; 283 informative strata.
+
+| Satellite | Storm resets / h | Quiet resets / h | Within-month ratio (95% CI) | Kp >= 6 |
+|---|---|---|---|---|
+| GRBAlpha | 5 / 1,504 | 256 / 33,204 | 0.73 (0.23-1.74) | 0.50 (0.01-2.87) |
+| KSU-CubeSat | 54 / 648 | 809 / 11,812 | 0.99 (0.73-1.31) | 0.93 (0.54-1.50) |
+| SharjahSat-1 | 45 / 882 | 458 / 9,624 | 1.10 (0.78-1.51) | 1.29 (0.81-1.98) |
+| Zorkiy | 1 / 1,011 | 62 / 20,818 | 0.33 (0.01-1.99) | 0.00 (0.00-3.40) |
+| UWE-4 | 23 / 2,474 | 598 / 64,880 | 0.88 (0.55-1.34) | 0.98 (0.44-1.91) |
+| Alsat-1N | 46 / 1,646 | 704 / 26,260 | 1.06 (0.76-1.43) | 1.05 (0.60-1.71) |
+| VZLUSAT-2 | 5 / 1,634 | 163 / 31,538 | 0.68 (0.22-1.64) | 0.00 (0.00-1.90) |
+| ENSO | 33 / 799 | 479 / 10,211 | 0.90 (0.60-1.29) | 0.93 (0.46-1.70) |
+| **Pooled** | **212 / 10,596** | **3,529 / 208,345** | **0.96 (0.83-1.11)** | **0.99 (0.78-1.24)** |
+
+| Pooled secondary | Kp >= 5 | Kp >= 6 |
+|---|---|---|
+| One reset per 24 h | 0.97 (0.79-1.17) | 0.98 (0.70-1.34) |
+| Without GRBAlpha | 0.97 (0.84-1.12) | 1.00 (0.79-1.26) |
+| Leave-one-out, range of ratios | 0.93-0.98 | 0.90-1.02 |
+| No timer reboots | 0.93 (0.77-1.11) | 0.99 (0.73-1.30) |
+| No timer reboots, one per 24 h | 0.89 (0.66-1.18) | 0.81 (0.46-1.31) |
+| Exploratory, NOT planned: gaps <= 3 h only | 1.18 (0.83-1.64) | 1.32 (0.75-2.17) |
+
+Every interval includes 1.
+
+**Largest effect not ruled out:** by the plan, +11% (Kp >= 5) and +24% (Kp >= 6).
+That is optimistic: a gap counts as storm time if Kp reached the threshold anywhere
+in it, which blurs a real effect towards 1. The unplanned <= 3 h check, with far fewer
+resets (41 in storms), allows up to 1.6x and 2.2x. Either way, well below EXP-009's ~3x.
+
+**Why stratify:** the crude ratio over all satellites is 1.18 (1.02-1.36), which looks
+like a storm effect. It vanishes within satellite x month, because satellites that
+reset often contribute more of their hours in stormy years.
+
+**Limits:** many resets are timer reboots (removable only where there is an uptime
+clock); extreme storms are too rare to test; all low-Earth-orbit CubeSats; Kp measures
+geomagnetic activity, not radiation dose. Frames are missing while a satellite is
+off, so a storm that silences one is not counted. Configs and raw results:
+`E:/satnogs/exp011*.json` (not in git). GreenCube and UmKA-1 exports can be added later.
+
+---
+
+## EXP-010: Calibrated onset diagnosis on ESA-Mission1 (re-test of EXP-008)
+
+**Date:** 2026-12-06
+**Status:** COMPLETE -- **FAIL** (both success criteria missed)
+
+**Question:** Do per-channel calibrated thresholds and evidence ranking
+(DEC-016) find the labelled channel among all 76 better than chance, and do
+real events look different from quiet windows?
+
+**Setup:** esa_adb --all --all-channels --calibrate --rank evidence
+--search-lead 2h --null 60. 196 events, 60 null windows, no failures.
+The time ranking was recomputed from the same JSON. PASS bar, set before the
+results were read: first-is-labelled at least ~1.5x chance AND clearly more
+deviating channels in events than in null windows.
+
+| Metric | EXP-008 all-ch | EXP-010 evidence | EXP-010 time |
+|---|---|---|---|
+| First deviation is a labelled channel | 37 / 196 | **20 / 196** | **44 / 196** |
+| Chance level | ~38.5 | 41.0 | 41.0 |
+| Lift over chance | 0.96x | 0.49x | 1.07x |
+| Labelled channel rank (median) | 7 | 5 | 5 |
+| Labelled in top 3 / top 5 | 55 / 77 | 52 / 91 | 72 / 91 |
+| Median first lead vs label start | -29.7 min | +0.3 min | -116.8 min (edge artefact) |
+| Channels deviating per event (median) | 35 | 27 | 27 |
+
+Null windows: 60 / 60 contain a deviation; median 18 channels deviate.
+
+**Verdict: FAIL.**
+1. Root channel: time ranking is at chance (44 vs 41); evidence ranking is
+   worse than chance (20 vs 41).
+2. Events vs quiet: 27 vs 18 channels looks like a difference, but event windows
+   are longer (median event 5.4 h vs 30 min). The 60 events of 30 min or less
+   show 19 -- the same as quiet time.
+
+**Why it failed:**
+- Evidence ranking is dominated by nearly constant channels: their noise scale is
+  almost zero, so any change gives a huge z. In 131 / 196 events the winner hit the
+  z cap (1e6); channels 3 and 1 alone "won" 85 times. Excluding capped channels
+  post hoc does not rescue it (35 vs ~44 chance).
+- A few hours of baseline does not cover normal operations (mode changes,
+  eclipses, daily cycles), so about 18 channels leave it in any quiet window.
+- Moving the search start to -2 h only moved the edge artefact to -2 h. The
+  "labels start late" reading in EXP-008 is therefore not supported.
+
+**Consequence:** ChronoScope cannot currently claim root-cause finding on real
+spacecraft telemetry. More threshold tuning on these same 196 events risks
+overfitting; a next attempt should learn normal behaviour from weeks of data
+(including periodic and commanded changes) and be tuned on an early part of the
+mission, then tested once on the rest.
+
+---
+
+## EXP-009: Do GRBAlpha's resets cluster in geomagnetic storms?
+
+**Date:** 2026-12-06
+**Status:** COMPLETE -- **NULL RESULT** (no detectable storm effect; large effects
+not seen, modest ones not excluded)
+
+**Question:** Is GRBAlpha's (NORAD 47959) reset rate higher during geomagnetic
+storms than in quiet time, per hour actually observed?
+
+**Data:** Full SatNOGS DB export (3.48 GB): 9,650,141 frames, 100,856 unique
+decoded with the grbalpha decoder, 2021-03-22 -> 2025-06-09 (none decoded later).
+
+| Year | Decoded frames | With reset_count | Days with reset_count |
+|---|---|---|---|
+| 2021 (from 22 Mar) | 10,162 | 4,562 | 283 |
+| 2022 | 23,970 | 12,956 | 365 |
+| 2023 | 30,744 | 16,579 | 365 |
+| 2024 | 24,324 | 12,898 | 366 |
+| 2025 (to 9 Jun) | 11,656 | 6,171 | 160 |
+
+Most raw frames do not decode, but beacons are interleaved with them all the way
+through. CORRECTION: an earlier note here, based on samples of 200 frames, said
+2023-24 could not be tested. That was wrong; solar maximum is well covered.
+
+**Method:** satnogs analyze --start 2021-04-10 --reset-cols reset_count
+--uptime-cols none, max gap 12 h. Only reset_count (the radio/COM counter) is
+used: auto columns count one reset twice (COM and OBC) and include false uptime
+drops from misordered frames. Check: boot time (frame time - uptime) falls inside
+the detected gap for all 288 resets.
+
+| | Kp >= 5 | Kp >= 6 |
+|---|---|---|
+| Observed storm / quiet hours | 1,503 / 33,204 | 528 / 34,179 |
+| Resets storm / quiet (27 more in gaps > 12 h, excluded) | 5 / 256 | 1 / 260 |
+| Resets per day storm / quiet | 0.080 / 0.185 | 0.045 / 0.183 |
+| Rate ratio (95% CI) | 0.43 (0.14-1.02) | 0.25 (0.01-1.40) |
+
+Verdict printed: "No clear difference" for both.
+
+**The raw ratio below 1 is confounded, not protection by storms.** Resets became
+rare late in the mission (115 in 2021 after 10 Apr, 96 in 2022, 67 in 2023, 7 in
+2024, 3 in 2025) just as solar maximum brought more storms. Checks using exact
+boot times (E:\satnogs\exp009_robust.py):
+- Kp >= 5 at boot: 4 resets, 3.5 expected from each month's own rate
+  (month-stratified ratio 1.13). Kp >= 6: 0, 0.9 expected.
+- Kp >= 5 within the previous 24 h: 14 resets, 18.7 expected (ratio 0.73).
+- Starting 2021-06-01 instead (skipping a second reset burst on 30 Apr-1 May
+  2021) changes nothing: ratio 0.45 (0.15-1.07).
+
+**Gannon storm (10-13 May 2024):** 131 counter frames, reset_count constant at
+337 and uptime rising through 51 -> 55 days. GRBAlpha's radio did not reset.
+Across all 51 observed hours at Kp >= 8 there were no resets.
+
+**Caveats:**
+1. Low power: only 4 resets coincide with storms, so a storm effect of up to
+   roughly 3x (Kp >= 5) cannot be excluded.
+2. Resets come in bursts (software / power), so the Poisson intervals are too
+   narrow. Bursts inside one gap count once.
+3. Kp is planetary; LEO dose also depends on the South Atlantic Anomaly and on
+   solar protons, which Kp does not measure.
+4. One satellite, one counter (COM). The robustness checks were chosen after
+   seeing the raw result.
+
+---
+
+## EXP-008: First run on real spacecraft telemetry (ESA Anomalies Dataset)
+
+**Date:** 2026-12-05
+**Status:** COMPLETE (2026-12-06) -- labelled-only run PASS on its own terms;
+all-channel rerun FAIL (root channel found at chance level). See both tables.
+
+**Question:** On real ESA mission telemetry with engineer-labelled anomalies,
+does the earliest-deviating channel match the labelled channels, how often does
+it lead the label start, and how often is it preceded by a telecommand?
+
+**Setup:**
+- Data: ESA Anomalies Dataset, Mission1 (76 channels, 698 telecommands, ~14
+  years, 3.51 GB compressed): https://doi.org/10.5281/zenodo.12528696
+- Tool: src/chronoscope/spacecraft/esa_adb.py (DEC-014). Per event: 6 h before /
+  1 h after, 30 s zero-order hold, robust z > 4 for 2 samples, telecommands in
+  the 30 min before the first deviation.
+- Run: python -m src.chronoscope.spacecraft.esa_adb --root <ESA-Mission1> --all --json exp008.json
+
+**Finding before the run (from the dataset paper):** ESA anonymised the
+timelines ("channel names, timelines, or types of measured values"), explicitly
+so that methods cannot "expect anomalies in specific times, e.g. during
+increased solar activity". So ESA-AD can NOT be joined with the DSCOVR corpus;
+the planned space-weather cross-check moves to a dataset with real dates
+(SatNOGS or a CubeSat pilot).
+
+**Run (2026-12-06):** Utsav's machine, default settings, 196 events, 76
+channels, 698 TCs, no errors. JSON: data/exp008.json (not committed).
+
+**Results:**
+
+| Metric | Value |
+|---|---|
+| Diagnosable events (118 Anomaly, 78 Rare Event) | 196 |
+| Events with a deviation (robust z > 4) | 180 (92%) |
+| First deviation is a labelled channel | 180 / 180 (tautological, see caveat 1) |
+| First deviation before the label start | 107 / 180 (59%) |
+| Telecommand in the 30 min before the first deviation | 73 / 180 (41%) |
+| -- Rare Events / Anomalies (corrected 2026-12-06; first written as 58/74, 21/106) | 54 / 74 (73%) vs 19 / 106 (18%) |
+| Multi-channel events / with >= 2 onsets (an ordering) | 164 / 148 |
+| First-onset lead vs label start: median (quartiles) | -14.5 min (-26.5, +0.3) |
+| First onset within +-30 min of the label start | 175 / 180 |
+
+**What it means:** On real ESA telemetry the onset-order tool finds a clear
+deviation in 92% of labelled events, and in most of them it starts a few
+minutes to half an hour *before* the engineers' label begins -- i.e. labels
+tend to start slightly late, and the tool can point at where the event really
+began. Rare Events mostly follow a telecommand (73% have one just before),
+while Anomalies mostly do not (18%), so "was it commanded?" is a cheap, useful
+first triage question. For 148 multi-channel events the tool gives an explicit
+channel ordering an engineer can check.
+
+**Caveats (honest):**
+1. Only the labelled channels are scanned (no context channels), so "first
+   deviation is labelled" is true by construction. Scanning all 76 channels is
+   the real test of whether the tool would find the right channel unaided.
+2. "Telecommand before" is co-occurrence in a 30 min window, not causation; no
+   baseline rate of TCs in random 30 min windows yet.
+3. Onset = robust z > 4 against the 6 h before; slow drifts may be missed or
+   dated late. PCMCI was not run (--pcmci off).
+4. Timelines are anonymised, so none of this can be tied to space weather.
+
+**All-channel rerun (2026-12-06, `--all --all-channels`, all 76 channels
+compete; 196 events, ~2 h, no errors; data/exp008_allch.json, not committed):**
+
+| Metric | Labelled-only | All 76 channels |
+|---|---|---|
+| Events with a deviation | 180 | 196 |
+| First deviation is a labelled channel | 180 (by construction) | **37 / 196 (19%)** |
+| Chance level for that (random deviating channel) | -- | ~38.5 / 196 |
+| First deviation before the label start | 107 | 196 |
+| Median first-onset lead | -14.5 min | -29.7 min (quartiles -29.8 / -28.4) |
+| Telecommand in 30 min before first deviation | 73 | 63 |
+| Channels deviating per event (median) | -- | 35 of 76 |
+| Rank of the first labelled channel (median; top-3 / top-5) | -- | 7th (55 / 77 events) |
+
+**Verdict: FAIL for unaided root-channel finding.** Once all channels compete,
+the earliest-deviation rule picks a labelled channel no more often than chance
+(37 vs ~38.5 expected). The "leads by ~30 min" number is an artefact: onset
+search starts at label start - 30 min (`baseline_end_margin`), and with 76
+channels some channel almost always trips z > 4 at the first allowed sample
+(median 35 channels "deviate" per event; the same few channels -- 35, 27, 37 --
+are "first" again and again). The labelled-only median of -14.5 min is also
+floored by the same 30 min margin, so "labels start late" (above) is weaker
+than it looked.
+
+**What it means for ChronoScope:** a plain z > 4 "who moved first" rule is not
+a usable root-cause finder on a real 76-channel spacecraft. Needed next:
+per-channel noise calibration (z threshold chosen so each channel's false-onset
+rate in quiet windows is ~1%), a search window that can start earlier than
+-30 min, a quiet-window baseline (same rule on random non-event windows) to
+report lift over chance, and ranking by evidence (peak z, persistence) rather
+than by time alone. Re-test EXP-008 against the 37/196 chance-level baseline.
+
+**Synthetic check (unit test):** planted story -- telecommand at T-15 min,
+channel_1 drops at T-10 min, channel_2 follows at T+5 min, channel_3 unrelated.
+Recovered: first deviation channel_1 (9.5 min before label), then channel_2
+(5.5 min after), channel_3 quiet, TC_A flagged. 11 tests, 522 total passing.
+
+---
+
 ## EXP-007: Plasma-era discovery + first causal attribution of the Gannon storm
 
 **Date:** 2026-06-13

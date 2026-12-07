@@ -8,20 +8,20 @@ Demonstrates the complete system pipeline:
        ↓
   Deterministic Replay Engine
        ↓
-  AI Anomaly Detection
+  Rule-Based Anomaly Flags
        ↓
-  Suggested Actions + Success Rates
+  Suggested Actions
        ↓
   Operator Decision Simulation
        ↓
-  Tamper-Evident Audit Trail
+  Hash-Chained Audit Trail (HMAC-signed if CHRONOSCOPE_AUDIT_KEY is set)
        ↓
   Chain Verification
        ↓
   Full Audit Export
 
 This is the demo you show to a buyer or SBIR reviewer.
-Every step uses real NASA spacecraft data.
+Every step uses live NOAA DSCOVR data (needs internet).
 """
 
 import sys
@@ -46,8 +46,8 @@ def sep(title: str = "") -> None:
 
 def run():
     sep("ChronoScope AI — Full System Demo")
-    print("  Real NASA DSCOVR spacecraft data")
-    print("  Complete pipeline: Ingest → Replay → AI → Audit")
+    print("  Live NOAA DSCOVR spacecraft data")
+    print("  Complete pipeline: Ingest → Replay → Rule-based flags → Audit")
     print("  No synthetic data. No placeholders.")
 
     # ----------------------------------------------------------------
@@ -169,9 +169,9 @@ def run():
             print(f"    {key}: {val}")
 
     # ----------------------------------------------------------------
-    # Step 7 — AI anomaly detection
+    # Step 7 — Rule-based anomaly flags
     # ----------------------------------------------------------------
-    sep("Step 7: AI Anomaly Detection")
+    sep("Step 7: Rule-Based Anomaly Flags")
     print(f"  Analyzing {session.packet_count} packets "
           f"against {cs._detector.rule_count} rules...")
 
@@ -197,7 +197,7 @@ def run():
         print(f"  Parameter:  {show.flag.parameter_name}")
         print(f"  Observed:   {show.flag.observed_value:.3f}")
         print(f"  Severity:   {show.flag.severity.value.upper()}")
-        print(f"  Confidence: {show.flag.confidence * 100:.1f}%")
+        print(f"  Score:      {show.flag.confidence:.2f} (rule heuristic, not a probability)")
         print(f"  Urgency:    {show.urgency_hours:.1f} hours")
         print(f"\n  What happened:")
         for line in show.what_happened.split(". "):
@@ -210,7 +210,6 @@ def run():
                 action.action_id == show.recommended_action_id
             ) else ""
             print(f"    {action.priority}. {action.title}{rec}")
-            print(f"       Est. success rate: ~{action.success_rate * 100:.0f}%")
             print(f"       Time needed:  {action.time_required_minutes:.0f} min")
 
     else:
@@ -226,10 +225,7 @@ def run():
         recommended = report.recommended_action
 
         print(f"  Anomaly:      {report.flag.parameter_name}")
-        print(f"  AI suggests:  {recommended.title if recommended else 'N/A'}")
-        rate_txt = (f"~{recommended.success_rate * 100:.0f}% (est.)"
-                    if recommended else "N/A")
-        print(f"  Est. success rate: {rate_txt}")
+        print(f"  Rule suggests: {recommended.title if recommended else 'N/A'}")
         print(f"\n  [SIMULATED] Operator accepts recommendation...")
 
         cs.operator_decides(
@@ -301,11 +297,11 @@ def run():
     print(f"  Anomalies detected:  {session.anomaly_count}")
     print(f"  Audit entries:       {final_status['audit_entries']}")
     print(f"  Chain intact:        {final_status['audit_chain_intact']}")
-    print(f"  AI reports:          {final_status['ai_reports']}")
+    print(f"  Anomaly reports:     {final_status['ai_reports']}")
     print(f"  Unacknowledged:      {final_status['ai_unacknowledged']}")
     print()
     print("  ChronoScope AI is working.")
-    print("  Real data. Real replay. Real audit. Real AI.")
+    print("  Real data. Real replay. Real audit trail. Rule-based flags.")
     print("=" * 60)
 
 

@@ -134,6 +134,7 @@ class AuditSummaryResponse(BaseModel):
     event_breakdown: dict[str, int]
     latest_hash: str
     chain_intact: bool
+    signed: bool = False
 
 
 class SystemStatusResponse(BaseModel):

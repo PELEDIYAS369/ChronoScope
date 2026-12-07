@@ -17,8 +17,15 @@ We will acknowledge receipt within 48 hours and provide an initial assessment wi
 
 ChronoScope's security-relevant components include:
 
-- **Cryptographic audit chain** — SHA-256 chaining of all audit entries
-- **API authentication** — Token-based access control
+- **Audit log** — SHA-256 hash chain of all audit entries; HMAC-SHA256
+  signatures when `CHRONOSCOPE_AUDIT_KEY` is set; optional append-only file
+  storage that is re-verified on load
+- **API authentication** — `X-API-Key` header checked against keys in
+  `CHRONOSCOPE_API_KEYS` (no keys in the code; unset means every protected
+  endpoint refuses requests)
+
+Known gap: the `/dashboard`, `/map` and `/globe` pages and their data endpoints
+are not behind the API key yet.
 - **Data integrity** — Immutable telemetry packet design
 - **Input validation** — All ingested data validated against domain contracts
 

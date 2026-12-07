@@ -134,13 +134,55 @@ def cmd_anomalies(args: argparse.Namespace) -> int:
     return 0
 
 
+def _audit_saved_file(path_text: str, expect_latest: str | None) -> int:
+    """Verify an audit log saved with AuditLog(path=...)."""
+    from pathlib import Path
+    from src.chronoscope.audit.log import AuditLog
+    from src.chronoscope.domain.exceptions import AuditChainBrokenError
+
+    path = Path(path_text)
+    if not path.is_file():
+        print(f"  Error: no audit log file at {path}")
+        return 1
+    try:
+        # Loading re-checks every hash, and every signature if
+        # CHRONOSCOPE_AUDIT_KEY is set.
+        log = AuditLog(path=path)
+        log.verify_chain(expected_latest_hash=expect_latest)
+    except AuditChainBrokenError as e:
+        print("  Chain intact:  ✗ BROKEN")
+        print(f"  {e}")
+        return 1
+
+    has_signatures = any(e.signature for e in log.entries)
+    if log.is_signed:
+        signatures = "checked with CHRONOSCOPE_AUDIT_KEY"
+    elif has_signatures:
+        signatures = "present but NOT checked (set CHRONOSCOPE_AUDIT_KEY)"
+    else:
+        signatures = "none (unsigned log: catches accidents, not forgery)"
+
+    print("  Chain intact:  ✓ YES")
+    print(f"  Total entries: {log.entry_count}")
+    print(f"  Signatures:    {signatures}")
+    print(f"  Latest hash:   {log.latest_hash}")
+    if expect_latest:
+        print("  Ends at the latest hash you kept elsewhere: nothing was cut off.")
+    else:
+        print("  Keep the latest hash somewhere else and pass it with")
+        print("  --expect-latest to also catch entries cut off the end.")
+    return 0
+
+
 def cmd_audit(args: argparse.Namespace) -> int:
     """Verify and display audit log status."""
-    controller = ChronoScopeController()
-
     print("\nChronoScope AI — Audit Log Verification")
     print("=" * 40)
 
+    if getattr(args, "file", None):
+        return _audit_saved_file(args.file, getattr(args, "expect_latest", None))
+
+    controller = ChronoScopeController()
     try:
         audit_status = controller.get_audit_status()
         intact = audit_status.get("chain_intact", False)
@@ -156,7 +198,8 @@ def cmd_audit(args: argparse.Namespace) -> int:
         print(f"  Error: {e}")
         return 1
 
-    print("\n  Audit log is tamper-evident and intact.")
+    print("\n  This checked the new, in-memory log of this run only.")
+    print("  Use --file PATH to check an audit log saved to disk.")
     return 0
 
 
@@ -210,7 +253,16 @@ def build_parser() -> argparse.ArgumentParser:
     anom_parser.add_argument("session_id", help="Session ID")
 
     # audit
-    subparsers.add_parser("audit", help="Verify audit log")
+    audit_parser = subparsers.add_parser("audit", help="Verify audit log")
+    audit_parser.add_argument(
+        "--file",
+        help="Saved audit log (JSON lines) to verify; signatures are "
+             "checked when CHRONOSCOPE_AUDIT_KEY is set",
+    )
+    audit_parser.add_argument(
+        "--expect-latest",
+        help="Latest hash kept elsewhere; catches entries cut off the end",
+    )
 
     # export
     export_parser = subparsers.add_parser("export", help="Export session to JSON")

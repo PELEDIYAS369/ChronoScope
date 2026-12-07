@@ -17,14 +17,17 @@ from src.chronoscope.api.dashboard_routes import dashboard_router
 app = FastAPI(
     title="ChronoScope AI",
     description=(
-        "Universal telemetry replay, audit, and anomaly detection platform. "
+        "Telemetry replay, audit trail and rule-based anomaly flags. "
         "Real spacecraft data. Deterministic replay. "
-        "Tamper-evident audit. Explainable AI."
+        "Hash-chained audit log (HMAC-signed when CHRONOSCOPE_AUDIT_KEY is set). "
+        "Every flag carries a written reason. "
+        "Endpoints under /api/v1 need an X-API-Key from CHRONOSCOPE_API_KEYS."
     ),
     version="1.0.0",
     contact={
-        "name": "ChronoScope AI",
-        "url": "https://github.com/chronoscope-ai",
+        "name": "ChronoScope",
+        "url": "https://github.com/PELEDIYAS369/ChronoScope",
+        "email": "chronoscope.ai@gmail.com",
     },
 )
 

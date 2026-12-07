@@ -6,6 +6,213 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-018: Trust fixes before pilots — clean install, CI, keys from env, signed audit log, honest wording
+
+**Date:** 2026-12-07
+
+**Status:** Accepted -- EXECUTED (code + tests; 575 passing)
+
+**Context:** An outside review (2026-12-07) found trust leaks a buyer or pilot
+partner would hit in the first hour:
+- `pip install -r requirements.txt` failed: safety 3.7.0 (and every safety
+  release up to 3.8.1) needs filelock<4, and every filelock 3.x has known CVEs
+  fixed only in 4.x (36 for 3.29.0 per PyPI advisory data).
+- API keys were hard-coded in the code.
+- The audit chain had no secret, so anyone able to edit it could recompute every
+  hash; it lived only in memory; `get_summary()` returned `chain_intact: True`
+  without checking; `cli audit` checked a brand-new empty log.
+- No CI; the test badge was hand-edited (README said 554 in one place, 511 in
+  another).
+- Demos still called threshold rules "AI" and printed hand-set "~89% success";
+  README section 3 said the ESA run was "not yet complete" although EXP-008/010
+  had finished with FAIL; README called the Bz→Kp result a "novel contribution".
+- INSTALLATION.md listed commands that do not exist (`scripts/demo_local.py`,
+  `cli report --format`, `cli ingest --file`, `pip install -e .`) and a stale
+  "246 tests"; CONTRIBUTING named "ChronoScope AI Inc." (no company yet,
+  DEC-013) and @chronoscope.ai addresses that could not be reached.
+
+**Decision:**
+- requirements.txt: drop `safety` / `safety-schemas` (dev-only scanner, not
+  imported anywhere) and move filelock to 4.3.3. `pip-audit` stays as the
+  scanner; `pip-audit -r requirements.txt` reports no known vulnerabilities.
+- CI: `.github/workflows/tests.yml` — Python 3.13, `pip check`, full pytest on
+  every push to main and every pull request. README badge comes from CI.
+- API keys: read from `CHRONOSCOPE_API_KEYS` (comma-separated) on each request.
+  Unset or empty → 503 (fail closed). Constant-time comparison; rejected keys are
+  not logged.
+- Audit log (src/chronoscope/audit/log.py):
+  - optional HMAC-SHA256 signature per entry, key from `signing_key` or
+    `CHRONOSCOPE_AUDIT_KEY`;
+  - optional append-only JSON-lines file, `AuditLog(path=...)`, re-verified on
+    load (a tampered file refuses to open);
+  - `verify_chain(expected_latest_hash=...)` catches entries cut off the end,
+    given a head hash kept elsewhere;
+  - summary and export report the real chain status and whether it is signed;
+  - CLI: `audit --file PATH [--expect-latest HASH]`.
+- Wording: demos say "rule-based flags", show the rule score as a heuristic
+  (not a probability), drop hand-set success rates, say NOAA (not NASA).
+  README: Bz→Kp described as known physics reproduced (not novel); real ESA and
+  SatNOGS results in section 3; license note (Tigramite GPL-3.0,
+  satnogs-decoders AGPL-3.0); dashboard endpoints flagged as not behind the API
+  key. INSTALLATION.md rewritten with checked commands. CONTRIBUTING and
+  SECURITY use the one known contact (chronoscope.ai@gmail.com).
+
+**Alternatives considered:**
+- *Pin filelock back to 3.29.0:* rejected — brings back 36 known CVEs.
+- *Drop the "tamper-evident" claim instead of signing:* rejected — HMAC signing
+  is small and makes the claim true against anyone without the key.
+- *Ed25519 signatures* (anyone can verify without the secret): better for
+  outside verifiers but needs key distribution; HMAC now, asymmetric later if a
+  customer must verify independently.
+- *Wire an audit-file env var into the controller:* rejected for now — two
+  processes appending to one file would fork the chain. Storage stays explicit,
+  one writer per file.
+- *Put /dashboard, /map, /globe behind the API key now:* deferred — the pages'
+  JavaScript needs a key flow. Flagged in README and SECURITY.md.
+
+**Consequences:** Clean installs work and are tested on every push. Starting the
+API now needs `CHRONOSCOPE_API_KEYS` (the old demo key no longer works, by
+design). Audit claims now match the code: unsigned catches accidents; signed
+catches edits and rebuilds without the key; truncation needs an outside copy of
+the latest hash. Open: license decision (with a lawyer), dashboard auth, and
+anchoring the latest hash outside the log (e.g. in every exported report).
+
+## DEC-017: Pool satellites within satellite x month strata, with an exact conditional CI
+
+**Date:** 2026-12-06
+
+**Status:** Accepted -- EXECUTED (src/chronoscope/spacecraft/storm_pool.py, 10 tests)
+
+**Context:** GRBAlpha alone had 5 resets in storms. Its crude ratio (0.43) was
+misleading because resets became rare just as solar maximum brought more storms.
+
+**Decision:** Compare storm and quiet time only within the same satellite and
+month. Given a stratum's total resets, the storm share is binomial and does not
+depend on that stratum's rate; the sum over strata gives an exact CI.
+
+**Alternatives considered:** crude pooling (confounded); Poisson regression with
+stratum fixed effects (same estimate, but approximate CI at these small counts).
+
+**Consequences:** Months without both storm and quiet time, or without resets,
+add nothing, so the CI honestly reflects how little data informs the answer.
+Bursts still make it too narrow; a one-reset-per-24 h check is always reported.
+
+## DEC-016: Calibrated per-channel thresholds + chance/null baselines for onset diagnosis
+
+**Date:** 2026-12-06
+
+**Status:** Accepted -- EXECUTED (code + tests); real re-test pending (EXP-010)
+
+**Context:** EXP-008's all-channel rerun showed the plain z > 4 "who moved
+first" rule finds the labelled channel at chance level (37/196 vs ~38.5):
+noisy and quantised channels trip at the first sample of the search window.
+
+**Decision (src/chronoscope/spacecraft/esa_adb.py):**
+- `--calibrate`: split each channel's pre-event baseline; fit median/MAD on the
+  first 70%, and set the channel's threshold to max(k, 1.25 x the highest z it
+  sustained in the quiet last 30%). A channel must beat its own normal noise.
+- `--rank evidence`: order deviating channels by peak z / own threshold, not by
+  time alone. Every onset now carries its threshold, so both rankings can be
+  recomputed from the JSON.
+- `--search-lead`: start looking earlier than 30 min before the label.
+- Summary reports the chance level (expected labelled-first picks if a
+  deviating channel were chosen at random), the labelled channel's rank
+  (median, top-3, top-5) and channels deviating per event.
+- `--null N`: the same diagnosis on N random windows at least 12 h from any
+  label, giving the false-alarm baseline.
+
+**Consequences:** Results are now reported as lift over chance and over quiet
+windows, not as raw counts. Success bar for EXP-010: first-labelled clearly
+above the chance line, and far fewer deviating channels in null windows than
+in real events.
+
+## DEC-015: SatNOGS CubeSat telemetry for the space-weather link; resets vs Kp as the first test
+
+**Date:** 2026-12-06
+
+**Status:** Accepted -- EXECUTED (code + tests); real run pending (EXP-009)
+
+**Context:** ESA-AD timelines are anonymised (EXP-008), so the space-weather
+question needs telemetry with real dates. SatNOGS DB stores frames from a
+worldwide amateur ground-station network with real timestamps, and the
+community satnogs-decoders package decodes ~170 CubeSats.
+
+**Decision:**
+- src/chronoscope/spacecraft/satnogs.py: fetch (SatNOGS DB telemetry API,
+  paged, 429-aware, token from SATNOGS_DB_TOKEN), decode (satnogs-decoders,
+  de-duplicating frames heard by several stations), detect resets (uptime drops
+  or reset-counter rises between consecutive frames), and compare reset RATES in
+  storm (max Kp >= 5 in the gap) vs quiet gaps, exposure-weighted, with an exact
+  Poisson rate-ratio 95% CI (conditional binomial / Clopper-Pearson).
+- First target: GRBAlpha (NORAD 47959, launched 2021): a 1U CubeSat whose
+  beacon carries reset_count and uptime, observed through the 2024 solar
+  maximum including the May 2024 Gannon storm.
+- Gaps longer than 12 h are excluded (a reset cannot be timed inside them).
+
+**Alternatives considered:**
+- Per-channel storm/quiet distribution tests (temperature, battery): confounded
+  by season, eclipse and orbit; left for later.
+- Historic NOAA satellite anomaly database: real dates, but it ends long before
+  the DSCOVR era.
+
+**Consequences:** The first ChronoScope result that could link a real
+spacecraft's behaviour to real space weather. Kp is planetary; LEO dose also
+depends on the South Atlantic Anomaly and orbit, not modelled yet. satnogs-decoders
+is an optional dependency (pip install satnogs-decoders).
+
+## DEC-014: ESA Anomalies Dataset as the first real spacecraft telemetry; onset-order diagnosis
+
+**Date:** 2026-12-05
+
+**Status:** Accepted -- EXECUTED (code + tests); real run pending (EXP-008)
+
+**Context:** ChronoScope had never run on real spacecraft housekeeping
+telemetry -- the biggest gap for pilots, jobs and credibility (DEC-013). The
+ESA Anomalies Dataset is public, real, engineer-labelled telemetry.
+
+**Decision:**
+- New package src/chronoscope/spacecraft/ with esa_adb.py: ESAMission reads the
+  raw Zenodo layout (pickled channels/telecommands, labels.csv,
+  anomaly_types.csv, channels.csv, telecommands.csv); events group labels by ID
+  (Anomaly and Rare Event only; communication gaps skipped).
+- Diagnosis per event = DEC-003's first question, "which parameter deviated
+  first": robust-z onset order against each channel's own pre-event baseline,
+  telecommands in the look-back before the first deviation, optional PCMCI on
+  the event window (self-links dropped).
+- Read the RAW dataset, not ESA-ADB's preprocessed TimeEval CSVs: raw keeps
+  telecommand timestamps and every channel.
+
+**Alternatives considered:**
+- *NASA SMAP/MSL benchmark:* smaller, single-channel labels, also anonymised.
+  Kept as a later second dataset.
+- *Space-weather join on ESA-AD:* impossible -- the timelines are anonymised
+  (EXP-008). Moved to SatNOGS / CubeSat pilot data with real dates.
+
+**Consequences:** First spacecraft-level diagnosis capability. Onset order is
+evidence, not proof (sampling rate and sensitivity affect who "moves first");
+reports say so. pandas.read_pickle can execute code -- load only the official
+Zenodo files.
+
+## DEC-013: Go-to-market plan -- free pilots first, company after 3 customers
+
+**Date:** 2026-12-05
+
+**Status:** Accepted (plan; execution starts now)
+
+**Context:** The goal is a plan that makes ChronoScope useful for a career, sellable, and able to scale. ChronoScope has a validated causal engine on 10 years of DSCOVR data, but no run on real spacecraft telemetry, no customer, no company, and a solo founder (DEC-002).
+
+**Decision:**
+- ChronoScope doubles as portfolio proof for space-software roles while the business is validated.
+- Sales track: free pilots with university CubeSat teams -> paid investigations for small-sat startups (guess US$2-5k) -> monthly plan (guess US$500-2,000) -> insurer incident packages in year 2. Paid work starts only once the legal and company setup is in place.
+- Product next: ESA Anomaly Detection Benchmark adapter (first real spacecraft telemetry), README pilot offer, then the verifiable incident package + free verifier, cause query API, audit-chain link.
+- Targets: month 3 = 2 free pilots; month 12 = 3 paying customers + 1 co-founder committed.
+
+**Alternatives considered:**
+- *Sell the project/IP now:* rejected. No customers, revenue or team; the corpus is rebuilt from public data, so the price would be small.
+- *Compete on AI anomaly detection:* rejected. Crowded (Google + Aerospace Corp, MDA, ESA). Compete on cause explanation and verifiable evidence.
+
+**Consequences:** Next sessions focus on real-telemetry validation and pilot readiness, not new causal features. Prices and targets are untested guesses until pilots answer the price question.
+
 ## DEC-012: Honesty cleanup -- remove fabricated metrics from README and detector
 
 **Date:** 2026-06-13

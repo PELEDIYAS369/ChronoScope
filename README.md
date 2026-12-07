@@ -1,6 +1,6 @@
 # ChronoScope
 
-![Tests](https://img.shields.io/badge/tests-511%20passing-brightgreen)
+[![Tests](https://github.com/PELEDIYAS369/ChronoScope/actions/workflows/tests.yml/badge.svg)](https://github.com/PELEDIYAS369/ChronoScope/actions/workflows/tests.yml)
 ![Python](https://img.shields.io/badge/python-3.13-blue)
 ![Data](https://img.shields.io/badge/data-10yr%20DSCOVR%20corpus-orange)
 ![License](https://img.shields.io/badge/license-proprietary-red)
@@ -32,7 +32,10 @@ tested — not a roadmap.
 
 ### 1. Causal diagnosis engine — validated on ten years of real data
 
-This is the core of the project and its novel contribution.
+This is the core of the project. It recovers well-known space-weather physics
+from raw data, which shows the pipeline works; it is not a new scientific
+finding (published causal studies report the same solar-wind → geomagnetic
+links, e.g. Johnson, Wing & Camporeale 2018).
 
 - **Ten-year DSCOVR corpus.** 271.4M magnetometer rows + 1.38M solar-wind plasma
   rows, 2016-07-27 → 2026-06-05 (3,601 days, zero failed days), stored as
@@ -57,13 +60,54 @@ This is the core of the project and its novel contribution.
 
 - **Replay** any past mission moment with deterministic fidelity — same input
   always produces identical output, verified via SHA-256 session fingerprinting.
-- **Audit** every operator action through a tamper-evident cryptographic chain —
-  modifying or deleting any entry breaks the chain and is detectable.
+- **Audit** every operator action in a SHA-256 hash chain. Set
+  `CHRONOSCOPE_AUDIT_KEY` and every entry is also HMAC-signed, so editing or
+  rebuilding the log without the key is detected. Logs can be saved to an
+  append-only file and re-checked with
+  `python -m src.chronoscope.cli audit --file <log>`. Without a key, the chain
+  catches accidental edits but not a deliberate forger.
 - **Detect** anomalies with a rule-based engine (configurable thresholds,
   z-score deviation) where every flag carries a mandatory human-readable
   explanation and a suggested action. *(This layer is rule-based, not a trained
   model; its confidence weights are hand-authored, not empirical success rates.)*
 - **Report** investigation summaries in structured JSON and Markdown.
+
+### 3. Spacecraft telemetry diagnosis — tested on real data, not yet working
+
+- Reads the public **ESA Anomalies Dataset** (real telemetry from ESA missions,
+  anomalies labelled by spacecraft operations engineers).
+- For each labelled event it answers the operator's first questions: **which
+  channel left its normal range first**, in what order the others followed, and
+  **which telecommands were sent just before** — then optionally runs causal
+  discovery on the event window.
+- Honest status: on real ESA-Mission1 telemetry (196 labelled events, all 76
+  channels competing), the first channel to deviate matches the engineers'
+  labelled channel no more often than chance — 37 of 196 vs ~38.5 expected by
+  chance (EXP-008), and 44 vs 41 after per-channel calibration (EXP-010).
+  **Root-cause finding on real spacecraft telemetry
+  is not yet demonstrated.** On the GRBAlpha CubeSat, resets showed no
+  detectable link to geomagnetic storms (EXP-009). Next attempt: learn normal
+  behaviour from weeks of data, tune on the early mission, test once on the rest.
+
+```bash
+python -m src.chronoscope.spacecraft.esa_adb --root <ESA-Mission1> --list
+python -m src.chronoscope.spacecraft.esa_adb --root <ESA-Mission1> --event <ID> --pcmci
+```
+
+---
+
+## Pilot program — free causal report for satellite teams
+
+Running a CubeSat or small satellite and seeing resets, power dips or attitude
+glitches you can't explain? Send us **1 to 3 months of housekeeping telemetry**
+(CSV or Parquet: timestamp plus one column per channel) and the **dates of the
+events** you care about. We send back a free report: which channel moved first,
+what followed, which commands came just before, and whether a space-weather
+storm was active at the time. It is a structured timeline of the event, not a
+proven root-cause diagnosis (see the honest status above).
+
+Your data is used only for your report and is not shared. Contact:
+chronoscope.ai@gmail.com
 
 ---
 
@@ -105,9 +149,12 @@ graded against a falsifiable known-physics scorecard.
 What's **next / not yet built**:
 
 - **Spacecraft-anomaly diagnosis.** Today the engine attributes *geomagnetic*
-  events to *solar-wind* drivers. Attributing a *specific spacecraft's* anomaly
-  requires that spacecraft's housekeeping telemetry — available through a pilot
-  partnership, not yet in hand.
+  events to *solar-wind* drivers. On real spacecraft telemetry, the first tests
+  (ESA-Mission1, GRBAlpha) did not beat chance or found no link — see section 3.
+  A held-out test with a pre-set pass bar is the next milestone.
+- **License review.** The causal engine depends on Tigramite (GPL-3.0) and the
+  optional CubeSat decoder on satnogs-decoders (AGPL-3.0). These affect how
+  ChronoScope can be distributed or offered as a service; a decision is pending.
 - **Nonlinear coupling.** The current attribution is linear; on extreme storms
   it over-predicts past the Kp ceiling (Kp saturates at 9). A saturating model
   is planned.
@@ -152,16 +199,19 @@ that defines links the engine *must* find and reverse-causation links it must
 *never* invent. Results are reported with effect sizes and honest caveats, not
 as black-box scores.
 
-**Tamper evidence.** Every audit entry is cryptographically chained to the
-previous one; breaking any entry breaks the chain.
+**Tamper evidence.** Every audit entry is hash-chained to the previous one and,
+when `CHRONOSCOPE_AUDIT_KEY` is set, HMAC-signed with a secret key, so the log
+cannot be edited or rebuilt without the key going unnoticed. Entries cut off the
+end are caught by comparing the latest hash with a copy kept elsewhere.
 
 ---
 
 ## Test Coverage
 
-```
-511 tests passing · 0 failures
+The badge at the top shows the live result from GitHub Actions, which runs the
+whole suite on every push and pull request.
 
+```
 tests/unit/           — core modules (models, replay, audit, detection, SDK,
                         corpus storage, labels, causal graph/discovery/
                         evaluation/explanation)
@@ -185,7 +235,7 @@ src/chronoscope/
 │                    structural attribution / explanation
 ├── replay/          Deterministic replay engine + cursor
 ├── ai/              Rule-based anomaly detection (statistical + pattern)
-├── audit/           Tamper-evident cryptographic audit log
+├── audit/           Hash-chained audit log, HMAC signing, file storage
 ├── api/             FastAPI REST endpoints + security
 ├── dashboard/       Health snapshot and status
 ├── reporting/       Report generation
@@ -197,11 +247,12 @@ src/chronoscope/
 
 scripts/             Corpus backfill + demo scripts (run on real data)
 docs/                STATUS / DECISIONS / EXPERIMENTS — full build + decision log
-tests/               511 automated tests (unit + integration + benchmarks)
+tests/               automated tests (unit + integration + benchmarks)
 ```
 
 The full engineering log — every decision and every validation experiment — is
-in `docs/DECISIONS.md` and `docs/EXPERIMENTS.md`.
+in `docs/DECISIONS.md` and `docs/EXPERIMENTS.md`. The honest review, scorecard
+and dated plan are in `docs/ROADMAP.md`.
 
 ---
 
@@ -231,6 +282,14 @@ pip install -r requirements.txt
 # Run all tests
 pytest tests/ -q
 
+# Secrets come from the environment, never from the code (don't commit them).
+# macOS/Linux:
+export CHRONOSCOPE_API_KEYS="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+export CHRONOSCOPE_AUDIT_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+# Windows PowerShell:
+#   $env:CHRONOSCOPE_API_KEYS  = python -c "import secrets; print(secrets.token_urlsafe(32))"
+#   $env:CHRONOSCOPE_AUDIT_KEY = python -c "import secrets; print(secrets.token_urlsafe(32))"
+
 # Build the corpus (one-time; resumable; ~17 GB of Parquet on disk)
 python scripts/build_dscovr_corpus.py --root <corpus_path>
 
@@ -244,7 +303,10 @@ python -m src.chronoscope.causal.explanation  --root <corpus_path> --top 5 --exo
 # Operational CLI
 python -m src.chronoscope.cli status
 python -m src.chronoscope.cli ingest --spacecraft DSCOVR --hours 2
-python -m src.chronoscope.cli audit
+python -m src.chronoscope.cli audit --file <saved_audit_log.jsonl>
+
+# REST API (endpoints under /api/v1 need an X-API-Key from CHRONOSCOPE_API_KEYS)
+python -m uvicorn src.chronoscope.api.app:app --port 8000
 ```
 
 ---
@@ -252,8 +314,11 @@ python -m src.chronoscope.cli audit
 ## Deployment
 
 Runs fully on-premise. No cloud dependency. No API keys required for NOAA DSCOVR
-data. Standard Python 3.13 environment. Designed to integrate alongside existing
-ground operations tools (COSMOS, OpenMCT, YAMCS).
+data. Standard Python 3.13 environment. Meant to run alongside existing ground
+operations tools (COSMOS, OpenMCT, YAMCS); no integration with them is built yet.
+The `/dashboard`, `/map` and `/globe` pages and their data endpoints (including
+`POST /dashboard/ingest/...`) are not behind the API key yet, so run the server
+only on a trusted network.
 
 ---
 

@@ -178,3 +178,46 @@ class TestCLICommands:
         ):
             result = main(["replay", "bad-session-id"])
         assert result == 1
+
+class TestCLIAuditFile:
+    """`audit --file` verifies a log saved with AuditLog(path=...) (DEC-018)."""
+
+    KEY = "test-audit-key-not-for-production"
+
+    def _saved_log(self, tmp_path, monkeypatch):
+        from src.chronoscope.audit.log import AuditLog, AuditEventType
+        monkeypatch.setenv("CHRONOSCOPE_AUDIT_KEY", self.KEY)
+        path = tmp_path / "audit.jsonl"
+        log = AuditLog(path=path)
+        log.record(AuditEventType.SESSION_CREATED, "system", {"n": 1})
+        log.record(AuditEventType.REPLAY_STARTED, "controller", {"n": 2})
+        return path, log.latest_hash
+
+    def test_parser_accepts_file_options(self):
+        args = build_parser().parse_args(
+            ["audit", "--file", "a.jsonl", "--expect-latest", "abc"]
+        )
+        assert args.file == "a.jsonl"
+        assert args.expect_latest == "abc"
+
+    def test_good_saved_log_returns_zero(self, tmp_path, monkeypatch):
+        path, latest = self._saved_log(tmp_path, monkeypatch)
+        assert main(["audit", "--file", str(path)]) == 0
+        assert main(["audit", "--file", str(path), "--expect-latest", latest]) == 0
+
+    def test_edited_saved_log_returns_one(self, tmp_path, monkeypatch):
+        import json
+        path, _ = self._saved_log(tmp_path, monkeypatch)
+        lines = path.read_text(encoding="utf-8").splitlines()
+        first = json.loads(lines[0])
+        first["actor"] = "someone-else"
+        lines[0] = json.dumps(first, sort_keys=True)
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        assert main(["audit", "--file", str(path)]) == 1
+
+    def test_wrong_expected_latest_hash_returns_one(self, tmp_path, monkeypatch):
+        path, _ = self._saved_log(tmp_path, monkeypatch)
+        assert main(["audit", "--file", str(path), "--expect-latest", "0" * 64]) == 1
+
+    def test_missing_file_returns_one(self, tmp_path):
+        assert main(["audit", "--file", str(tmp_path / "nope.jsonl")]) == 1

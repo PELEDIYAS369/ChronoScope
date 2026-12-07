@@ -1,259 +1,148 @@
 # Installation & Setup Guide
 
+Every command below was checked against the current code on 2026-12-07.
+
 ## System Requirements
 
-- **Python 3.13+** (3.12 may work but is not officially supported)
-- **Operating System:** Windows 10+, macOS 11+, Linux (Ubuntu 20.04+)
-- **RAM:** 4GB minimum (8GB recommended)
-- **Disk:** 500MB for application + data
-- **Network:** Internet access for NASA DSCOVR data (optional for local testing)
+- **Python 3.13** (the version the CI runs)
+- **Operating system:** Windows, macOS or Linux
+- **Disk:** a few hundred MB for the code and packages, plus ~17 GB if you build
+  the 10-year DSCOVR corpus
+- **Network:** needed for live NOAA data, the corpus build and the demos; not
+  needed for the tests
 
-## Quick Start (5 minutes)
-
-### 1. Clone Repository
+## 1. Clone and create a virtual environment
 
 ```bash
 git clone https://github.com/PELEDIYAS369/ChronoScope.git
 cd ChronoScope
-```
-
-### 2. Create Virtual Environment
-
-**On macOS/Linux:**
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-```
-
-**On Windows:**
-```bash
 python -m venv .venv
-.venv\Scripts\activate
+source .venv/bin/activate        # macOS/Linux
+# .venv\Scripts\activate         # Windows
 ```
 
-### 3. Install Dependencies
+## 2. Install dependencies
 
 ```bash
-pip install --upgrade pip
+python -m pip install --upgrade pip
 pip install -r requirements.txt
+pip check                        # should print: No broken requirements found.
 ```
 
-### 4. Verify Installation
+## 3. Run the tests
 
 ```bash
-pytest tests/ -v
+pytest tests/ -q
 ```
 
-You should see `246 tests passing` if everything is working correctly.
+All tests should pass. They need no network and no secrets. The same suite runs
+on GitHub Actions on every push and pull request (see the badge in the README).
 
-## Running the Demo
+## 4. Set your secrets as environment variables
 
-### Live NASA Demo (Requires Internet)
+No secret is stored in the code.
+
+| Variable | Used for | If it is not set |
+|---|---|---|
+| `CHRONOSCOPE_API_KEYS` | Comma-separated keys accepted in the `X-API-Key` header of the `/api/v1` endpoints | Those endpoints answer 503 (fail closed) |
+| `CHRONOSCOPE_AUDIT_KEY` | Secret key that HMAC-signs every audit entry | Entries are hash-chained but not signed |
+
+macOS/Linux:
 
 ```bash
-python scripts/sale_demo.py
+export CHRONOSCOPE_API_KEYS="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+export CHRONOSCOPE_AUDIT_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
 ```
 
-This will:
-- Connect to NOAA DSCOVR spacecraft
-- Ingest real solar wind telemetry
-- Replay the session
-- Run AI anomaly detection
-- Generate professional reports
+Windows PowerShell:
 
-Expected output:
-```
-✓ Connected to real NASA spacecraft (DSCOVR)
-✓ Ingested 223 real telemetry packets
-✓ Loaded session into deterministic replay engine
-✓ Seeked to any point in the timeline instantly
-✓ Verified mathematical determinism (fingerprint: abc123...)
-✓ Ran AI anomaly detection with explainable output
-✓ Logged 10 audit entries with SHA-256 chain
-✓ Generated dashboard health snapshot
-✓ Produced professional JSON and Markdown reports
+```powershell
+$env:CHRONOSCOPE_API_KEYS  = python -c "import secrets; print(secrets.token_urlsafe(32))"
+$env:CHRONOSCOPE_AUDIT_KEY = python -c "import secrets; print(secrets.token_urlsafe(32))"
 ```
 
-### Local Demo (No Internet Required)
+Keep the audit key safe: anyone who holds it can sign entries.
+
+## Command-line tool
 
 ```bash
-python scripts/demo_local.py
+python -m src.chronoscope.cli status                                  # system status
+python -m src.chronoscope.cli ingest --spacecraft DSCOVR --hours 2    # needs internet
+python -m src.chronoscope.cli audit --file audit.jsonl                # check a saved audit log
+python -m src.chronoscope.cli audit --file audit.jsonl --expect-latest <hash>
 ```
 
-Uses pre-recorded sample telemetry data.
+`audit --file` re-checks every hash, and every signature when
+`CHRONOSCOPE_AUDIT_KEY` is set. Pass the latest hash you kept somewhere else
+with `--expect-latest` to also catch entries cut off the end of the file.
 
-## CLI Usage
+To save an audit log to a file from Python:
 
-### Status Check
+```python
+from src.chronoscope.audit.log import AuditLog, AuditEventType
+
+log = AuditLog(path="audit.jsonl")   # signs entries if CHRONOSCOPE_AUDIT_KEY is set
+log.record(AuditEventType.SESSION_CREATED, "operator", {"note": "start"})
+print(log.latest_hash)               # keep a copy of this somewhere else
+```
+
+Use one writer per file.
+
+## REST API
 
 ```bash
-python -m src.chronoscope.cli status
+python -m uvicorn src.chronoscope.api.app:app --port 8000
 ```
 
-### Ingest Data
+- Interactive docs: http://localhost:8000/docs
+- Health check (no key): `curl http://localhost:8000/api/v1/health`
+- Status (key needed): `curl -H "X-API-Key: <one of your keys>" http://localhost:8000/api/v1/status`
+
+The `/dashboard`, `/map` and `/globe` pages and their data endpoints are not
+behind the API key yet, so run the server only on a trusted network.
+
+## Demos (need internet)
 
 ```bash
-# Ingest 2 hours of DSCOVR data
-python -m src.chronoscope.cli ingest --spacecraft DSCOVR --hours 2
-
-# Ingest from local file
-python -m src.chronoscope.cli ingest --file telemetry.csv
+python scripts/sale_demo.py    # live NOAA DSCOVR data -> replay -> rule-based flags -> audit -> report
+python scripts/full_demo.py    # a longer walk-through of the same pipeline
 ```
 
-### Audit Trail
+The anomaly flags in these demos come from hand-written threshold rules, not a
+trained model; each flag carries a written reason.
+
+## Causal pipeline (needs the corpus)
 
 ```bash
-python -m src.chronoscope.cli audit
+python scripts/build_dscovr_corpus.py --root <corpus_path>    # one-time, resumable, ~17 GB
+python scripts/causal_demo.py --root <corpus_path>
 ```
 
-### Generate Report
+## Dependency security scan
 
 ```bash
-python -m src.chronoscope.cli report --format json
-python -m src.chronoscope.cli report --format markdown
+pip-audit -r requirements.txt
 ```
 
-## API Server
-
-Start the FastAPI server:
-
-```bash
-python -m uvicorn src.chronoscope.api:app --host 0.0.0.0 --port 8000
-```
-
-API will be available at: `http://localhost:8000`
-
-API Documentation: `http://localhost:8000/docs`
-
-### Example Requests
-
-```bash
-# Get status
-curl http://localhost:8000/status
-
-# Create new session
-curl -X POST http://localhost:8000/sessions \
-  -H "Content-Type: application/json" \
-  -d '{"name": "Demo Session", "spacecraft": "DSCOVR"}'
-
-# List anomalies
-curl http://localhost:8000/anomalies
-```
-
-## Testing
-
-### Run All Tests
-
-```bash
-pytest tests/ -v
-```
-
-### Run Specific Test Category
-
-```bash
-# Unit tests only
-pytest tests/unit/ -v
-
-# Integration tests only
-pytest tests/integration/ -v
-
-# Performance benchmarks
-pytest tests/benchmarks/ -v --benchmark-only
-```
-
-### Generate Coverage Report
-
-```bash
-pytest tests/ --cov=src --cov-report=html
-# Open htmlcov/index.html in your browser
-```
+On 2026-12-07 this reported no known vulnerabilities.
 
 ## Troubleshooting
 
-### Issue: `ModuleNotFoundError: No module named 'src'`
+**`ModuleNotFoundError: No module named 'src'`**: run commands from the
+repository root (the folder that contains `src/`) with the virtual environment
+active.
 
-**Solution:** Ensure you're in the repository root and virtual environment is activated.
+**The API answers 503**: `CHRONOSCOPE_API_KEYS` is not set in the shell that
+started the server.
 
-```bash
-pwd  # Should show .../ChronoScope
-which python  # Should show .../ChronoScope/.venv/...
-```
+**The API answers 401**: the `X-API-Key` header is missing, or it is not one of
+the keys in `CHRONOSCOPE_API_KEYS`.
 
-### Issue: Tests fail with `ImportError`
-
-**Solution:** Reinstall dependencies in development mode.
-
-```bash
-pip install -e .
-pip install -r requirements.txt
-```
-
-### Issue: Cannot connect to NASA DSCOVR data
-
-**Solution:** Check network connection or use local demo.
-
-```bash
-# Test connection
-curl https://api.noaa.gov/dscovr/latest
-
-# Fall back to local demo
-python scripts/demo_local.py
-```
-
-### Issue: Permission denied on `.venv/bin/activate`
-
-**Solution (Linux/macOS):** Make it executable.
-
-```bash
-chmod +x .venv/bin/activate
-source .venv/bin/activate
-```
-
-## Environment Variables (Optional)
-
-Create a `.env` file in the repository root:
-
-```bash
-# API settings
-API_HOST=0.0.0.0
-API_PORT=8000
-API_DEBUG=false
-
-# Data sources
-DSCOVR_API_URL=https://api.noaa.gov/dscovr/
-DSCOVR_TIMEOUT=30
-
-# Logging
-LOG_LEVEL=INFO
-LOG_FILE=chronoscope.log
-```
-
-## Production Deployment
-
-For enterprise/production deployment:
-
-1. **Use Python 3.13+ certified environment**
-2. **Enable cryptographic verification** of audit chains
-3. **Backup audit logs** to immutable storage
-4. **Monitor API and CLI** access
-5. **Run on air-gapped network** for maximum security
-
-For deployment support, contact: **deployment@chronoscope.ai**
-
-## Next Steps
-
-- Read the [README](README.md) for architecture overview
-- Review [SECURITY.md](SECURITY.md) for security practices
-- Check out test examples in `tests/` for usage patterns
-- Run the live demo: `python scripts/sale_demo.py`
+**`audit --file` says BROKEN**: the file was changed after it was written, a
+line is damaged, or (for a signed log) the key differs from the one used to
+write it.
 
 ## Support
 
-- **Issues:** GitHub Issues (for evaluation feedback)
-- **Bugs:** security@chronoscope.ai (for security issues)
-- **Business:** business@chronoscope.ai (partnerships, licensing)
-- **Technical:** [Create an issue](https://github.com/PELEDIYAS369/ChronoScope/issues)
-
----
-
-*ChronoScope AI Inc. — Built in Toronto, Canada*
+- Issues: https://github.com/PELEDIYAS369/ChronoScope/issues
+- Email: chronoscope.ai@gmail.com
