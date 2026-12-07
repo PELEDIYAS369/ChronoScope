@@ -12,11 +12,17 @@ from src.chronoscope.api.app import app
 from src.chronoscope.api.routes import get_controller, _controller
 from src.chronoscope.api import routes as routes_module
 
-VALID_KEY = "chronoscope-demo-key-2026"
+VALID_KEY = "test-only-key-not-for-production"
 HEADERS = {"X-API-Key": VALID_KEY}
 
 START = datetime(2024, 1, 15, 12, 0, 0, tzinfo=timezone.utc)
 END = datetime(2024, 1, 15, 14, 0, 0, tzinfo=timezone.utc)
+
+
+@pytest.fixture(autouse=True)
+def api_keys(monkeypatch):
+    """Keys come from the environment, never from the code."""
+    monkeypatch.setenv("CHRONOSCOPE_API_KEYS", VALID_KEY)
 
 
 @pytest.fixture(autouse=True)
@@ -71,6 +77,32 @@ class TestAuth:
     def test_valid_key_accepted(self, client):
         resp = client.get("/api/v1/status", headers=HEADERS)
         assert resp.status_code == 200
+
+    def test_old_hardcoded_demo_key_is_rejected(self, client):
+        resp = client.get(
+            "/api/v1/status",
+            headers={"X-API-Key": "chronoscope-demo-key-2026"},
+        )
+        assert resp.status_code == 401
+
+    def test_no_keys_configured_fails_closed(self, client, monkeypatch):
+        monkeypatch.delenv("CHRONOSCOPE_API_KEYS", raising=False)
+        resp = client.get("/api/v1/status", headers=HEADERS)
+        assert resp.status_code == 503
+        assert "CHRONOSCOPE_API_KEYS" in resp.json()["detail"]
+
+    def test_blank_keys_variable_fails_closed(self, client, monkeypatch):
+        monkeypatch.setenv("CHRONOSCOPE_API_KEYS", " , ")
+        resp = client.get("/api/v1/status", headers={"X-API-Key": ""})
+        assert resp.status_code == 503
+
+    def test_several_keys_each_accepted(self, client, monkeypatch):
+        monkeypatch.setenv("CHRONOSCOPE_API_KEYS", "first-key, second-key")
+        for key in ("first-key", "second-key"):
+            resp = client.get("/api/v1/status", headers={"X-API-Key": key})
+            assert resp.status_code == 200
+        resp = client.get("/api/v1/status", headers={"X-API-Key": "third-key"})
+        assert resp.status_code == 401
 
 
 # ---------------------------------------------------------------------------

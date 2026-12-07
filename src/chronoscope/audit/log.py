@@ -3,21 +3,37 @@
 # Unauthorized use, copying, or distribution is strictly prohibited.
 
 """
-ChronoScope AI — Tamper-Evident Audit Log
-Every action taken in ChronoScope is recorded here.
-Each entry is cryptographically chained to the previous.
-If any entry is modified, the chain breaks.
-If any entry is deleted, the chain breaks.
-This is mathematical proof — not just a log file.
+ChronoScope AI — Audit Log (hash chain, optional HMAC signing and file storage)
+
+Every action taken in ChronoScope is recorded here, and each entry's hash
+includes the previous entry's hash.
+
+What this does and does not protect against:
+
+- Unsigned (no key): editing, deleting or inserting an entry is caught, but
+  only if the editor did not also recompute the hashes. Anyone who can edit
+  the log can rebuild the whole chain, so an unsigned chain catches accidents
+  and careless edits, not a deliberate forger.
+- Signed (CHRONOSCOPE_AUDIT_KEY set, or signing_key passed): every entry also
+  carries an HMAC-SHA256 signature made with a secret key. Changing,
+  inserting or rebuilding entries is caught unless the forger has the key.
+- Cutting entries off the END of a log leaves a shorter chain that is still
+  valid. That is caught only by comparing latest_hash with a copy kept
+  somewhere else (pass it to verify_chain(expected_latest_hash=...)).
+- File storage (path=...): entries are appended to a JSON-lines file and
+  re-verified when the file is opened again. One writer per file.
 """
 
 from __future__ import annotations
-from dataclasses import dataclass, field
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from enum import Enum
+from pathlib import Path
 from typing import Any
 import hashlib
+import hmac
 import json
+import os
 import uuid
 import structlog
 
@@ -28,6 +44,9 @@ from src.chronoscope.domain.constants import (
 )
 
 logger = structlog.get_logger(__name__)
+
+# Environment variable holding the secret key used to sign audit entries.
+AUDIT_KEY_ENV = "CHRONOSCOPE_AUDIT_KEY"
 
 
 class AuditEventType(Enum):
@@ -72,7 +91,8 @@ class AuditEntry:
     """
     A single immutable audit log entry.
     frozen=True means it cannot be changed after creation.
-    The hash chain links each entry to the previous one.
+    The hash chain links each entry to the previous one; the optional
+    signature is an HMAC of entry_hash made with the log's secret key.
     """
     entry_id: str
     timestamp: datetime
@@ -83,6 +103,7 @@ class AuditEntry:
     details: dict[str, Any]
     previous_hash: str              # Hash of the previous entry
     entry_hash: str                 # Hash of this entire entry
+    signature: str | None = None    # HMAC-SHA256(key, entry_hash), if signed
 
     @classmethod
     def create(
@@ -178,7 +199,24 @@ class AuditEntry:
             "details": self.details,
             "previous_hash": self.previous_hash,
             "entry_hash": self.entry_hash,
+            "signature": self.signature,
         }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> AuditEntry:
+        """Rebuild an entry from to_dict() output (e.g. a saved log line)."""
+        return cls(
+            entry_id=data["entry_id"],
+            timestamp=datetime.fromisoformat(data["timestamp"]),
+            event_type=AuditEventType(data["event_type"]),
+            actor=data["actor"],
+            session_id=data.get("session_id"),
+            spacecraft_id=data.get("spacecraft_id"),
+            details=data.get("details") or {},
+            previous_hash=data["previous_hash"],
+            entry_hash=data["entry_hash"],
+            signature=data.get("signature"),
+        )
 
 
 # Genesis hash — the starting point of every chain
@@ -187,28 +225,49 @@ GENESIS_HASH = hashlib.sha256(
 ).hexdigest()
 
 
+def _as_key_bytes(key: bytes | str | None) -> bytes | None:
+    if key is None:
+        return None
+    key_bytes = key.encode("utf-8") if isinstance(key, str) else bytes(key)
+    return key_bytes or None
+
+
 class AuditLog:
     """
-    Tamper-evident audit log using a cryptographic hash chain.
+    Audit log built on a hash chain, with optional HMAC signing and
+    optional append-only file storage (see the module docstring for
+    exactly what each mode protects against).
 
-    Every entry hashes the previous entry's hash into itself.
-    This means:
-    - You cannot modify any entry without breaking the chain
-    - You cannot delete any entry without breaking the chain
-    - You cannot insert entries without breaking the chain
-    - The only valid chain starts from GENESIS_HASH
-
-    This is the same principle used in blockchain technology,
-    applied to mission operations audit trails.
+    Args:
+        log_id: identifier for this log (random if omitted).
+        signing_key: secret key for HMAC-SHA256 signatures. If omitted,
+            the CHRONOSCOPE_AUDIT_KEY environment variable is used; if that
+            is unset too, entries are not signed.
+        path: JSON-lines file to append every entry to. If the file already
+            holds entries, they are loaded and verified first, and the chain
+            continues from them.
     """
 
-    def __init__(self, log_id: str | None = None):
+    def __init__(
+        self,
+        log_id: str | None = None,
+        *,
+        signing_key: bytes | str | None = None,
+        path: str | Path | None = None,
+    ):
         self.log_id = log_id or str(uuid.uuid4())
         self._entries: list[AuditEntry] = []
         self._current_hash = GENESIS_HASH
+        self._signing_key = _as_key_bytes(
+            signing_key if signing_key is not None
+            else os.environ.get(AUDIT_KEY_ENV)
+        )
+        self._path = Path(path) if path is not None else None
         self.logger = structlog.get_logger(__name__).bind(
             log_id=self.log_id
         )
+        if self._path is not None and self._path.exists():
+            self._load_from_file()
 
     @property
     def entry_count(self) -> int:
@@ -223,6 +282,51 @@ class AuditLog:
         """Read-only view of all entries."""
         return list(self._entries)
 
+    @property
+    def is_signed(self) -> bool:
+        """True when new entries are signed and signatures are checked."""
+        return self._signing_key is not None
+
+    @property
+    def path(self) -> Path | None:
+        """File the log is saved to, or None if it lives only in memory."""
+        return self._path
+
+    def _sign(self, entry_hash: str) -> str:
+        assert self._signing_key is not None
+        return hmac.new(
+            self._signing_key, entry_hash.encode(), hashlib.sha256
+        ).hexdigest()
+
+    def _load_from_file(self) -> None:
+        assert self._path is not None
+        with self._path.open("r", encoding="utf-8") as fh:
+            for line_no, line in enumerate(fh, start=1):
+                if not line.strip():
+                    continue
+                try:
+                    entry = AuditEntry.from_dict(json.loads(line))
+                except (ValueError, KeyError, TypeError) as exc:
+                    raise AuditChainBrokenError(
+                        entry_id=f"line {line_no}",
+                        expected_hash="a readable audit entry",
+                        actual_hash=f"unreadable line ({exc})",
+                    ) from exc
+                self._entries.append(entry)
+        if self._entries:
+            self._current_hash = self._entries[-1].entry_hash
+        # Refuse to continue a log that has been tampered with.
+        self.verify_chain()
+
+    def _append_to_file(self, entry: AuditEntry) -> None:
+        assert self._path is not None
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        line = json.dumps(entry.to_dict(), sort_keys=True, default=str)
+        with self._path.open("a", encoding="utf-8") as fh:
+            fh.write(line + "\n")
+            fh.flush()
+            os.fsync(fh.fileno())
+
     def record(
         self,
         event_type: AuditEventType,
@@ -234,7 +338,8 @@ class AuditLog:
     ) -> AuditEntry:
         """
         Record a new event in the audit log.
-        Automatically chains to the previous entry.
+        Automatically chains to the previous entry, signs it if a key is
+        set, and saves it to the file (if any) before it counts as recorded.
         """
         entry = AuditEntry.create(
             event_type=event_type,
@@ -245,6 +350,11 @@ class AuditLog:
             spacecraft_id=spacecraft_id,
             timestamp=timestamp,
         )
+        if self._signing_key is not None:
+            entry = replace(entry, signature=self._sign(entry.entry_hash))
+
+        if self._path is not None:
+            self._append_to_file(entry)
 
         self._entries.append(entry)
         self._current_hash = entry.entry_hash
@@ -255,24 +365,24 @@ class AuditLog:
             actor=actor,
             entry_id=entry.entry_id[:8],
             chain_hash=entry.entry_hash[:16],
+            signed=entry.signature is not None,
         )
 
         return entry
 
-    def verify_chain(self) -> bool:
+    def verify_chain(self, expected_latest_hash: str | None = None) -> bool:
         """
         Verify the entire chain is intact.
         Walks every entry and checks:
-        1. Each entry's self-hash is valid
-        2. Each entry's previous_hash matches
-           the hash of the entry before it
+        1. Each entry's previous_hash matches the hash of the entry before it
+        2. Each entry's self-hash is valid
+        3. If this log has a signing key: each entry's signature is valid
+        4. If expected_latest_hash is given (a copy kept elsewhere): the
+           chain ends there, which catches entries cut off the end
 
         Raises AuditChainBrokenError if tampering detected.
         Returns True if chain is fully intact.
         """
-        if not self._entries:
-            return True
-
         expected_previous = GENESIS_HASH
 
         for entry in self._entries:
@@ -292,12 +402,35 @@ class AuditLog:
                     actual_hash="invalid — entry was modified",
                 )
 
+            # Check the signature (only possible with the key)
+            if self._signing_key is not None:
+                expected_sig = self._sign(entry.entry_hash)
+                if entry.signature is None or not hmac.compare_digest(
+                    entry.signature, expected_sig
+                ):
+                    raise AuditChainBrokenError(
+                        entry_id=entry.entry_id,
+                        expected_hash="valid signature",
+                        actual_hash="missing or invalid signature",
+                    )
+
             expected_previous = entry.entry_hash
+
+        if (
+            expected_latest_hash is not None
+            and expected_previous != expected_latest_hash
+        ):
+            raise AuditChainBrokenError(
+                entry_id="end of log",
+                expected_hash=expected_latest_hash,
+                actual_hash=expected_previous,
+            )
 
         self.logger.info(
             "chain_verified",
             entry_count=len(self._entries),
             latest_hash=self._current_hash[:16],
+            signed=self.is_signed,
         )
 
         return True
@@ -329,24 +462,26 @@ class AuditLog:
             if e.actor == actor
         ]
 
+    def _chain_status(self) -> tuple[bool, str | None]:
+        try:
+            return self.verify_chain(), None
+        except AuditChainBrokenError as e:
+            return False, str(e)
+
     def export_json(self) -> str:
         """
         Export the complete audit log as JSON.
         Includes chain verification result.
-        Anyone receiving this export can verify
-        the chain independently.
+        Anyone receiving this export can re-check the hash chain; checking
+        the signatures needs the secret key.
         """
-        chain_intact = False
-        chain_error = None
-
-        try:
-            chain_intact = self.verify_chain()
-        except AuditChainBrokenError as e:
-            chain_error = str(e)
+        chain_intact, chain_error = self._chain_status()
 
         export = {
             "log_id": self.log_id,
             "version": AUDIT_LOG_VERSION,
+            "hash_algorithm": AUDIT_HASH_ALGORITHM,
+            "signed": self.is_signed,
             "genesis_hash": GENESIS_HASH,
             "entry_count": self.entry_count,
             "latest_hash": self._current_hash,
@@ -367,11 +502,14 @@ class AuditLog:
             event_counts[key] = event_counts.get(key, 0) + 1
             actors.add(entry.actor)
 
+        chain_intact, _ = self._chain_status()
+
         return {
             "log_id": self.log_id,
             "total_entries": self.entry_count,
             "unique_actors": len(actors),
             "event_breakdown": event_counts,
             "latest_hash": self._current_hash[:16] + "...",
-            "chain_intact": True,
+            "chain_intact": chain_intact,
+            "signed": self.is_signed,
         }

@@ -1,10 +1,11 @@
 # Contributing to ChronoScope
 
-Thank you for your interest in ChronoScope AI!
+Thank you for your interest in ChronoScope!
 
 ## Important Note
 
-**ChronoScope is a proprietary, closed-source project.** We are not accepting public pull requests or community contributions at this time.
+**ChronoScope is a proprietary, closed-source project.** We are not accepting
+public pull requests or community contributions at this time.
 
 This repository is available for:
 - ✅ **Evaluation** — Assess the technology
@@ -26,40 +27,17 @@ If you find a bug or have feature suggestions:
    - Expected vs actual behavior
    - Your environment (OS, Python version, etc.)
 
-### Share Feedback
+### Feedback and Business Inquiries
 
-For general feedback about ChronoScope:
-- **Evaluation feedback:** feedback@chronoscope.ai
-- **Feature requests:** features@chronoscope.ai
-- **Demo feedback:** demo@chronoscope.ai
-
-### Business Inquiries
-
-Interested in partnership, licensing, or integration?
-
-- **Sales & Partnerships:** sales@chronoscope.ai
-- **Enterprise licensing:** licensing@chronoscope.ai
-- **Technical integration:** integration@chronoscope.ai
-
-## Code of Conduct
-
-Please review our [Code of Conduct](CODE_OF_CONDUCT.md) before participating in any discussions.
+For feedback, feature requests, partnerships, licensing or integration
+questions, email **chronoscope.ai@gmail.com**.
 
 ## Security Issues
 
 **Do not** report security vulnerabilities in public issues.
 
-Instead, email: **security@chronoscope.ai**
-
-See [SECURITY.md](SECURITY.md) for full details.
-
-## Future Open Source
-
-While ChronoScope is currently proprietary, we're exploring selective open-source components in future versions. Subscribe to updates:
-
-- **GitHub:** Watch this repository
-- **Newsletter:** https://chronoscope.ai/newsletter
-- **Twitter:** [@ChronoScopeAI](https://twitter.com/ChronoScopeAI)
+Instead, email **chronoscope.ai@gmail.com**. See [SECURITY.md](SECURITY.md) for
+full details.
 
 ## Documentation & Examples
 
@@ -67,22 +45,16 @@ The best way to learn ChronoScope:
 
 1. Read [README.md](README.md) — Architecture & overview
 2. Follow [INSTALLATION.md](INSTALLATION.md) — Setup guide
-3. Run [scripts/sale_demo.py](scripts/sale_demo.py) — Live demo
+3. Run [scripts/sale_demo.py](scripts/sale_demo.py) — Live demo (needs internet)
 4. Review [tests/](tests/) — Usage examples
-5. Explore [API docs](http://localhost:8000/docs) — REST API reference
-
-## Questions?
-
-- **General questions:** support@chronoscope.ai
-- **Technical issues:** [Open an issue](https://github.com/PELEDIYAS369/ChronoScope/issues)
-- **Business inquiries:** business@chronoscope.ai
+5. Start the API and open `http://localhost:8000/docs` — REST API reference
 
 ## License
 
-ChronoScope AI is proprietary software. See [LICENSE.md](LICENSE.md) for details.
+ChronoScope is proprietary software. See [LICENSE](LICENSE) for details.
 
 ---
 
-**Thank you for your interest in ChronoScope AI!**
+**Thank you for your interest in ChronoScope!**
 
-*Built in Toronto, Canada by ChronoScope AI Inc.*
+*Built in Toronto, Canada.*

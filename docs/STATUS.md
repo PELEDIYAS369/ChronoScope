@@ -1,13 +1,52 @@
 # ChronoScope — Current Status
 
-**Last updated:** 2026-12-06
-**Last session:** (1) Wrote the job / sales / scale plan (DEC-013). (2) Built the first real-spacecraft-telemetry path: src/chronoscope/spacecraft/esa_adb.py reads the ESA Anomalies Dataset and diagnoses each labelled event (which channel deviated first, telecommands just before it, optional PCMCI) -- DEC-014. 11 new tests, 522 passing. Finding: ESA anonymised the timelines, so ESA data cannot be joined with space weather (EXP-008).
+## Waiting on Utsav (do these at your PC, then tell Claude in the chat)
+
+Updated 2026-12-07. Big picture: docs/ROADMAP.md.
+
+1. **Add the test workflow.** Save `tests.yml` (sent in the chat) as
+   `.github\workflows\tests.yml` in this folder. The folder already exists.
+   Claude cannot write it: your PC protects GitHub workflow files.
+2. **Install, test, commit, push.** In PowerShell, in `C:\Users\utsav\ChronoScope`:
+   ```
+   .venv\Scripts\activate
+   pip uninstall -y safety safety-schemas
+   pip install -r requirements.txt
+   pytest tests/ -q
+   git add -u
+   git add docs/ROADMAP.md .github/workflows/tests.yml
+   git commit -m "Trust fixes, roadmap and EXP-012 plan (DEC-018)"
+   git push origin HEAD:claude/project-thread-r11cte
+   ```
+   Do not use `git add -A`: it would also add your private `data/` folder.
+3. **Open a pull request into main** on GitHub. That is where GitHub runs the
+   tests.
+4. **Read the EXP-012 plan** (top of docs/EXPERIMENTS.md). Committing it in
+   step 2 dates it before any test run; that is what makes the result
+   believable. Tell Claude if you want anything changed before then.
+5. **For EXP-012:** tell Claude where ESA-Mission1 is (`E:\ESA-AD\ESA-Mission1`?)
+   and approve Claude's request to open that folder.
+6. *Optional:* download `ESA-Mission2.zip` (4.1 GB) from
+   https://zenodo.org/records/12528696 into `E:\ESA-AD` for the confirmation run.
+7. *No rush (see docs/ROADMAP.md):* ask a lawyer about the GPL/AGPL licenses,
+   plan the company registration, start looking for a co-founder.
+
+When done, say in the chat: "read STATUS.md and let's continue."
+
+---
+
+**Last updated:** 2026-12-07
+**Latest session (2026-12-07):** Outside review + trust fixes (DEC-018): clean install (safety dropped, filelock 4.3.3, pip-audit clean), GitHub Actions CI, API keys from CHRONOSCOPE_API_KEYS (fail closed), HMAC-signed and file-saved audit log with `cli audit --file`, honest demo/README/INSTALLATION/CONTRIBUTING wording. **575 tests passing.** Review verdict: strong engineering and honesty, but root-cause finding on real spacecraft telemetry is unproven (EXP-008/010) and GPL/AGPL dependencies block a closed-source sale. Full review, scorecard and dated plan: **docs/ROADMAP.md** (visual copy on a private claude.ai Whiteboard).
+
+**Next session (new list):** (1) Utsav: the "Waiting on Utsav" list at the top of this file. (2) License decision with a lawyer: Tigramite GPL-3.0, satnogs-decoders AGPL-3.0 (options: sell reports you run yourself; open-source the engine and sell support; replace those parts). (3) EXP-012 plan is written (top of EXPERIMENTS.md, ESA-ADB's own split, pass bar fixed). Next: Claude builds the method on the development half once Utsav opens E:\ESA-AD\ESA-Mission1 to Claude; freeze; run the test half once. (4) Put /dashboard, /map, /globe behind the API key. (5) Finish EXP-011 (pooled CubeSats).
+
+**Previous session:** (1) Wrote the job / sales / scale plan (DEC-013). (2) Built the first real-spacecraft-telemetry path: src/chronoscope/spacecraft/esa_adb.py reads the ESA Anomalies Dataset and diagnoses each labelled event (which channel deviated first, telecommands just before it, optional PCMCI) -- DEC-014. 11 new tests, 522 passing. Finding: ESA anonymised the timelines, so ESA data cannot be joined with space weather (EXP-008).
 
 **EXP-011 COMPLETE (2026-12-07): null result.** 8 CubeSats pooled: storms (Kp >= 5) do not detectably change reset rates, ratio 0.96 (95% CI 0.83-1.11); Kp >= 6: 0.99 (0.78-1.24). Increases above ~11% are ruled out by the planned analysis; a stricter unplanned check (gaps <= 3 h) only rules out above ~1.6x. The crude ratio (1.18) was confounding. Next, if pursued: solar protons / South Atlantic Anomaly instead of Kp. GreenCube and UmKA-1 exports can be added later. 577 tests pass in the working folder (including not-yet-committed DEC-018 work).
 
 **Update 2026-12-06:** EXP-008 COMPLETE on real ESA-Mission1 telemetry (E:\ESA-AD). Labelled-only run: deviation in 180/196, median first onset -14.5 min, telecommand just before in 54/74 Rare Events vs 19/106 Anomalies (corrected). All-channel rerun (new --all-channels flag, 544 tests now): first deviating channel is a labelled one in only 37/196 = chance level (~38.5); the -30 min 'lead' is an artefact of the search window. => the plain z>4 onset rule is NOT a root-cause finder on 76 channels; EXP-010 tried exactly that (calibration, evidence ranking, 60 quiet windows): **FAIL** -- 20/196 (evidence) and 44/196 (time) vs 41 by chance; short events look like quiet windows (19 vs 18 channels). Next: learn normal behaviour from weeks of data, tune on early mission, test once on the rest. EXP-009 (SatNOGS GRBAlpha, full export 2021-03 -> 2025-06): COMPLETE, **null result** -- 5 resets in 1,503 storm hours vs 256 in 33,204 quiet hours, ratio 0.43 (0.14-1.02), and ~1.1 once the mission-long decline in resets is controlled for. No reset during Gannon. Next: solar protons / South Atlantic Anomaly instead of Kp, and more satellites for power.
 
-**Next session (old list):** (1) Utsav: download ESA-Mission1 from https://doi.org/10.5281/zenodo.12528696 (3.5 GB, put it on E:), then run `python -m src.chronoscope.spacecraft.esa_adb --root E:\ESA-AD\ESA-Mission1 --all --json exp008.json` and share the JSON -> fill EXP-008. (2) Claude: SatNOGS adapter for CubeSat telemetry with REAL dates -> space-weather cross-check. (3) README "Pilot" section + pilot email + CubeSat team list. (4) requirements.txt does not install cleanly: filelock==4.2.1 conflicts with safety 3.7.0 (needs filelock<4) -- pin filelock back to 3.x or bump safety.
+**Next session (old list):** (1) Utsav: download ESA-Mission1 from https://doi.org/10.5281/zenodo.12528696 (3.5 GB, put it on E:), then run `python -m src.chronoscope.spacecraft.esa_adb --root E:\ESA-AD\ESA-Mission1 --all --json exp008.json` and share the JSON -> fill EXP-008. (2) Claude: SatNOGS adapter for CubeSat telemetry with REAL dates -> space-weather cross-check. (3) README "Pilot" section + pilot email + CubeSat team list. (4) ~~requirements.txt does not install cleanly~~ DONE 2026-12-07 (DEC-018): safety dropped, filelock 4.3.3.
 
 ---
 
@@ -16,7 +55,7 @@
 **Phase:** Phase 3 (production integration). Phase 1 (foundation) and Phase 2 (causal engine) complete; explanation generator + performance optimization done; audit-chain and REST API remaining.
 
 **Codebase health:**
-- 544 tests passing (ESA spacecraft telemetry + SatNOGS added, 2026-12-06)
+- 575 tests passing, run on every push by GitHub Actions (DEC-018, 2026-12-07)
 - HAPI ingester column mapping verified (DEC-005)
 - Corpus storage layer implemented, unit-tested, AND populated with real data (DEC-004 fully executed)
 - **Historical DSCOVR corpus built: 271.4M MAG rows + 1.38M plasma rows across 3,601 days (2016-07-27 -> 2026-06-05), zero failed days**
@@ -185,7 +224,7 @@ If anything looks weird, paste the output back to me and we debug before buildin
 
 ## Notes for Repo Maintenance
 
-- GitHub "About" blurb still says "246 tests" — should now read "511 tests".
+- GitHub "About" blurb still says "246 tests" — drop the number; the CI badge is now the source of truth.
 - Corpus is local only, NOT committed (~17 GB of Parquet). Moved off the full C: drive on 2026-06-06; now lives at `E:\chronoscope_corpus` on Utsav's machine. All backfill/query commands must pass `--root E:\chronoscope_corpus`. The per-day checkpoint moved with it, so re-running resumes (shows already_completed=3601, days_to_process=0). Rebuild from scratch on any machine with `python scripts/build_dscovr_corpus.py --root <path>`.
 - `raw.githubusercontent.com` caches aggressively; fresh `git clone` is the source of truth.
 
@@ -193,5 +232,5 @@ If anything looks weird, paste the output back to me and we debug before buildin
 
 ## How To Use This File
 
-**START of every session:** "read STATUS.md and let's continue."
+**START of every session:** "read STATUS.md and let's continue." For the big picture (scorecard, plan, targets), read docs/ROADMAP.md.
 **END of every session:** Claude updates STATUS.md, DECISIONS.md, EXPERIMENTS.md as needed. Utsav commits and pushes.

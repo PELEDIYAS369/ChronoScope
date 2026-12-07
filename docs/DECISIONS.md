@@ -6,6 +6,77 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-018: Trust fixes before pilots — clean install, CI, keys from env, signed audit log, honest wording
+
+**Date:** 2026-12-07
+
+**Status:** Accepted -- EXECUTED (code + tests; 575 passing)
+
+**Context:** An outside review (2026-12-07) found trust leaks a buyer or pilot
+partner would hit in the first hour:
+- `pip install -r requirements.txt` failed: safety 3.7.0 (and every safety
+  release up to 3.8.1) needs filelock<4, and every filelock 3.x has known CVEs
+  fixed only in 4.x (36 for 3.29.0 per PyPI advisory data).
+- API keys were hard-coded in the code.
+- The audit chain had no secret, so anyone able to edit it could recompute every
+  hash; it lived only in memory; `get_summary()` returned `chain_intact: True`
+  without checking; `cli audit` checked a brand-new empty log.
+- No CI; the test badge was hand-edited (README said 554 in one place, 511 in
+  another).
+- Demos still called threshold rules "AI" and printed hand-set "~89% success";
+  README section 3 said the ESA run was "not yet complete" although EXP-008/010
+  had finished with FAIL; README called the Bz→Kp result a "novel contribution".
+- INSTALLATION.md listed commands that do not exist (`scripts/demo_local.py`,
+  `cli report --format`, `cli ingest --file`, `pip install -e .`) and a stale
+  "246 tests"; CONTRIBUTING named "ChronoScope AI Inc." (no company yet,
+  DEC-013) and @chronoscope.ai addresses that could not be reached.
+
+**Decision:**
+- requirements.txt: drop `safety` / `safety-schemas` (dev-only scanner, not
+  imported anywhere) and move filelock to 4.3.3. `pip-audit` stays as the
+  scanner; `pip-audit -r requirements.txt` reports no known vulnerabilities.
+- CI: `.github/workflows/tests.yml` — Python 3.13, `pip check`, full pytest on
+  every push to main and every pull request. README badge comes from CI.
+- API keys: read from `CHRONOSCOPE_API_KEYS` (comma-separated) on each request.
+  Unset or empty → 503 (fail closed). Constant-time comparison; rejected keys are
+  not logged.
+- Audit log (src/chronoscope/audit/log.py):
+  - optional HMAC-SHA256 signature per entry, key from `signing_key` or
+    `CHRONOSCOPE_AUDIT_KEY`;
+  - optional append-only JSON-lines file, `AuditLog(path=...)`, re-verified on
+    load (a tampered file refuses to open);
+  - `verify_chain(expected_latest_hash=...)` catches entries cut off the end,
+    given a head hash kept elsewhere;
+  - summary and export report the real chain status and whether it is signed;
+  - CLI: `audit --file PATH [--expect-latest HASH]`.
+- Wording: demos say "rule-based flags", show the rule score as a heuristic
+  (not a probability), drop hand-set success rates, say NOAA (not NASA).
+  README: Bz→Kp described as known physics reproduced (not novel); real ESA and
+  SatNOGS results in section 3; license note (Tigramite GPL-3.0,
+  satnogs-decoders AGPL-3.0); dashboard endpoints flagged as not behind the API
+  key. INSTALLATION.md rewritten with checked commands. CONTRIBUTING and
+  SECURITY use the one known contact (chronoscope.ai@gmail.com).
+
+**Alternatives considered:**
+- *Pin filelock back to 3.29.0:* rejected — brings back 36 known CVEs.
+- *Drop the "tamper-evident" claim instead of signing:* rejected — HMAC signing
+  is small and makes the claim true against anyone without the key.
+- *Ed25519 signatures* (anyone can verify without the secret): better for
+  outside verifiers but needs key distribution; HMAC now, asymmetric later if a
+  customer must verify independently.
+- *Wire an audit-file env var into the controller:* rejected for now — two
+  processes appending to one file would fork the chain. Storage stays explicit,
+  one writer per file.
+- *Put /dashboard, /map, /globe behind the API key now:* deferred — the pages'
+  JavaScript needs a key flow. Flagged in README and SECURITY.md.
+
+**Consequences:** Clean installs work and are tested on every push. Starting the
+API now needs `CHRONOSCOPE_API_KEYS` (the old demo key no longer works, by
+design). Audit claims now match the code: unsigned catches accidents; signed
+catches edits and rebuilds without the key; truncation needs an outside copy of
+the latest hash. Open: license decision (with a lawyer), dashboard auth, and
+anchoring the latest hash outside the log (e.g. in every exported report).
+
 ## DEC-017: Pool satellites within satellite x month strata, with an exact conditional CI
 
 **Date:** 2026-12-06

@@ -297,3 +297,162 @@ class TestAuditLog:
             AuditEventType.OPERATOR_ACTION_TAKEN
         )
         assert actions[0].actor == "flight_controller_chen"
+
+# ---------------------------------------------------------------------------
+# Signed + saved audit log (DEC-018)
+# ---------------------------------------------------------------------------
+
+KEY = "test-audit-key-not-for-production"
+
+
+def _rebuild_chain(entries, changed_index, new_details):
+    """
+    What a forger with write access (but no key) can do: change one entry
+    and recompute every hash after it, starting from the genesis hash.
+    """
+    rebuilt = []
+    previous = GENESIS_HASH
+    for i, old in enumerate(entries):
+        details = new_details if i == changed_index else old.details
+        entry = AuditEntry.create(
+            event_type=old.event_type,
+            actor=old.actor,
+            details=details,
+            previous_hash=previous,
+            session_id=old.session_id,
+            spacecraft_id=old.spacecraft_id,
+            timestamp=old.timestamp,
+        )
+        rebuilt.append(entry)
+        previous = entry.entry_hash
+    return rebuilt
+
+
+class TestSignedAuditLog:
+
+    def test_signed_log_verifies_and_every_entry_has_a_signature(self):
+        log = AuditLog(signing_key=KEY)
+        for i in range(3):
+            log.record(AuditEventType.REPLAY_SEEKED, "controller", {"step": i})
+        assert log.is_signed
+        assert all(len(e.signature) == 64 for e in log.entries)
+        assert log.verify_chain() is True
+
+    def test_unsigned_chain_cannot_catch_a_full_rebuild(self, monkeypatch):
+        """Documents the limit of a plain hash chain (why signing exists)."""
+        monkeypatch.delenv("CHRONOSCOPE_AUDIT_KEY", raising=False)
+        log = AuditLog()
+        log.record(AuditEventType.ANOMALY_DETECTED, "engine", {"severity": "HIGH"})
+        log.record(AuditEventType.OPERATOR_ACTION_TAKEN, "op", {"action": "safe_mode"})
+        log._entries = _rebuild_chain(log._entries, 0, {"severity": "LOW"})
+        log._current_hash = log._entries[-1].entry_hash
+        assert log.verify_chain() is True  # the forgery goes unnoticed
+
+    def test_signed_chain_catches_a_full_rebuild(self):
+        log = AuditLog(signing_key=KEY)
+        log.record(AuditEventType.ANOMALY_DETECTED, "engine", {"severity": "HIGH"})
+        log.record(AuditEventType.OPERATOR_ACTION_TAKEN, "op", {"action": "safe_mode"})
+        log._entries = _rebuild_chain(log._entries, 0, {"severity": "LOW"})
+        log._current_hash = log._entries[-1].entry_hash
+        with pytest.raises(AuditChainBrokenError):
+            log.verify_chain()
+
+    def test_signature_from_a_different_key_is_rejected(self, tmp_path):
+        path = tmp_path / "audit.jsonl"
+        log = AuditLog(signing_key="key-A", path=path)
+        log.record(AuditEventType.SESSION_CREATED, "system", {})
+        with pytest.raises(AuditChainBrokenError):
+            AuditLog(signing_key="key-B", path=path)
+
+    def test_missing_signature_is_rejected(self):
+        from dataclasses import replace
+        log = AuditLog(signing_key=KEY)
+        log.record(AuditEventType.SESSION_CREATED, "system", {})
+        log._entries[0] = replace(log._entries[0], signature=None)
+        with pytest.raises(AuditChainBrokenError):
+            log.verify_chain()
+
+    def test_key_can_come_from_the_environment(self, monkeypatch):
+        monkeypatch.setenv("CHRONOSCOPE_AUDIT_KEY", KEY)
+        log = AuditLog()
+        log.record(AuditEventType.SESSION_CREATED, "system", {})
+        assert log.is_signed
+        assert log.entries[0].signature is not None
+
+    def test_summary_reports_a_broken_chain(self):
+        log = AuditLog(signing_key=KEY)
+        log.record(AuditEventType.SESSION_CREATED, "system", {})
+        log.record(AuditEventType.REPLAY_STARTED, "controller", {})
+        log._entries = _rebuild_chain(log._entries, 1, {"forged": True})
+        summary = log.get_summary()
+        assert summary["chain_intact"] is False
+        assert summary["signed"] is True
+
+
+class TestSavedAuditLog:
+
+    def test_saved_log_reloads_and_the_chain_continues(self, tmp_path):
+        path = tmp_path / "audit.jsonl"
+        first = AuditLog(signing_key=KEY, path=path)
+        first.record(AuditEventType.SESSION_CREATED, "system", {"n": 1})
+        first.record(AuditEventType.REPLAY_STARTED, "controller", {"n": 2})
+
+        second = AuditLog(signing_key=KEY, path=path)
+        assert second.entry_count == 2
+        assert second.latest_hash == first.latest_hash
+        second.record(AuditEventType.REPLAY_SEEKED, "controller", {"n": 3})
+
+        third = AuditLog(signing_key=KEY, path=path)
+        assert third.entry_count == 3
+        assert third.verify_chain() is True
+        assert len(path.read_text(encoding="utf-8").splitlines()) == 3
+
+    def test_edited_file_is_caught_when_loaded(self, tmp_path):
+        path = tmp_path / "audit.jsonl"
+        log = AuditLog(signing_key=KEY, path=path)
+        log.record(AuditEventType.ANOMALY_DETECTED, "engine", {"severity": "HIGH"})
+        log.record(AuditEventType.OPERATOR_ACTION_TAKEN, "op", {"action": "safe_mode"})
+
+        lines = path.read_text(encoding="utf-8").splitlines()
+        first = json.loads(lines[0])
+        first["details"]["severity"] = "LOW"
+        lines[0] = json.dumps(first, sort_keys=True)
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+        with pytest.raises(AuditChainBrokenError):
+            AuditLog(signing_key=KEY, path=path)
+
+    def test_unreadable_line_is_caught_when_loaded(self, tmp_path):
+        path = tmp_path / "audit.jsonl"
+        log = AuditLog(signing_key=KEY, path=path)
+        log.record(AuditEventType.SESSION_CREATED, "system", {})
+        with path.open("a", encoding="utf-8") as fh:
+            fh.write("not json\n")
+        with pytest.raises(AuditChainBrokenError):
+            AuditLog(signing_key=KEY, path=path)
+
+    def test_cut_off_end_is_caught_only_with_a_kept_latest_hash(self, tmp_path):
+        path = tmp_path / "audit.jsonl"
+        log = AuditLog(signing_key=KEY, path=path)
+        for i in range(3):
+            log.record(AuditEventType.REPLAY_SEEKED, "controller", {"step": i})
+        kept_elsewhere = log.latest_hash
+
+        lines = path.read_text(encoding="utf-8").splitlines()
+        path.write_text("\n".join(lines[:-1]) + "\n", encoding="utf-8")
+
+        shorter = AuditLog(signing_key=KEY, path=path)
+        assert shorter.verify_chain() is True  # a shorter chain is still valid
+        with pytest.raises(AuditChainBrokenError):
+            shorter.verify_chain(expected_latest_hash=kept_elsewhere)
+
+    def test_details_with_dates_survive_a_save_and_reload(self, tmp_path):
+        path = tmp_path / "audit.jsonl"
+        log = AuditLog(signing_key=KEY, path=path)
+        log.record(
+            AuditEventType.INGESTION_COMPLETED,
+            "ingester",
+            {"window_start": datetime(2024, 5, 10, tzinfo=timezone.utc), "rows": (1, 2)},
+        )
+        reloaded = AuditLog(signing_key=KEY, path=path)
+        assert reloaded.verify_chain() is True

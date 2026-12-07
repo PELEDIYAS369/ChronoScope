@@ -1,6 +1,6 @@
 """
 ChronoScope AI — Data Verification Script
-Proves the AI flags match real NASA source data.
+Checks that the anomaly flags match the NOAA source data.
 """
 import requests
 
@@ -61,6 +61,6 @@ print("\n" + "="*60)
 print("  CONCLUSION")
 print("="*60)
 print(f"  All data verified against original public sources.")
-print(f"  ChronoScope flags match real NASA/NOAA measurements.")
+print(f"  ChronoScope flags match the NOAA measurements.")
 print(f"  No synthetic data anywhere in the pipeline.")
 print("="*60 + "\n")

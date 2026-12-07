@@ -1,8 +1,9 @@
 """
 ChronoScope AI — Sale Demo Script
 Run this to demonstrate ChronoScope to any buyer.
-Shows the complete platform working end-to-end on real NASA data.
-No setup required. No API keys. No synthetic data.
+Shows the complete platform working end-to-end on live NOAA DSCOVR data.
+No API keys. No synthetic data. Needs an internet connection.
+Set CHRONOSCOPE_AUDIT_KEY first to show a signed audit trail.
 """
 
 import sys
@@ -36,13 +37,13 @@ def section(title: str) -> None:
 def run_sale_demo():
     header("ChronoScope AI — Live Platform Demonstration")
     print("""
-  Universal telemetry replay, audit, and anomaly detection.
-  Real NASA spacecraft data. No synthetic data anywhere.
+  Telemetry replay, audit trail and rule-based anomaly flags.
+  Live NOAA DSCOVR solar-wind data. No synthetic data anywhere.
   Running live right now.
     """)
 
     # ── Step 1: Live data ingestion ──────────────────────────────────
-    section("Step 1 of 6 — Live NASA Data Ingestion")
+    section("Step 1 of 6 — Live NOAA Data Ingestion")
     print("\n  Connecting to NOAA Space Weather Prediction Center...")
     print(f"  Spacecraft: DSCOVR (L1 Lagrange Point, 1.5M km from Earth)")
 
@@ -121,9 +122,9 @@ def run_sale_demo():
     fingerprint = controller._replay._replay_hashes.get(session.session_id, "")
     print(f"  Session fingerprint:  {fingerprint[:32]}...")
 
-    # ── Step 3: AI anomaly detection ────────────────────────────────
-    section("Step 3 of 6 — AI Anomaly Detection")
-    print("\n  Running AI analysis across all telemetry parameters...")
+    # ── Step 3: Rule-based anomaly flags ────────────────────────────
+    section("Step 3 of 6 — Rule-Based Anomaly Flags")
+    print("\n  Checking every parameter against its rule thresholds...")
 
     reports = controller.analyze(
         session_id=session.session_id,
@@ -140,18 +141,18 @@ def run_sale_demo():
             print(f"\n    [{flag.severity.value.upper()}] {flag.parameter_name}")
             print(f"    Observed:    {flag.observed_value}")
             print(f"    Expected:    {flag.expected_range[0]} – {flag.expected_range[1]}")
-            print(f"    Confidence:  {flag.confidence * 100:.0f}%")
+            print(f"    Score:       {flag.confidence:.2f} (rule heuristic, not a probability)")
             print(f"    Reason:      {flag.reason}")
             if report.suggested_actions:
                 top = report.suggested_actions[0]
-                print(f"    Top action:  {top.title} (~{top.success_rate * 100:.0f}% est. success)")
+                print(f"    Top action:  {top.title}")
     else:
         print("  No anomalies detected — all parameters nominal ✓")
 
     # ── Step 4: Tamper-evident audit trail ──────────────────────────
-    section("Step 4 of 6 — Tamper-Evident Audit Trail")
+    section("Step 4 of 6 — Hash-Chained Audit Trail")
     print("\n  Every action taken in this demo has been logged.")
-    print("  Each log entry is cryptographically chained.")
+    print("  Each log entry's hash includes the previous entry's hash.")
 
     chain_intact = controller.verify_audit_chain()
     summary = controller.audit_summary()
@@ -166,9 +167,13 @@ def run_sale_demo():
     print(f"    • Replay load")
     print(f"    • Seek operation")
     print(f"    • Determinism verification")
-    print(f"    • Every AI anomaly flag")
-    print(f"\n  Breaking any entry invalidates the entire chain.")
-    print(f"  Tampering is mathematically detectable.")
+    print(f"    • Every anomaly flag")
+    if audit.is_signed:
+        print(f"\n  Entries are HMAC-signed with a secret key: editing,")
+        print(f"  deleting or rebuilding entries without the key is detected.")
+    else:
+        print(f"\n  Not signed (set CHRONOSCOPE_AUDIT_KEY to sign). An unsigned")
+        print(f"  chain catches accidental edits, not a deliberate forger.")
 
     # ── Step 5: Mission dashboard ────────────────────────────────────
     section("Step 5 of 6 — Mission Dashboard")
@@ -227,19 +232,18 @@ def run_sale_demo():
     print(f"""
   What just happened — in 60 seconds:
 
-  ✓  Connected to real NASA spacecraft (DSCOVR)
+  ✓  Pulled live NOAA DSCOVR telemetry
   ✓  Ingested {result.packets_ingested} real telemetry packets
   ✓  Loaded session into deterministic replay engine
   ✓  Seeked to any point in the timeline instantly
-  ✓  Verified mathematical determinism (fingerprint)
-  ✓  Ran AI anomaly detection with explainable output
-  ✓  Logged {audit.entry_count} audit entries with SHA-256 chain
+  ✓  Verified replay determinism (SHA-256 fingerprint)
+  ✓  Ran rule-based anomaly flags, each with a written reason
+  ✓  Logged {audit.entry_count} audit entries in a SHA-256 chain{' (signed)' if audit.is_signed else ''}
   ✓  Generated dashboard health snapshot
-  ✓  Produced professional JSON and Markdown reports
+  ✓  Produced JSON and Markdown reports
 
-  All of this on a single platform.
-  No fragmented tools. No manual investigation.
-  No black box AI. No synthetic data.
+  All of this on one platform, and every flag says why in plain words.
+  No synthetic data.
 
   Reports saved to current directory.
     """)
