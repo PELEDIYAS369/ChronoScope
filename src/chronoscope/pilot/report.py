@@ -61,7 +61,7 @@ def top3(r: RankResult) -> list[tuple[str, str]]:
 
 def cause_hint(found: list[str]) -> str:
     """The command hint if there is one; otherwise say that there is none."""
-    return next((h for h in found if h.startswith(("Command-linked", "Not command-linked"))),
+    return next((h for h in found if "ommand-linked" in h or "command log" in h),
                 "None. Add a command log to the mapping file to get one.")
 
 

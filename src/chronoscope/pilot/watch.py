@@ -114,6 +114,8 @@ def watch(cfg: PilotConfig, store: Store, out: str | Path, *, interval: float = 
             cycle(cfg, store, Path(out), baseline_days=baseline_days, log=log)
         except (PilotError, OSError) as e:
             log(f"problem, will retry: {e}")
+        except Exception as e:  # one odd answer must not end days of watching
+            log(f"unexpected problem, will retry: {type(e).__name__}: {e}")
         done += 1
         if cycles is not None and done >= cycles:
             return

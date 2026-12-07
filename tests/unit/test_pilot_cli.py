@@ -134,3 +134,13 @@ def test_the_quick_start_example(tmp_path, capsys):
     out = capsys.readouterr().out
     top = {x.split()[1] for x in out.splitlines() if x.strip()[:2] in ("1.", "2.", "3.")}
     assert top == {"mode", "radio_temp", "batt_voltage"}
+
+
+def test_watch_survives_the_unexpected(sat, monkeypatch):
+    def broken(*a, **k):
+        raise KeyError("odd answer")
+
+    monkeypatch.setattr(w, "ingest", broken)
+    log = []
+    w.watch(load_config(sat / "sat.yaml"), Store(sat / "s", create=True), sat / "out", cycles=2, sleep=lambda s: None, log=log.append)
+    assert len(log) == 2 and "will retry" in log[0]

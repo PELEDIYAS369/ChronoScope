@@ -25,7 +25,10 @@ from src.chronoscope.pilot.files import parse_times, read_file, source_files
 from src.chronoscope.pilot.store import Store
 
 Batch = dict[str, pd.Series]
-OVERLAP = pd.Timedelta(days=1)  # satellites often send stored data hours later
+OVERLAP = pd.Timedelta(days=1)  # satellites often send stored data hours later, so look this far back ...
+LOOK_BACK = pd.Timedelta(hours=1)  # ... but only this often, to spare the team's server
+SHORT_OVERLAP = pd.Timedelta(minutes=10)
+PENDING = 200_000  # samples kept in memory before they are stored
 
 
 def now() -> pd.Timestamp:
@@ -131,7 +134,7 @@ def parse_flux_csv(text: str, tags: list[str]) -> dict[str, list[tuple]]:
             header = line
         else:
             r = dict(zip(header, line))
-            if "error" in r:
+            if "error" in r and "_time" not in r:
                 raise PilotError(f"InfluxDB error: {r['error']}")
             if r.get("_value", "") == "" or "_time" not in r:
                 continue
@@ -309,16 +312,26 @@ def ingest(cfg: PilotConfig, store: Store, *, session=None, log=print) -> dict:
     else:
         start = utc(src["start"]) if "start" in src else None
         stop = now()
+        full = stop - utc(store.meta.get("looked_back", "1970-01-01")) >= LOOK_BACK
+        looked_back = str(stop) if full else store.meta["looked_back"]
         if store.meta.get("synced_to"):
-            again = utc(store.meta["synced_to"]) - OVERLAP  # samples read twice replace themselves
+            again = utc(store.meta["synced_to"]) - (OVERLAP if full else SHORT_OVERLAP)  # re-read samples replace themselves
             start = again if start is None else max(start, again)
         if src["type"] == "satnogs":
             batches = fetch_satnogs(cfg, start, stop, session)
         else:
             batches = (fetch_influxdb if src["type"] == "influxdb" else fetch_yamcs)(src, start, stop, session)
+        waiting: dict[str, list[pd.Series]] = {}
+        held = 0
         for batch in batches:
-            new += store.append({c: s for c, s in batch.items() if cfg.wants(c)})
+            for c, s in batch.items():
+                if cfg.wants(c):
+                    waiting.setdefault(c, []).append(s.astype(object))
+                    held += len(s)
+            if held >= PENDING:
+                new, waiting, held = new + store.append({c: pd.concat(x) for c, x in waiting.items()}), {}, 0
+        new += store.append({c: pd.concat(x) for c, x in waiting.items()})
         # only now: a fetch that failed halfway is repeated in full
-        store.meta["synced_to"] = str(stop)
+        store.meta["synced_to"], store.meta["looked_back"] = str(stop), looked_back
         store.save()
     return {"new": new, "dropped_rows": dropped, "files": files, "since": since}

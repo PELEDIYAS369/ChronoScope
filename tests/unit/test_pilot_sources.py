@@ -186,3 +186,48 @@ def test_ingest_from_a_server_continues_after_a_complete_fetch(tmp_path, monkeyp
     later = Session(page("2026-01-01T13:00:00Z"), page("2026-01-01T13:00:00Z"))
     assert so.ingest(cfg, Store(tmp_path / "s"), session=later)["new"] == 2
     assert [s.calls[1][2]["params"]["start"][:10] for s in (full, later)] == ["2025-12-01", "2026-01-01"]
+
+
+def test_a_live_round_does_not_read_the_whole_last_day_again(tmp_path, monkeypatch):
+    clock = [B]
+    monkeypatch.setattr(so, "now", lambda: clock[0])
+    (tmp_path / "c.yaml").write_text("source: {type: yamcs, url: 'http://localhost', instance: i, parameters: [/p], start: 2025-12-01}")
+    cfg, st = load_config(tmp_path / "c.yaml"), Store(tmp_path / "s", create=True)
+    starts = []
+    for minutes in (0, 1, 61, 62):
+        clock[0] = B + pd.Timedelta(minutes=minutes)
+        s = Session(Resp({"parameter": []}))
+        so.ingest(cfg, st, session=s)
+        starts.append(clock[0] - pd.Timestamp(s.calls[0][2]["params"]["start"]).tz_localize(None))
+    hour = pd.Timedelta(hours=1)
+    assert starts[1] < hour and starts[2] > 23 * hour and starts[3] < hour  # late data: a full look back once an hour
+
+
+def test_many_pages_are_stored_together(tmp_path, monkeypatch):
+    monkeypatch.setattr(so, "now", lambda: B)
+    (tmp_path / "c.yaml").write_text("source: {type: yamcs, url: 'http://localhost', instance: i, parameters: [/p], start: 2025-12-01}")
+    cfg, st, calls = load_config(tmp_path / "c.yaml"), Store(tmp_path / "s", create=True), []
+    append = st.append
+    monkeypatch.setattr(st, "append", lambda b: calls.append(1) or append(b))
+    pages = [Resp({"parameter": [_pv(f"2026-01-01T00:0{i}:00Z", type="FLOAT", floatValue=i)], "continuationToken": f"t{i}"})
+             for i in range(5)]
+    assert so.ingest(cfg, st, session=Session(*pages, Resp({"parameter": []})))["new"] == 5 and len(calls) == 1
+    assert st.load("/p")[1].tolist() == [0, 1, 2, 3, 4]
+
+
+def test_a_tag_called_error_is_not_a_server_error():
+    rows = so.parse_flux_csv(",result,table,_time,_value,_field,_measurement,error\r\n,,0,2026-01-01T00:00:00Z,7.5,volt,eps,none\r\n", [])
+    assert rows == {"eps.volt": [("2026-01-01T00:00:00Z", "7.5")]}
+
+
+def test_known_events_need_both_times(tmp_path):
+    (tmp_path / "c.yaml").write_text("source: {type: csv, path: t.csv, time_column: time}\nknown_events: [{start: 2026-01-01}]")
+    with pytest.raises(PilotError, match="known_events"):
+        load_config(tmp_path / "c.yaml")
+
+
+def test_long_status_codes_stay_apart(tmp_path):
+    st = Store(tmp_path / "s", create=True)
+    st.meta["status"] = ["mode"]
+    st.append({"mode": pd.Series([16777216, 16777217], index=[A, B])})
+    assert st.load("mode")[1].tolist() == ["16777216", "16777217"]

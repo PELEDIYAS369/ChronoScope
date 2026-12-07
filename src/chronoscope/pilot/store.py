@@ -105,7 +105,7 @@ class Store:
         idx = pd.DatetimeIndex(df["timestamp"])
         if kind == "numeric":
             return kind, pd.Series(df["value"].to_numpy(dtype=float), index=idx, name=name)[num.to_numpy()]
-        words = [t if isinstance(t, str) else f"{v:g}" for t, v in zip(df["text"], df["value"])]
+        words = [t if isinstance(t, str) else f"{v:.15g}" for t, v in zip(df["text"], df["value"])]
         return kind, pd.Series(words, index=idx, name=name, dtype=object)
 
     def last_time(self) -> pd.Timestamp | None:

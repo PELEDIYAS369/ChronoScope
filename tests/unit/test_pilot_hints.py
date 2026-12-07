@@ -65,3 +65,12 @@ def test_command_settings_are_checked(tmp_path):
     f.write_text("source: {type: csv, path: t.csv, time_column: time}\ncommands: {path: c.csv}\n")
     with pytest.raises(PilotError, match="name_column"):
         load_config(f)
+
+
+def test_a_useless_command_log_is_not_called_missing():
+    from src.chronoscope.pilot.report import cause_hint
+
+    for text in ("The command log ends before the anomaly, or is empty, so it gives no hint.",
+                 "There is too little normal history in the command log for a hint."):
+        assert cause_hint([text]) == text
+    assert "Add a command log" in cause_hint(["May have moved first: a (of 2 unusual channels)."])

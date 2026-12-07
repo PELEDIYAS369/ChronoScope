@@ -114,6 +114,9 @@ def load_config(path: str | Path) -> PilotConfig:
         _only(cmd, _COMMAND_KEYS, "commands")
         if not {"path", "time_column", "name_column"} <= set(cmd):
             raise PilotError("commands needs path, time_column and name_column")
+    for e in raw.get("known_events") or []:
+        if not isinstance(e, dict) or not {"start", "end"} <= set(e):
+            raise PilotError("each of known_events needs a start and an end")
     known = [[str(utc(e["start"])), str(utc(e["end"]))] for e in raw.get("known_events") or []]
     return PilotConfig(name=str(raw.get("name") or path.stem), source=dict(src), base=path.resolve().parent,
                        known_events=known, commands=cmd, **{k: v for k, v in ch.items() if v is not None})
