@@ -64,6 +64,11 @@ stretches): AUC-PR 0.863, and 0.871 on anomalies of 3 channels or fewer; the Glo
 20 settings were tried (0.72 to 0.863). Nearest-neighbour distance is a standard technique; the paper's own KNN got
 0.658 on OPS-SAT with other features, so a pass is far from certain.
 
+**Addendum, 2026-12-07 (before anything was scored):** Utsav said yes and the file's md5 matches. The first start stopped while
+reading the file: the 0/1 answer is in the `anomaly` column, while `label` holds other tags (a2, a3, a4). The reader now
+uses `anomaly`; the method is unchanged. Segment counts match the paper (test 416 normal and 113 anomalous).
+Two channels have almost no normal training segments (CADC0886 5, CADC0890 3; 6 test segments in all): kept as they are.
+
 ---
 
 ## EXP-017: Was it triggered by a command? (first "cause hint")

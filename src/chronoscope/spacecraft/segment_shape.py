@@ -97,7 +97,7 @@ def roc_auc(y: np.ndarray, s: np.ndarray) -> float:
 
 def flags(df: pd.DataFrame) -> pd.DataFrame:
     """One row per segment: channel, values, train, anomalous."""
-    col = "label" if "label" in df.columns else "anomaly"
+    col = "anomaly" if "anomaly" in df.columns else "label"
     bad = df[col].astype(str).str.strip().str.lower()
     if not set(bad) <= {"anomaly", "normal", "nominal", "0", "1", "0.0", "1.0", "true", "false"}:
         raise ValueError(f"unexpected labels: {sorted(set(bad))[:10]}")
