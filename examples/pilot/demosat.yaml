@@ -1,0 +1,16 @@
+# Mapping file for the invented example satellite. Copy it and change what is different.
+name: DemoSat (invented data)
+source:
+  type: csv                # csv, parquet, satnogs, influxdb or yamcs
+  path: demosat.csv        # a file, a folder, or a pattern like telemetry/*.csv
+  layout: wide             # wide: one column per channel. long: one row per sample
+  time_column: time_utc
+  timezone: UTC            # used for times without an offset
+channels:
+  include: ["*"]
+  exclude: []
+  units: {batt_voltage: V, batt_temp: degC, solar_current: A, obc_temp: degC, radio_temp: degC, gyro_rate: deg/s}
+  limits: {batt_voltage: [6.8, 8.4]}   # only used by the unvalidated alerts of live mode
+# Past problems, so that they do not count as normal behaviour:
+# known_events:
+#   - {start: 2026-01-10T03:00:00Z, end: 2026-01-10T05:00:00Z}

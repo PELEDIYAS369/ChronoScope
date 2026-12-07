@@ -122,3 +122,15 @@ def test_storm_needs_a_counter(tmp_path):
     st.append({"volt": pd.Series([1.0], index=[T0])})
     with pytest.raises(PilotError, match="--reset-counter"):
         storm_check(st, pd.Series(dtype=float))
+
+
+def test_the_quick_start_example(tmp_path, capsys):
+    from pathlib import Path
+
+    example = Path(__file__).parents[2] / "examples" / "pilot" / "demosat.yaml"
+    s = ["--store", str(tmp_path / "s")]
+    assert main(["pilot", "ingest", *s, "--config", str(example)]) == 0
+    assert main(["pilot", "report", *s, "--time", "2026-01-25T14:00:00Z", "--end", "2026-01-25T16:00:00Z"]) == 0
+    out = capsys.readouterr().out
+    top = {x.split()[1] for x in out.splitlines() if x.strip()[:2] in ("1.", "2.", "3.")}
+    assert top == {"mode", "radio_temp", "batt_voltage"}

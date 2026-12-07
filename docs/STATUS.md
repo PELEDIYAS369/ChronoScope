@@ -7,7 +7,8 @@
    separate us from a simple method (EXP-016).
 2. **Detection:** find anomalies automatically, cut false alarms, test fairly again.
    *First try failed* (EXP-015): no better than a tuned simple threshold.
-3. **Pilot:** a real CubeSat team, live telemetry.
+3. **Pilot:** a real CubeSat team, live telemetry. *Kit built* (DEC-021,
+   docs/PILOT_QUICKSTART.md); a team is the missing part.
 4. **Paper** and outside review.
 5. **Product:** reliability, security, docs, easy interface.
 
@@ -17,7 +18,8 @@ Every test: commit a dated plan first, run once, report failures too.
 
 Updated 2026-12-07. Big picture: docs/ROADMAP.md.
 
-1. **Open a pull request into main** from `claude/project-thread-r11cte` (EXP-013 to EXP-016).
+1. **Open a pull request into main** from `claude/project-thread-r11cte` (EXP-013 to EXP-016, and
+   the pilot kit).
 2. *No rush (see docs/ROADMAP.md):* ask a lawyer about the GPL/AGPL licenses,
    plan the company registration, start looking for a co-founder.
 
@@ -29,6 +31,8 @@ When done, say in the chat: "read STATUS.md and let's continue."
 ---
 
 **Last updated:** 2026-12-07
+**Pilot kit v1 (2026-12-07, DEC-021):** `python -m src.chronoscope.cli pilot` imports CSV, Parquet, SatNOGS, InfluxDB and Yamcs telemetry, checks it, ranks affected channels with the frozen method, writes reports and has a live mode. Tried on real GRBAlpha data (import, check, storm, ranking at 15 random times: no channel flagged). InfluxDB and Yamcs not tested on a live server. 676 tests passing.
+
 **EXP-016 COMPLETE (2026-12-07): FAIL, could not separate from GlobalSTD.** Mission3 status words as 0/1: an affected channel in the top 3 for 4 of 4 test anomalies (chance 1.3), but GlobalSTD also got 4 of 4. Rare events 15 of 15 vs 13, not conclusive. Very small, easy sample. 603 tests passing.
 
 **EXP-014 (2026-12-07): NO VERDICT.** All 24 ESA-Mission3 target channels hold status words, not numbers, so neither our method nor GlobalSTD applies. Nothing was scored. EXP-016 then tried the words as 0/1.
@@ -58,7 +62,7 @@ When done, say in the chat: "read STATUS.md and let's continue."
 **Phase:** Phase 3 (production integration). Phase 1 (foundation) and Phase 2 (causal engine) complete; explanation generator + performance optimization done; audit-chain and REST API remaining.
 
 **Codebase health:**
-- 603 tests passing (2026-12-07); GitHub Actions workflow on main
+- 676 tests passing (2026-12-07); GitHub Actions workflow on main
 - HAPI ingester column mapping verified (DEC-005)
 - Corpus storage layer implemented, unit-tested, AND populated with real data (DEC-004 fully executed)
 - **Historical DSCOVR corpus built: 271.4M MAG rows + 1.38M plasma rows across 3,601 days (2016-07-27 -> 2026-06-05), zero failed days**
