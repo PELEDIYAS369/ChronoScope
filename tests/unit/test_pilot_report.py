@@ -1,0 +1,68 @@
+import re
+from html import escape
+
+import numpy as np
+import pandas as pd
+
+from src.chronoscope.pilot import report as rp
+from src.chronoscope.pilot.ranking import ChannelResult, RankResult, rank
+from src.chronoscope.pilot.store import Store
+
+T0, AT = pd.Timestamp("2026-01-01"), pd.Timestamp("2026-01-20 12:00")
+NASTY = "<script>alert(1)</script>|x"
+
+
+def _store(tmp_path):
+    idx = pd.date_range(T0, periods=288 * 20, freq="5min")
+    rng = np.random.default_rng(1)
+    data = {f"c{k}": pd.Series(rng.normal(size=len(idx)), index=idx) for k in range(4)}
+    data[NASTY] = pd.Series("OK", index=idx, dtype=object)
+    data[NASTY].loc[AT:] = "<b>BAD</b>"
+    data["old"] = data["c0"][:100]
+    s = Store(tmp_path / "s", create=True)
+    s.append(data)
+    s.meta["units"] = {"c0": "V"}
+    return s
+
+
+def test_report_files(tmp_path):
+    st = _store(tmp_path)
+    r = rank(st, AT)
+    md, page = rp.write_report(st, r, tmp_path / "out")
+    text, h = md.read_text(encoding="utf-8"), page.read_text(encoding="utf-8")
+    assert md.name == "anomaly_20260120T120000.md" and r.ranked[0].channel == NASTY
+    for x in rp.LIMITS:
+        assert x in text and escape(x) in h
+    assert h.count("<svg") == rp.TOP and "- old: no data in the window" in text
+    assert "51 of 55" in h and "5 of 6" in h and "does not find the cause" in h
+    # self-contained, and safe whatever the channel names are
+    assert "<script" not in h and "<b>BAD" not in h and "http" not in h and "<script" not in text
+    row = next(x for x in text.splitlines() if x.startswith("| 1 |"))
+    assert len(re.findall(r"(?<!\\)\|", row)) == 6
+
+
+def _result(score):
+    c = ChannelResult("volt", "numeric", score, 1.0, AT, "ranged 1 to 2 in the window")
+    return RankResult(AT, AT + pd.Timedelta("30min"), (AT - pd.Timedelta("2h"), AT), (T0, AT), [c])
+
+
+def test_explanation_says_when_nothing_stands_out():
+    assert "Nothing stands out" in rp.explanation(_result(1.0))
+    assert "volt behaved most unusually" in rp.explanation(_result(5.0))
+    assert "symptom rather than the cause" in rp.explanation(_result(5.0))
+
+
+def test_plots_survive_odd_data():
+    r = _result(5.0)
+    idx = pd.date_range(AT - pd.Timedelta("20h"), periods=40000, freq="1s")
+    flat = pd.Series(3.0, index=idx, name="x")
+    spike = flat.copy()
+    spike.iloc[12345] = 99.0
+    words = pd.Series([str(i % 9) for i in range(len(idx))], index=idx, name="x")
+    for s, kind in ((flat, "numeric"), (spike, "numeric"), (flat[:1], "numeric"), (words, "status")):
+        svg = rp.svg_plot(s, kind, r)
+        assert svg.startswith("<svg") and "nan" not in svg and len(svg) < 60000
+    assert ">99<" in rp.svg_plot(spike, "numeric", r)
+    assert "No samples" in rp.svg_plot(flat[:0], "numeric", r)
+    x, y = rp._thin(np.arange(40000.0), spike.to_numpy())
+    assert y.max() == 99 and len(x) <= 1300
