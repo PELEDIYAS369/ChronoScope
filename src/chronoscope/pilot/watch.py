@@ -1,0 +1,113 @@
+"""
+Live mode: keep a store up to date, write the report when an operator marks an anomaly, show alerts.
+
+The alerts are simple range checks, NOT VALIDATED: our one test of automatic detection failed
+(EXP-015). They say "look here", nothing more.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from pathlib import Path
+
+import pandas as pd
+
+from src.chronoscope.pilot.config import PilotConfig, PilotError, utc
+from src.chronoscope.pilot.ranking import DAY, DEFAULT_LENGTH, MAX_STATES, rank
+from src.chronoscope.pilot.report import write_report
+from src.chronoscope.pilot.sources import ingest, now
+from src.chronoscope.pilot.store import Store
+
+PREFIX = "UNVALIDATED ALERT"
+MIN_PAST = 100  # samples before a range means anything
+MARGIN = 0.10  # of the past range
+
+
+def mark(store: Store, start, end=None) -> None:
+    """Ask the watcher for a report. A separate file, so the watcher's own files are left alone."""
+    start = utc(start)
+    end = utc(end) if end is not None else start + DEFAULT_LENGTH
+    if end < start:
+        raise PilotError("the end of the anomaly is before its start")
+    with open(store.root / "anomalies.jsonl", "a", encoding="utf-8") as fh:
+        fh.write(json.dumps({"start": str(start), "end": str(end)}) + "\n")
+
+
+def marked(store: Store) -> list[tuple[pd.Timestamp, pd.Timestamp]]:
+    path = store.root / "anomalies.jsonl"
+    if not path.exists():
+        return []
+    rows = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]
+    return [(utc(r["start"]), utc(r["end"])) for r in rows]
+
+
+def alerts(store: Store, since: pd.Timestamp | None, baseline_days: float) -> list[str]:
+    """Samples newer than ``since`` that leave the operator's limits, or everything seen in the baseline."""
+    if since is None:
+        return []
+    out = []
+    for c in store.channels:
+        kind, s = store.load(c)
+        new, past = s[s.index > since], s[since - baseline_days * DAY:since]
+        if new.empty:
+            continue
+        if kind == "numeric":
+            if c in store.meta["limits"]:
+                low, high = (float(x) if x is not None else None for x in store.meta["limits"][c])
+                why = "your limits"
+            elif len(past) >= MIN_PAST:
+                pad = MARGIN * float(past.max() - past.min())
+                low, high = float(past.min()) - pad, float(past.max()) + pad
+                why = f"its range over the last {baseline_days:g} days"
+            else:
+                continue
+            bad = new[((new < low) if low is not None else False) | ((new > high) if high is not None else False)]
+            what = f"{bad.iloc[0]:.4g} is outside {why} ({low} to {high})" if len(bad) else ""
+        else:
+            known = set(past)
+            bad = new[~new.isin(known)] if len(past) >= MIN_PAST and len(known) <= MAX_STATES else new[:0]
+            what = f"new state {bad.iloc[0]!r}" if len(bad) else ""
+        if len(bad):
+            out.append(f"{PREFIX} {bad.index[0]:%Y-%m-%d %H:%M:%S} UTC {c}: {what}")
+    return out
+
+
+def cycle(cfg: PilotConfig, store: Store, out: Path, *, baseline_days: float = 365, session=None, log=print) -> None:
+    """One round: fetch, alert, report."""
+    got = ingest(cfg, store, session=session, log=log)
+    if got["new"]:
+        log(f"{now():%Y-%m-%d %H:%M:%S} UTC: {got['new']:,} new samples")
+        found = alerts(store, got["since"], baseline_days)
+        for a in found:
+            log(a)
+        if found:
+            with open(store.root / "alerts.log", "a", encoding="utf-8") as fh:
+                fh.writelines(a + "\n" for a in found)
+    latest = store.last_time()
+    for start, end in marked(store):
+        if (out / f"anomaly_{start:%Y%m%dT%H%M%S}.html").exists():
+            continue
+        if latest is None or latest < end:
+            log(f"anomaly {start} UTC: waiting for data up to {end} UTC (latest: {latest})")
+            continue
+        try:
+            _, page = write_report(store, rank(store, start, end, baseline_days=baseline_days), out)
+            log(f"report written: {page}")
+        except PilotError as e:
+            log(f"anomaly {start} UTC: no report, {e}")
+
+
+def watch(cfg: PilotConfig, store: Store, out: str | Path, *, interval: float = 60, baseline_days: float = 365,
+          cycles: int | None = None, sleep=time.sleep, log=print) -> None:
+    """Run ``cycle`` every ``interval`` seconds; a failed round is reported and retried."""
+    done = 0
+    while True:
+        try:
+            cycle(cfg, store, Path(out), baseline_days=baseline_days, log=log)
+        except (PilotError, OSError) as e:
+            log(f"problem, will retry: {e}")
+        done += 1
+        if cycles is not None and done >= cycles:
+            return
+        sleep(interval)
