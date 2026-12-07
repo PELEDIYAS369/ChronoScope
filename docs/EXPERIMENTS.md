@@ -56,6 +56,14 @@ training segments exceed (scored leaving each one out); results per channel; the
 
 **Procedure:** push this plan; develop; push the freeze record; with Utsav's yes, download, check the md5, run once.
 
+**FREEZE RECORD, 2026-12-07 (OPS-SAT not downloaded yet):** `src/chronoscope/spacecraft/segment_shape.py`. Eleven
+features (mean, SD, minimum, maximum, range, largest and mean step, SD of the second difference, skew,
+kurtosis, trend), combined by the mean distance to the 5 nearest normal segments, divided by the channel's own
+typical distance. On Mission1 before 2007 (tuned on it, not evidence; 598 abnormal and 2,392 normal
+stretches): AUC-PR 0.863, and 0.871 on anomalies of 3 channels or fewer; the GlobalSTD idea 0.527 and 0.245.
+20 settings were tried (0.72 to 0.863). Nearest-neighbour distance is a standard technique; the paper's own KNN got
+0.658 on OPS-SAT with other features, so a pass is far from certain.
+
 ---
 
 ## EXP-017: Was it triggered by a command? (first "cause hint")

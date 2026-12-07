@@ -6,6 +6,27 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-022: Show a command hint in reports, as a hint
+
+**Date:** 2026-12-07
+
+**Status:** Accepted -- EXECUTED (`src/chronoscope/pilot/hints.py`)
+
+**Context:** Utsav asked to overcome "it does not find the cause". No dataset we have lists causes.
+
+**Decision:** reports may say whether an unusual command came just before the event (EXP-017's frozen rule), which
+channels may have moved first, and how many unusual channels each subsystem has. All are called hints;
+the last two are called unvalidated. The "does not find the cause" line stays.
+
+**Why not more:** EXP-017 passed, but on Mission2 it depends on a list of past events, and the fair part has 6
+anomalies. Real causes need operators' cause labels, so a pilot.
+
+**Alternatives considered:**
+- *Guess a cause type from order or subsystem:* rejected, order failed in EXP-008 and EXP-010.
+- *Retune the detector on Mission1 or 2:* rejected by DEC-020. EXP-018 uses a new spacecraft instead.
+
+---
+
 ## DEC-021: Pilot kit, so a satellite team's data can be plugged in the same day
 
 **Date:** 2026-12-07

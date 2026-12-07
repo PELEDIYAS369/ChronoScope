@@ -18,9 +18,11 @@ Every test: commit a dated plan first, run once, report failures too.
 
 Updated 2026-12-07. Big picture: docs/ROADMAP.md.
 
-1. **Open a pull request into main** from `claude/project-thread-r11cte` (EXP-013 to EXP-016, and
-   the pilot kit).
-2. *No rush (see docs/ROADMAP.md):* ask a lawyer about the GPL/AGPL licenses,
+1. **Open a pull request into main** from `claude/project-thread-r11cte` (EXP-013 to EXP-017,
+   the EXP-018 plan, the pilot kit and docs/CHECK_IT_YOURSELF.md).
+2. **Say yes or no in the chat: download OPS-SAT-AD** for EXP-018 (segments.csv, 18 MB,
+   https://zenodo.org/records/12588359).
+3. *No rush (see docs/ROADMAP.md):* ask a lawyer about the GPL/AGPL licenses,
    plan the company registration, start looking for a co-founder.
 
 Done 2026-12-07: install, trust fixes, EXP-012 result, pull requests 24-26 merged,
@@ -31,6 +33,12 @@ When done, say in the chat: "read STATUS.md and let's continue."
 ---
 
 **Last updated:** 2026-12-07
+**EXP-017 COMPLETE (2026-12-07): PASS, with a catch.** "An unusual command came just before" separates Rare Events from Anomalies: balanced accuracy 0.912 on Mission1's unseen years and 0.914 on Mission2 (0.5 = no information). The Mission2 number is too favourable: the fair later half gives 0.794 with 6 anomalies, and it needs a list of past events. A hint, not a cause (DEC-022); now in pilot reports.
+
+**EXP-018 FROZEN, NOT RUN (2026-12-07):** one-channel detector, waiting for OPS-SAT-AD (see above). Status channels: Missions 1 and 2 have no labelled ones, so no better test without a pilot.
+
+**Comparing with others:** the project file research/competitor-comparison-2026-12.md (not in this repo) covers competitors. Our 51/55 is not comparable with the channel scores in the ESA-ADB paper: those methods also had to detect the event themselves. The fair comparison is GlobalSTD given the event time.
+
 **Pilot kit v1 (2026-12-07, DEC-021):** `python -m src.chronoscope.cli pilot` imports CSV, Parquet, SatNOGS, InfluxDB and Yamcs telemetry, checks it, ranks affected channels with the frozen method, writes reports and has a live mode. Tried on real GRBAlpha data (import, check, storm, ranking at 15 random times: no channel flagged). InfluxDB and Yamcs not tested on a live server. 676 tests passing.
 
 **EXP-016 COMPLETE (2026-12-07): FAIL, could not separate from GlobalSTD.** Mission3 status words as 0/1: an affected channel in the top 3 for 4 of 4 test anomalies (chance 1.3), but GlobalSTD also got 4 of 4. Rare events 15 of 15 vs 13, not conclusive. Very small, easy sample. 603 tests passing.
