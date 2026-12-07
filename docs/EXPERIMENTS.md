@@ -11,6 +11,59 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-017: Was it triggered by a command? (first "cause hint")
+
+**Date:** 2026-12-07
+**Status:** PLANNED. Written before any EXP-017 code, before Mission2's telecommands were looked at.
+
+**Question:** does "an unusual telecommand was sent just before" separate ESA's Rare Events (unusual
+but expected) from Anomalies? If so, it is a useful first hint about what kind of event it is.
+
+**What this cannot show:** the true cause. ESA publishes no causes (its Class names are
+anonymised), and a command just before an event need not have caused it. Only operators'
+cause labels, so a pilot, can validate that.
+
+**Not pristine:** EXP-008 already looked at all Mission1 events (a command in the 30 min before:
+54 of 74 Rare Events, 19 of 106 Anomalies), so Mission1 is expected to work. **Mission2 is the
+real test.** Mission3 has no telecommands.
+
+**Rule:** in the window from W before the event's labelled start to 5 min after, take the
+telecommands sent. Each has a base rate: the share of random reference windows of that length
+containing it. The window's surprise is the share of those windows whose rarest command is at
+least as rare as this window's (no command: 1; a command never seen in them counts as rarest).
+**Command-linked** if surprise <= alpha. The reference is 5,000 random windows (seed 17) in the
+mission's own first half, at least 2 h from any label; event categories are not used in it.
+
+**Tuned on Mission1 before 2007 only:** W in {5, 15, 30, 60, 120} min, alpha in {0.01, 0.02, 0.05, 0.1,
+0.2, 0.5}; best balanced accuracy, ties to the smaller alpha, then the smaller W.
+
+**Test sets, each run once:** (1) Mission1 from 2007 (55 anomalies, 36 rare); (2) Mission2, all events
+(31 anomalies, 613 rare), since nothing is tuned there; its reference is its part before
+2001-10-01, so for its earlier events the base rates come partly from later data.
+
+**Score:** balanced accuracy of "command-linked means Rare Event, otherwise Anomaly". The base-rate
+baseline (always the same answer) scores 0.5 exactly. Plain accuracy is not used: on Mission2 always
+saying "Rare Event" is 95% right.
+
+**Pass rule:** on BOTH sets, the 95% CI of balanced accuracy lies above 0.5. The bootstrap (10,000,
+seed 17) resamples event Classes within each category, because events of one Class repeat
+("unknown" classes count as one Class per event).
+
+**Also reported, no effect on the verdict:** both rates; Fisher's exact test; EXP-008's plain rule (any
+command in 30 min); Mission2 by half; plain accuracy next to the majority answer.
+
+**Other hints, outputs only, not validated here:** which affected channels moved first, with an
+uncertainty range (EXP-008 and EXP-010 found order no guide to the labelled channel), and grouping by
+subsystem. They will be marked unvalidated wherever shown.
+
+**Status channels (checked today, no test):** Mission1 and Mission2 have few-valued or word channels that
+earlier tests did not use, but none is a target and none has a single label, so there is no answer
+key. A better status-data test needs a pilot's data.
+
+**Procedure:** push this plan; tune; push the freeze record; run each set once; report everything.
+
+---
+
 ## EXP-016: ESA-Mission3 with its status words turned into 0/1
 
 **Date:** 2026-12-07
