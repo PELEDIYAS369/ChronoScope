@@ -62,6 +62,10 @@ key. A better status-data test needs a pilot's data.
 
 **Procedure:** push this plan; tune; push the freeze record; run each set once; report everything.
 
+**FREEZE RECORD, 2026-12-07 (before either test set was run):** `src/chronoscope/spacecraft/command_hint.py`,
+**W = 15 min, alpha = 0.01**. On the tuning data (not evidence): 35 of 42 Rare Events and 1 of 63 Anomalies
+command-linked, balanced accuracy 0.909. All 30 settings scored 0.80 to 0.91, so the choice matters little.
+
 ---
 
 ## EXP-016: ESA-Mission3 with its status words turned into 0/1
