@@ -227,7 +227,8 @@ def cmd_export(args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="chronoscope",
-        description="ChronoScope AI — Mission telemetry replay and audit platform",
+        description="ChronoScope: spacecraft anomaly triage, plus telemetry replay and audit tools",
+        epilog="Satellite pilot kit: chronoscope pilot --help",
     )
     subparsers = parser.add_subparsers(dest="command", help="Commands")
 

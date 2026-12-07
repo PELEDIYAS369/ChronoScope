@@ -20,9 +20,9 @@ LIMITS = [
     "This finds the channels an anomaly affected. It does not find the cause.",
     "It needs the time of the anomaly from you.",
     "Validated on two ESA missions with numeric telemetry: an affected channel was in the top 3 for 51 of 55 and 5 of 6 "
-    "unseen anomalies. On a third mission with status channels it got 4 of 4, but so did a much simpler method.",
+    "anomalies it was never tuned on. On a third mission with status channels it got 4 of 4, but so did a much simpler method.",
     "Not validated on your satellite, on sparse data, or on short histories.",
-    "Automatic detection is not validated: our test of it failed (EXP-015).",
+    "Live automatic detection is not validated: our test on continuous recorded data failed (EXP-015). A test on pre-cut segments passed (EXP-018).",
     "Onset times are indicative only. The order in which channels react has not worked as a guide to the cause (EXP-010).",
 ]
 

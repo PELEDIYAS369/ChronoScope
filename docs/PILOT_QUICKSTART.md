@@ -218,7 +218,8 @@ mapping file (and to GFZ Potsdam for step 6). Delete the store folder to remove 
 - It finds the channels an anomaly affected, **not the cause**.
 - It needs the time of the anomaly from you.
 - Validated on two ESA missions with numeric telemetry: an affected channel was in the top 3 for 51 of
-  55 and 5 of 6 unseen anomalies. On a third, with status channels, it tied a much simpler method at 4 of 4.
+  55 and 5 of 6 anomalies it was never tuned on. On a third, with status channels, it tied a much simpler method at 4 of 4.
 - Not validated on your satellite, on sparse data (such as amateur ground-station beacons), or on short
   histories.
-- Automatic detection is not validated: our test of it failed (EXP-015).
+- Live automatic detection is not validated: our test on continuous recorded data failed (EXP-015). A test on pre-cut segments
+  passed (EXP-018).

@@ -6,6 +6,24 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-024: Public wording rules
+
+**Date:** 2026-12-07
+
+**Status:** Accepted
+
+**Context:** Satellite teams will read the README and the reports. A claim that is too strong costs more than it wins.
+
+**Decision:**
+- Say "affected channels", not "went wrong first" or "root cause".
+- Say "never tuned on", not "unseen".
+- Never "open source" (LICENSE allows viewing only) and never "100%".
+- Every public number comes from docs/EXPERIMENTS.md, with its limits nearby.
+
+**Consequences:** the README was rewritten to match EXP-011 to EXP-018. Older entries in this log stay as written.
+
+---
+
 ## DEC-023: Default install without GPL or AGPL packages
 
 **Date:** 2026-12-07
