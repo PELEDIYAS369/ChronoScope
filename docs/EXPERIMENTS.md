@@ -120,7 +120,7 @@ Deep-learning detectors were not compared. Files: `E:/ESA-AD/exp015/` (not in gi
 ## EXP-014: ESA-Mission3 check of the frozen EXP-012 method
 
 **Date:** 2026-12-07
-**Status:** PLANNED, data not downloaded yet. Everything known about Mission3 here comes
+**Status:** NO VERDICT: the test cannot be run as planned. When planned, everything known about Mission3 came
 from the ESA-ADB paper (arXiv 2406.17826, supplement 2.1).
 
 **Question:** does the frozen method also work on a third spacecraft?
@@ -157,7 +157,19 @@ took its mean and SD from all reference data; ESA's GlobalSTD uses unlabelled da
 PASS the method must now beat **both** versions, each with its bootstrap CI above 0. Both
 are reported. This can only make the test harder.
 
-**Results:** pending.
+**Results, 2026-12-07: NO VERDICT. Not a pass, not a fail; no event was scored.** Checksum
+correct; split 2004-01-01 by the planned rule. All 24 target channels hold status words
+(`value_0`, `value_1`, ...), not numbers. In the twelve channels looked at (reference half
+only), the targets took between one and seven values and some never changed. The method
+measures the size of numeric jumps and ranges, and GlobalSTD needs a mean and SD, so
+neither applies. The single run stopped at the first channel, before any score.
+
+**Why not number the words (value_k = k) and run anyway:** the order would be arbitrary, and
+GlobalSTD would score zero on any channel that never changed in the reference half, so
+"beating" it would be an artefact. Leaving Mission3's events unscored also keeps it
+clean for a method designed for status channels, with its own plan.
+
+**Limit this exposes:** ChronoScope's channel-finding works on numeric telemetry only.
 
 ---
 

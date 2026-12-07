@@ -3,7 +3,7 @@
 ## Roadmap: toward a tool operators can rely on (set 2026-12-07)
 
 1. **More missions:** test until results hold across spacecraft. *In progress:* ESA
-   Missions 1 and 2 passed (2 is a small sample); Mission3 planned (EXP-014).
+   Missions 1 and 2 passed (2 is a small sample); Mission3 cannot test it (EXP-014: status words, no numbers).
 2. **Detection:** find anomalies automatically, cut false alarms, test fairly again.
    *First try failed* (EXP-015): no better than a tuned simple threshold.
 3. **Pilot:** a real CubeSat team, live telemetry.
@@ -17,19 +17,19 @@ Every test: commit a dated plan first, run once, report failures too.
 Updated 2026-12-07. Big picture: docs/ROADMAP.md.
 
 1. **Open a pull request into main** from `claude/project-thread-r11cte` (EXP-013 to EXP-015).
-2. *Optional, weak test:* type "yes, download Mission3" to let Claude download `ESA-Mission3.zip` (3.73 GB,
-   https://zenodo.org/records/12528696) for EXP-014.
-3. *No rush (see docs/ROADMAP.md):* ask a lawyer about the GPL/AGPL licenses,
+2. *No rush (see docs/ROADMAP.md):* ask a lawyer about the GPL/AGPL licenses,
    plan the company registration, start looking for a co-founder.
 
 Done 2026-12-07: install, trust fixes, EXP-012 result, pull requests 24-26 merged,
-`tests.yml` added, ESA-Mission2 downloaded.
+`tests.yml` added, ESA-Mission2 and ESA-Mission3 downloaded.
 
 When done, say in the chat: "read STATUS.md and let's continue."
 
 ---
 
 **Last updated:** 2026-12-07
+**EXP-014 (2026-12-07): NO VERDICT.** All 24 ESA-Mission3 target channels hold status words, not numbers, so neither our method nor GlobalSTD applies. Nothing was scored. ChronoScope handles numeric telemetry only.
+
 **EXP-015 COMPLETE (2026-12-07): FAIL.** Automatic detection on ESA-Mission1's unseen 7 years: 34 of 55 anomalies and 19 of 36 rare events found, 18 false alarms in 84 months (0.21 a month). Two of three goals met, but F0.5 0.707 only ties a tuned GlobalSTD threshold (0.700; difference 95% CI -0.120 to +0.146), and on ESA-Mission2 it loses (0.946 vs 0.990). See DEC-020: no retuning on these data. 599 tests passing.
 
 **EXP-013 COMPLETE (2026-12-07): PASS, small sample.** The frozen EXP-012 method, not retuned, on a second spacecraft (ESA-Mission2): an affected channel in the top 3 for 5 of 6 test anomalies, vs 1.4 by chance and 1 for GlobalSTD. Weaker on a larger secondary sample: 19 of 25 vs 14 for GlobalSTD (17 when run ESA's way), not conclusive. Next: write-up and pilots (docs/ROADMAP.md).
