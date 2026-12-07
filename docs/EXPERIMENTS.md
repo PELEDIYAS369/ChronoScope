@@ -152,6 +152,11 @@ rare events (their reference includes later data).
 
 **Procedure:** run once, report every number.
 
+**Addendum, 2026-12-07 (zip checksum verified, nothing extracted or scored yet):** EXP-012's B1
+took its mean and SD from all reference data; ESA's GlobalSTD uses unlabelled data only. To
+PASS the method must now beat **both** versions, each with its bootstrap CI above 0. Both
+are reported. This can only make the test harder.
+
 **Results:** pending.
 
 ---
