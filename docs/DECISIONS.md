@@ -6,6 +6,31 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-019: Rank affected channels by rarity against their own nominal history
+
+**Date:** 2026-12-07
+
+**Status:** Accepted -- EXECUTED (EXP-012 PASS)
+
+**Context:** EXP-008/010's onset rules compared a channel with a few hours of its own
+past, so ordinary noise looked like a deviation.
+
+**Decision:** `src/chronoscope/spacecraft/root_channel.py` scores each channel by how
+rare its largest jump (vs the previous 2 h) and its excursion (vs the previous 3 days)
+are among nominal windows of similar length over years of that channel's data.
+
+**Alternatives considered:**
+- *Predict each channel from other channels and telecommands* (the plan's sketch): not
+  built. Own-history errors already reached 62/63 on the development half, and an
+  anomaly in one channel would spoil the predictions of others.
+- *Use how often a channel was labelled before:* rejected; it would learn this
+  mission's repeat faults rather than read the telemetry. Reported as a baseline.
+
+**Consequences:** We may say "given the event time, finds an affected channel: top 3 in
+51 of 55 unseen ESA anomalies". We may NOT say "finds the root cause" or "detects
+anomalies". Needs a long nominal history of the mission (the calibration used 7 years;
+18 months sufficed in a development check).
+
 ## DEC-018: Trust fixes before pilots — clean install, CI, keys from env, signed audit log, honest wording
 
 **Date:** 2026-12-07
