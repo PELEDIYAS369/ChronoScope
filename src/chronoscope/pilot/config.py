@@ -26,7 +26,8 @@ _SOURCE_KEYS = {
 }
 _NEEDED = {"csv": {"path", "time_column"}, "parquet": {"path"}, "satnogs": {"decoder"},
            "influxdb": {"url", "measurements", "start"}, "yamcs": {"url", "instance", "parameters", "start"}}
-_CHANNEL_KEYS = {"include", "exclude", "units", "status", "numeric", "limits"}
+_CHANNEL_KEYS = {"include", "exclude", "units", "status", "numeric", "limits", "groups"}
+_COMMAND_KEYS = {"path", "time_column", "name_column", "time_format", "timezone", "delimiter"}
 
 
 def utc(value) -> pd.Timestamp:
@@ -60,7 +61,9 @@ class PilotConfig:
     status: list[str] = field(default_factory=list)
     numeric: list[str] = field(default_factory=list)
     limits: dict[str, list] = field(default_factory=dict)
+    groups: dict[str, str] = field(default_factory=dict)
     known_events: list[list[str]] = field(default_factory=list)
+    commands: dict | None = None
 
     def wants(self, channel: str) -> bool:
         return (any(fnmatchcase(channel, p) for p in self.include)
@@ -84,7 +87,7 @@ def load_config(path: str | Path) -> PilotConfig:
             raw = YAML(typ="safe").load(text)
     except Exception as e:
         raise PilotError(f"{path} is not valid: {e}") from e
-    _only(raw, {"name", "source", "channels", "known_events"}, str(path))
+    _only(raw, {"name", "source", "channels", "known_events", "commands"}, str(path))
     src = raw.get("source") or {}
     kind = src.get("type") if isinstance(src, dict) else None
     if kind not in _SOURCE_KEYS:
@@ -104,6 +107,11 @@ def load_config(path: str | Path) -> PilotConfig:
     for c, lim in (ch.get("limits") or {}).items():
         if not isinstance(lim, list) or len(lim) != 2:
             raise PilotError(f"channels.limits.{c} must be [low, high]")
+    cmd = raw.get("commands")
+    if cmd is not None:
+        _only(cmd, _COMMAND_KEYS, "commands")
+        if not {"path", "time_column", "name_column"} <= set(cmd):
+            raise PilotError("commands needs path, time_column and name_column")
     known = [[str(utc(e["start"])), str(utc(e["end"]))] for e in raw.get("known_events") or []]
     return PilotConfig(name=str(raw.get("name") or path.stem), source=dict(src), base=path.resolve().parent,
-                       known_events=known, **{k: v for k, v in ch.items() if v is not None})
+                       known_events=known, commands=cmd, **{k: v for k, v in ch.items() if v is not None})

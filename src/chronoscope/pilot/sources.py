@@ -286,6 +286,10 @@ def ingest(cfg: PilotConfig, store: Store, *, session=None, log=print) -> dict:
     """
     since, new, dropped, files = store.last_time(), 0, 0, 0
     store.configure(cfg)
+    if cfg.commands:
+        from src.chronoscope.pilot.hints import read_commands
+
+        log(f"read {read_commands(cfg, store):,} commands")
     src = cfg.source
     if src["type"] in ("csv", "parquet"):
         paths = source_files(cfg)

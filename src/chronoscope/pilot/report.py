@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from src.chronoscope.pilot.hints import NOTE, hints
 from src.chronoscope.pilot.ranking import FLAG, RankResult
 from src.chronoscope.pilot.store import Store
 
@@ -161,6 +162,9 @@ def markdown(store: Store, r: RankResult) -> str:
         out += ["**Warnings**", "", *[f"- {_md(w)}" for w in r.warnings], ""]
     out += ["## Channels, most unusual first", "", "| " + " | ".join(HEAD) + " |", "|---" * len(HEAD) + "|",
             *["| " + " | ".join(map(_md, row)) + " |" for row in _rows(r)], "", *[f"- {c}" for c in _context(r)], ""]
+    h = hints(store, r)
+    if h:
+        out += ["## Hints", "", *[f"- {_md(x)}" for x in h], "", f"*{NOTE}*", ""]
     if r.skipped:
         out += ["**Not ranked**", "", *[f"- {_md(c)}: {why}" for c, why in r.skipped.items()], ""]
     return "\n".join(out + ["## Limits", "", *[f"- {x}" for x in LIMITS], ""])
@@ -181,6 +185,9 @@ def html(store: Store, r: RankResult) -> str:
     if r.warnings:
         out.append('<div class="box"><strong>Warnings</strong>' + _list(r.warnings) + "</div>")
     out.append('<div class="box"><strong>Limits</strong>' + _list(LIMITS) + "</div>")
+    h = hints(store, r)
+    if h:
+        out.append(f'<h2>Hints</h2>{_list(h)}<p class="soft">{e(NOTE)}</p>')
     out.append('<h2>Most unusual channels</h2><p class="soft">Shaded: window examined. Dashed line: anomaly time. '
                "Times in UTC.</p>")
     for i, x in enumerate(r.ranked[:TOP], 1):

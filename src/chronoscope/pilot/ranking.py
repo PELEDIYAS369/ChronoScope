@@ -39,6 +39,7 @@ class ChannelResult:
     coverage: float  # share of reference bins with a sample
     onset: pd.Timestamp | None = None  # first unusual 5-minute bin; indicative only
     detail: str = ""
+    onset_late: pd.Timestamp | None = None  # first bin beyond everything in the reference sample
 
     @property
     def flagged(self) -> bool:
@@ -114,7 +115,7 @@ def rank(store: Store, start, end=None, *, baseline_days: float | None = None) -
             res.skipped[c] = f"text with more than {MAX_STATES} different values"
             continue
         series = indicators(s) if kind == "status" else [s]
-        best, onset = None, None
+        best, onset, late = None, None, None
         for q in series:
             bins = rc.bin_series(q, t0, ib + 1)
             err = rc.ChannelErrors(bins)
@@ -127,15 +128,17 @@ def rank(store: Store, start, end=None, *, baseline_days: float | None = None) -
             v = sum(rc.rarity(e[k], null[k]) for k in has)
             if best is None or v > best:
                 best = v
-                hit = np.zeros(ib + 1 - ia, dtype=bool)
+                hit, sure = np.zeros((2, ib + 1 - ia), dtype=bool)
                 for k in has:
                     hit |= err.series[k, ia:ib + 1] > max(np.quantile(null[k], 0.95), 0)
+                    sure |= err.series[k, ia:ib + 1] > max(null[k, -1], 0)
                 onset = t0 + rc.BIN * (ia + int(np.argmax(hit))) if hit.any() else None
+                late = t0 + rc.BIN * (ia + int(np.argmax(sure))) if sure.any() else None
         if best is None:
             res.skipped[c] = "no history to compare with"
             continue
         seen = np.unique(((s.loc[:a - pd.Timedelta(1)].index - t0) // rc.BIN).to_numpy())
-        found.append(ChannelResult(c, kind, float(best), len(seen) / n_dev, onset, _describe(kind, full, a, b)))
+        found.append(ChannelResult(c, kind, float(best), len(seen) / n_dev, onset, _describe(kind, full, a, b), late))
     if not found:
         raise PilotError(f"no channel has both data between {a} and {b} UTC and history before it")
     score = np.array([f.score for f in found])

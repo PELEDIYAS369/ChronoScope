@@ -72,7 +72,18 @@ source:
 | `channels.units` | shown in reports |
 | `channels.status`, `numeric` | force a channel's kind, e.g. a mode stored as 0, 1, 2 is `status` |
 | `channels.limits` | `{volt: [6.5, 8.4]}`, for live alerts only; `null` for no limit on that side |
+| `channels.groups` | `{volt: power, gyro_x: attitude}`, to count unusual channels per subsystem |
+| `commands` | a CSV log of telecommands: `path`, `time_column`, `name_column` (see below) |
 | `known_events` | past problems (`start`, `end`), so that they do not count as normal |
+
+**Command log (optional):** with at least 30 days of sent commands, reports say whether an unusual
+command came just before the anomaly. List past problems in `known_events` too: the hint relies on them.
+
+```yaml
+commands: {path: commands.csv, time_column: time, name_column: command}
+```
+
+It is a hint, not the cause (EXP-017 in docs/EXPERIMENTS.md says how far to trust it).
 
 Words such as ON/OFF are recognised as status channels by themselves. Then run the three commands of
 step 2 with your own file. `--end` is optional (default: 30 minutes after `--time`); at most the first
