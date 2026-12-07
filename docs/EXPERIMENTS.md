@@ -14,7 +14,7 @@ Format: most recent experiments at the top. Number them sequentially
 ## EXP-013: ESA-Mission2 confirmation of the frozen EXP-012 method
 
 **Date:** 2026-12-07
-**Status:** PLANNED. Written before any Mission2 telemetry was scored; only label counts,
+**Status:** COMPLETE -- PASS (small sample). Plan written before any Mission2 telemetry was scored; only label counts,
 channel lists and time ranges had been read.
 
 **Question:** does the method frozen in EXP-012 also work on a spacecraft it was never
@@ -44,7 +44,35 @@ method's top-3 count is at least B1's.
 
 **Procedure:** commit and push this plan, then run once. Report every number.
 
-**Results:** pending.
+**Results (2026-12-07, run once): PASS, on only 6 anomalies.**
+
+A labelled channel in the top 3:
+
+| Events | N | ChronoScope | Chance | B1 GlobalSTD | B3 usual suspects |
+|---|---|---|---|---|---|
+| **Test-half anomalies (primary)** | 6 | **5** | 1.4 | 1 | 1 |
+| Test-half rare events | 356 | 350 | 265.7 | 340 | 348 |
+| First-21-month anomalies | 25 | 19 | 8.3 | 14 | 17 (in-sample) |
+| First-21-month rare events | 257 | 252 | 186.2 | 237 | 254 (in-sample) |
+
+Primary: beats chance, p = 0.0003; beats B1 by 66.7 points (95% CI +33.3 to +100).
+
+Secondary, method minus B1 in top-3 rate (95% CI): test rare events +2.8 points (+1.1 to
++4.8), first-21-month anomalies **+20.0 (-8.0 to +48.0, not conclusive)**,
+first-21-month rare events +5.8 (+2.7 to +9.3). All four beat chance at p < 0.01.
+
+**Weak points:**
+- Weaker than on Mission1: ranked first in 2 of 6 test anomalies (50 of 55 on Mission1),
+  and 19 of 25 on the first-21-month anomalies, where B1 is not clearly beaten.
+- Flags are poor on the test anomalies: 4 right, 15 wrong, 24 missed (F0.5 0.19; B1 0.00).
+  On rare events F0.5 is 0.91 (B1 0.58 at 3 SD). The 3.29 threshold came from Mission1.
+- On rare events, telemetry-free B3 does as well (348 vs 350), so that sample says little
+  about reading telemetry.
+- Quiet test windows with a flag: 8 of 60 (B1: 8 at 3 SD, 0 at 5 SD).
+
+**Reading:** the ranking carries over to a second spacecraft without retuning, which
+supports EXP-012, but 6 anomalies cannot say how well. Raw results:
+`E:/ESA-AD/exp013/` (not in git).
 
 ---
 
