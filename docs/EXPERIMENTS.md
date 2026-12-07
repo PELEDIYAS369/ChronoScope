@@ -11,6 +11,108 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-012: Held-out root-channel test on ESA-Mission1 (the roadmap's "bet")
+
+**Date:** 2026-12-07
+**Status:** PLANNED. This plan was written before any EXP-012 code was written
+or run. Nothing in it may change after the freeze record (below) is filled in.
+
+**Question:** When an operator knows roughly when an anomaly happened, can
+ChronoScope point to the affected channel(s) better than chance and better than
+a published baseline, on ESA-Mission1 data it was never tuned on?
+
+**Why:** EXP-008 and EXP-010 showed that the plain "who moved first" z-score rule
+picks the labelled channel at chance level. docs/ROADMAP.md bets the next
+months on this question.
+
+**Data and split (ESA-ADB's own split, so others can compare):**
+- ESA-Mission1 from the ESA Anomalies Dataset (Zenodo 12528696, CC BY 3.0 IGO).
+- Development half = ESA-ADB's training part: the first 84 months (its last 3
+  months are ESA-ADB's validation part). All method choices, all tuning and any
+  look at individual events happen here only.
+- Test half = the rest of the mission. In ESA-ADB's full-channel setting it
+  holds 55 anomalies and 36 rare nominal events. Used ONCE.
+- Channels: the 58 target channels (channels.csv Target = YES). Labelled
+  channels that are not targets are dropped; an event left with no labelled
+  target channel is excluded, and the count is reported.
+
+**Task:** For each event the method sees the target channels over the window
+[label start − 2 h, label end] (capped at label start + 24 h), plus any data
+before it, and outputs (1) a ranking of all target channels and (2) a set of
+flagged channels.
+
+**Primary outcome:** a top-3 hit — at least one labelled channel is among the
+method's top 3 — counted over the test-half Anomalies.
+
+**Secondary outcomes (always reported, no pass bar):**
+- top-1 and top-5 hits; mean reciprocal rank of the first labelled channel;
+- event-window channel-aware F0.5: ESA-ADB's channel rule applied inside each
+  window (labelled and flagged = TP, labelled and not flagged = FN, flagged
+  but not labelled = FP);
+- the same outcomes for the test-half Rare Events;
+- false alarms: channels flagged in 60 random test-half windows at least 12 h
+  from any label.
+
+**Comparisons:**
+- **B0, chance:** for an event with L labelled channels among N available
+  target channels, a random ranking puts one in the top 3 with probability
+  1 − C(N−L, 3) / C(N, 3). The chance total is the sum over events; its exact
+  (Poisson-binomial) distribution gives the p-value.
+- **B1, published baseline:** ESA-ADB's GlobalSTD, reimplemented: mean and SD
+  per channel from the development half; rank channels by their largest |z| in
+  the window; flag at 3 SD and at 5 SD (the tolerances ESA-ADB lists).
+- **B2, EXP-010's calibrated onset rule**, for continuity.
+
+**Candidate method (developed on the development half, frozen before the
+test):** learn each channel's normal behaviour from years of nominal data
+(outside labelled windows); predict each target channel from its own recent
+values, the other channels and recent telecommands; score a channel in the
+event window by how rare its largest prediction error is compared with that
+channel's own errors over the development half (an empirical tail probability,
+so near-constant channels cannot dominate as they did in EXP-010); rank by that
+score. The model class and parameters may change during development; the final
+choice goes into the freeze record.
+
+**Pass bar (fixed now):** PASS only if, on the test-half Anomalies, both hold:
+1. the method's top-3 hits beat chance (B0) with a one-sided exact p < 0.01;
+2. the method beats GlobalSTD's ranking (B1) in top-3 hit rate, and the paired
+   bootstrap 95% CI of the difference (10,000 resamples of events, seed 12)
+   lies entirely above 0.
+
+Anything else is FAIL. Secondary outcomes are reported either way.
+
+**Procedure:**
+1. Commit this plan before any EXP-012 code runs on the test half.
+2. Develop only on the development half.
+3. Freeze: fill in the record below (git commit, parameters, exact split
+   timestamp, event counts after filtering) and commit it.
+4. Run once on the test half. Report every number, PASS or FAIL. No re-tuning.
+5. If FAIL: record why, move to the roadmap's fallback; any new method needs
+   fresh data (ESA-Mission2 or ESA-Mission3).
+
+**Known limits, stated up front:**
+- EXP-008 and EXP-010 already ran older methods on all 196 events, both halves,
+  and their totals were seen. To limit bias, no individual test-half event is
+  inspected before the test run.
+- Knowing the event time is a simplification (in operations an alarm gives
+  it). Finding events is a different task, scored by ESA-ADB's own pipeline, so
+  these results are not directly comparable to ESA-ADB's published detection
+  scores.
+- 55 test anomalies give moderate power; a small real gain may still FAIL.
+  That is accepted.
+
+**Optional confirmation:** ESA-Mission2 (ESA-Mission2.zip, 4.1 GB; never used by
+ChronoScope): run the frozen method once on its test half and report. It has few
+anomalies, so there is no pass bar.
+
+**Freeze record (fill in before the test run):** code commit = …;
+parameters = …; split timestamp = …; test events after filtering = …
+anomalies / … rare events; frozen on = ….
+
+**Results:** pending.
+
+---
+
 ## EXP-011: Pooled storm-vs-quiet reset rates over several CubeSats
 
 **Date:** 2026-12-06
