@@ -30,8 +30,7 @@ TMP = Path(tempfile.mkdtemp())
 
 def say(*words, level="notice"):
     """Print as a GitHub annotation, which can be read without signing in."""
-    text = " ".join(map(str, words)).replace("%", "%25").replace("
-", "%0A")
+    text = " ".join(map(str, words)).replace("%", "%25").replace(chr(10), "%0A")
     print(f"::{level}::{text[-3500:]}", flush=True)
 
 
