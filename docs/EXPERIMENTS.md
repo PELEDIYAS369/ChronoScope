@@ -40,6 +40,19 @@ storms and pull the ratio towards 1. The primary analysis is unchanged. One extr
 secondary analysis: drop resets whose estimated run length (last uptime + time to
 the next boot) is 23.5-25 h (KSU) or 47-49 h (SharjahSat-1). Same exposure.
 
+**Addendum 2, 2026-12-07 (still before any new satellite's storm results):** exports
+for Orbicraft-Zorkiy (`uptime_uhf`), UWE-4 (`beacon_payload_uptime`, clock 3.62% fast,
+corrected) and Alsat-1N (`uptime`) decoded. No commissioning loop to cut.
+- Detector fix: a lone corrupt reading, or a new uptime longer than the gap since the
+  last reading (impossible for a reboot), no longer counts as a reset. In gaps
+  <= 12 h: Zorkiy 88 -> 63, UWE-4 709 -> 621, Alsat-1N 793 -> 752, KSU 865 -> 863
+  (the UWE-4 change includes the clock correction).
+- More timers: UWE-4 96 h (565 of 621 resets), Alsat-1N 48 h (341 of 752),
+  Zorkiy 24 h (13 of 63). Final ranges for the no-timer analysis, in hours on each
+  satellite's clock (they replace addendum 1's): KSU 23.5-25, Zorkiy 23.5-25,
+  UWE-4 95-97, Alsat-1N and SharjahSat-1 47-49 (SharjahSat-1 from `system_uptime`,
+  since `restart_count` carries no run length).
+
 **Results:** pending.
 
 ---

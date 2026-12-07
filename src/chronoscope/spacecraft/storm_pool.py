@@ -23,7 +23,7 @@ CLI:
 
 config: [{"name": "GRBAlpha", "hk": "x.parquet", "counter": "reset_count",
           "kind": "counter" | "uptime", "start": "2021-04-10", "end": null,
-          "uptime_scale": 1.0, "max_jump": null}, ...]
+          "uptime_scale": 1.0, "max_jump": null, "skip_run_h": null}, ...]
 """
 
 from __future__ import annotations
@@ -57,23 +57,39 @@ def clean_counter(s: pd.Series, max_jump: float | None = None) -> pd.Series:
 
 
 def uptime_to_counter(uptime: pd.Series, *, scale: float = 1.0,
-                      tol: pd.Timedelta = pd.Timedelta(minutes=15)) -> pd.Series:
+                      tol: pd.Timedelta = pd.Timedelta(minutes=15),
+                      skip_run_h: tuple[float, float] | None = None) -> pd.Series:
     """
     Turn an uptime clock (``scale`` seconds per unit) into a reset counter.
 
     Boot time = frame time - uptime. A reset is a boot time later than the current
     one by more than ``tol``; unlike "uptime dropped", this ignores frames that are
-    slightly out of order.
+    slightly out of order. Two kinds of bad reading are not resets:
+    - a lone reading whose neighbours agree with each other (corrupt frame);
+    - a new uptime longer than the gap since the last reading: a real reboot in that
+      gap cannot have run for longer, so the clock jumped.
+
+    ``skip_run_h`` (low, high): do not count resets whose run length, in hours on the
+    satellite's own clock, falls in this range (scheduled reboots).
     """
-    up = uptime.dropna().astype(float).sort_index()
-    boot = (up.index - pd.to_timedelta(up.to_numpy() * scale, unit="s"))
+    up = uptime.dropna().astype(float).sort_index() * scale
+    up = up[(up >= 0) & (up < 1e9)]  # 1e9 s = 32 years
+    if len(up) >= 3:
+        boot = pd.Series(up.index - pd.to_timedelta(up.to_numpy(), unit="s"))
+        off = (boot - boot.shift()).abs() > tol
+        lone = off & off.shift(-1, fill_value=False) & ((boot.shift(-1) - boot.shift()).abs() <= tol)
+        up = up[~lone.to_numpy()]
+    boot = up.index - pd.to_timedelta(up.to_numpy(), unit="s")
     count = np.zeros(len(up))
     n, prev = 0, None
     for i, b in enumerate(boot):
-        if prev is not None and b - prev > tol:
-            n += 1
+        if prev is None:
             prev = b
-        elif prev is None:
+        elif b - prev > tol:
+            run_h = (b - prev).total_seconds() / 3600 / scale
+            timer = skip_run_h is not None and skip_run_h[0] <= run_h <= skip_run_h[1]
+            if b >= up.index[i - 1] - tol and not timer:
+                n += 1
             prev = b
         elif abs(b - prev) <= tol:
             prev = b  # follow slow clock drift
@@ -194,7 +210,7 @@ def load_counter(cfg: dict) -> pd.Series:
     s = s.dropna()
     s = s[~s.index.duplicated(keep="first")]
     if cfg.get("kind", "counter") == "uptime":
-        return uptime_to_counter(s, scale=cfg.get("uptime_scale", 1.0))
+        return uptime_to_counter(s, scale=cfg.get("uptime_scale", 1.0), skip_run_h=cfg.get("skip_run_h"))
     return clean_counter(s, cfg.get("max_jump"))
 
 

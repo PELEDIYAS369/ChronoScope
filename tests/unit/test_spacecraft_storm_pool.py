@@ -101,6 +101,23 @@ def test_uptime_to_counter_ignores_misordered_frames():
     assert uptime_to_counter(up / 60, scale=60).tolist() == [0, 0, 0, 0, 1, 1]
 
 
+def test_uptime_to_counter_ignores_glitches_and_clock_jumps():
+    idx = pd.date_range("2024-01-01", periods=6, freq="h", tz="UTC")
+    # third reading corrupt (near zero, but its neighbours are one unbroken run), last one real
+    up = pd.Series([36000, 39600, 60, 46800, 50400, 1200], index=idx, dtype=float)
+    assert uptime_to_counter(up).tolist() == [0, 0, 0, 0, 1]
+    # clock jumps back 5 h but still reads more than the 1 h gap: not a reboot
+    up = pd.Series([36000, 39600, 25200, 28800, 32400, 1200], index=idx, dtype=float)
+    assert uptime_to_counter(up).tolist() == [0, 0, 0, 0, 0, 1]
+
+
+def test_uptime_to_counter_can_skip_scheduled_reboots():
+    idx = pd.to_datetime(["2024-01-01T23:00Z", "2024-01-02T01:00Z", "2024-01-02T09:00Z", "2024-01-02T11:00Z"])
+    up = pd.Series([23 * 3600, 3600, 9 * 3600, 600], index=idx, dtype=float)  # 24 h timer, then a real reset
+    assert uptime_to_counter(up).tolist() == [0, 1, 1, 2]
+    assert uptime_to_counter(up, skip_run_h=(23.5, 25)).tolist() == [0, 0, 0, 1]
+
+
 def test_clean_counter_drops_outliers():
     idx = pd.date_range("2024-01-01", periods=7, freq="h", tz="UTC")
     s = pd.Series([80, 80, 6527, 81, 81, np.nan, 82], index=idx)
