@@ -14,7 +14,7 @@ Format: most recent experiments at the top. Number them sequentially
 ## EXP-011: Pooled storm-vs-quiet reset rates over several CubeSats
 
 **Date:** 2026-12-06
-**Status:** IN PROGRESS -- plan below committed before any new satellite's storm
+**Status:** COMPLETE (8 satellites) -- null result. Plan below committed before any new satellite's storm
 results were computed.
 
 **Question:** Pooled over several satellites, do resets happen more often during
@@ -61,7 +61,48 @@ rises, unlike `obdh_nb_of_obdh_resets`; cut at 2025-11-04, when late-stamped fra
 make it run backwards). ENSO and VZLUSAT-2 carry no uptime clock, so any timer
 reboots there cannot be removed.
 
-**Results:** pending.
+**Results (2026-12-07, 8 satellites): no detectable effect of storms on resets.**
+
+Primary (Kp >= 5): **pooled ratio 0.96 (95% CI 0.83-1.11)**; 212 storm resets in
+10,596 h vs 219.0 expected; 3,529 quiet resets in 208,345 h; 283 informative strata.
+
+| Satellite | Storm resets / h | Quiet resets / h | Within-month ratio (95% CI) | Kp >= 6 |
+|---|---|---|---|---|
+| GRBAlpha | 5 / 1,504 | 256 / 33,204 | 0.73 (0.23-1.74) | 0.50 (0.01-2.87) |
+| KSU-CubeSat | 54 / 648 | 809 / 11,812 | 0.99 (0.73-1.31) | 0.93 (0.54-1.50) |
+| SharjahSat-1 | 45 / 882 | 458 / 9,624 | 1.10 (0.78-1.51) | 1.29 (0.81-1.98) |
+| Zorkiy | 1 / 1,011 | 62 / 20,818 | 0.33 (0.01-1.99) | 0.00 (0.00-3.40) |
+| UWE-4 | 23 / 2,474 | 598 / 64,880 | 0.88 (0.55-1.34) | 0.98 (0.44-1.91) |
+| Alsat-1N | 46 / 1,646 | 704 / 26,260 | 1.06 (0.76-1.43) | 1.05 (0.60-1.71) |
+| VZLUSAT-2 | 5 / 1,634 | 163 / 31,538 | 0.68 (0.22-1.64) | 0.00 (0.00-1.90) |
+| ENSO | 33 / 799 | 479 / 10,211 | 0.90 (0.60-1.29) | 0.93 (0.46-1.70) |
+| **Pooled** | **212 / 10,596** | **3,529 / 208,345** | **0.96 (0.83-1.11)** | **0.99 (0.78-1.24)** |
+
+| Pooled secondary | Kp >= 5 | Kp >= 6 |
+|---|---|---|
+| One reset per 24 h | 0.97 (0.79-1.17) | 0.98 (0.70-1.34) |
+| Without GRBAlpha | 0.97 (0.84-1.12) | 1.00 (0.79-1.26) |
+| Leave-one-out, range of ratios | 0.93-0.98 | 0.90-1.02 |
+| No timer reboots | 0.93 (0.77-1.11) | 0.99 (0.73-1.30) |
+| No timer reboots, one per 24 h | 0.89 (0.66-1.18) | 0.81 (0.46-1.31) |
+| Exploratory, NOT planned: gaps <= 3 h only | 1.18 (0.83-1.64) | 1.32 (0.75-2.17) |
+
+Every interval includes 1.
+
+**Largest effect not ruled out:** by the plan, +11% (Kp >= 5) and +24% (Kp >= 6).
+That is optimistic: a gap counts as storm time if Kp reached the threshold anywhere
+in it, which blurs a real effect towards 1. The unplanned <= 3 h check, with far fewer
+resets (41 in storms), allows up to 1.6x and 2.2x. Either way, well below EXP-009's ~3x.
+
+**Why stratify:** the crude ratio over all satellites is 1.18 (1.02-1.36), which looks
+like a storm effect. It vanishes within satellite x month, because satellites that
+reset often contribute more of their hours in stormy years.
+
+**Limits:** many resets are timer reboots (removable only where there is an uptime
+clock); extreme storms are too rare to test; all low-Earth-orbit CubeSats; Kp measures
+geomagnetic activity, not radiation dose. Frames are missing while a satellite is
+off, so a storm that silences one is not counted. Configs and raw results:
+`E:/satnogs/exp011*.json` (not in git). GreenCube and UmKA-1 exports can be added later.
 
 ---
 
