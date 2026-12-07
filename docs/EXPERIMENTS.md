@@ -14,7 +14,7 @@ Format: most recent experiments at the top. Number them sequentially
 ## EXP-012: Held-out root-channel test on ESA-Mission1 (the roadmap's "bet")
 
 **Date:** 2026-12-07
-**Status:** PLANNED. This plan was written before any EXP-012 code was written
+**Status:** COMPLETE -- PASS. This plan was written before any EXP-012 code was written
 or run. Nothing in it may change after the freeze record (below) is filled in.
 
 **Question:** When an operator knows roughly when an anomaly happened, can
@@ -105,11 +105,77 @@ Anything else is FAIL. Secondary outcomes are reported either way.
 ChronoScope): run the frozen method once on its test half and report. It has few
 anomalies, so there is no pass bar.
 
-**Freeze record (fill in before the test run):** code commit = …;
-parameters = …; split timestamp = …; test events after filtering = …
-anomalies / … rare events; frozen on = ….
+**Addendum 1, 2026-12-07 (before any EXP-012 outcome, development or test):** the plan
+and pass bar are unchanged. Two clarifications and one extra baseline:
+- Split: development = before 2007-01-01 00:00 (84 months from 2000-01-01), by event
+  start. Labels give 63 anomalies + 42 rare events for development and 55 + 36 for the
+  test, as the plan says; no event straddles the split or lacks a target channel.
+- Channel labels repeat a lot in the development half (e.g. channels 14/21/29, 41-46).
+  So a rule that never looks at telemetry could beat chance. Extra baseline, reported
+  with no pass bar: **B3, usual suspects** = rank channels by how many development
+  anomalies label them. The candidate method must not use label history.
 
-**Results:** pending.
+**Freeze record (frozen 2026-12-07, before any test-half outcome):**
+- Code commit: bad8ba4, `src/chronoscope/spacecraft/root_channel.py`.
+- Method: simpler than the plan's sketch, because own-history errors already worked on
+  the development half; other channels and telecommands are NOT used. On 5-min bins,
+  per channel: (1) largest distance of a sample from the median of the previous 2 h;
+  (2) how far a sample lies outside the previous 3 days' min-max range, relative to
+  that range. Each window maximum is compared with 1,500 random nominal
+  development windows of at least the same length; score = sum of the two -log10 tail
+  probabilities (extended beyond the sample by log10 of the excess). Seed 12.
+- Flag threshold: score >= 3.29 (best development F0.5).
+- Split: 2007-01-01 00:00. Test events: 55 anomalies / 36 rare events, before the
+  run's own check that a labelled channel has data.
+- B1 mean and SD: development half, 30 s zero-order hold. B2: onset rule with
+  calibration, 6 h of history, 58 target channels, both orderings. Quiet windows: 60,
+  30-min pseudo-events plus the 2 h lead.
+- Development result (not evidence): top-3 62/63 anomalies vs 20.9 by chance, B1 42,
+  B2 26 (time) / 50 (evidence), B3 24; 8 of 60 quiet windows had a flag. Calibrated on
+  the first 18 months only, the same rule got 35/36 later anomalies. Windows moved to
+  before the event or days earlier gave 23-26/63, close to chance.
+
+**Results (2026-12-07, test half run once): PASS.**
+
+Primary, 55 test anomalies, a labelled channel in the top 3:
+
+| Method | Top 3 | Top 1 | Top 5 | MRR | Top 3, events with <= 3 labelled channels |
+|---|---|---|---|---|---|
+| **ChronoScope (rarity)** | **51/55** | 50 | 52 | 0.92 | 19/23 |
+| B0 chance (expected) | 18.9 | 9.3 | 25.8 | - | - |
+| B1 GlobalSTD | 32 | 32 | 35 | 0.62 | 4/23 |
+| B2 EXP-010 onset, by time | 25 | 9 | 36 | 0.35 | 11/23 |
+| B2 EXP-010 onset, by evidence | 37 | 16 | 43 | 0.49 | 17/23 |
+| B3 usual suspects (no telemetry) | 25 | 24 | 50 | 0.57 | **21/23** |
+
+1. Beats chance: one-sided exact p = 9e-24 (bar: < 0.01).
+2. Beats B1: top-3 rate +34.5 points, paired bootstrap 95% CI +21.8 to +47.3 (bar: > 0).
+
+Secondary:
+- Rare events (36): top 3 in 35 vs 25.6 by chance, B1 21, B3 25.
+- Flags, anomalies: F0.5 0.84 (293 TP, 11 FP, 244 FN) vs B1 0.60 (3 SD) and 0.64 (5 SD):
+  few wrong channels, but nearly half of the labelled channels are missed. Rare
+  events: 0.55 vs 0.26 and 0.18.
+- False alarms: 10 of 60 quiet windows had at least one flag (B1: 11 and 10).
+- Development to test: 62/63 -> 51/55 (98% -> 93%).
+
+**What it does and does not show:**
+- Given the event time, it finds an AFFECTED channel. It does not detect events, and an
+  affected channel is not a root cause: ESA's labels mark which channels look wrong,
+  not why.
+- On events with few labelled channels (<= 3), the telemetry-free usual-suspects rule
+  did slightly better in the top 3 (21 vs 19 of 23), because this mission's faults
+  repeat. The method's advantage is that it needs no fault history and ranks the
+  right channel first (50 vs 24 over all anomalies).
+- Anomalies of the same kind recur, so the 55 are not fully independent and the p-value
+  and CI are somewhat too optimistic.
+- One mission. No cross-channel, telecommand or causal (PCMCI) step is used, so this
+  supports the telemetry method, not ChronoScope's causal engine.
+- EXP-008/010 asked a harder question (who moved first, 76 channels), so this does not
+  overturn them.
+
+Raw results: `E:/ESA-AD/exp012/test_result.json` (not in git). Next: the optional
+ESA-Mission2 confirmation with the frozen method.
 
 ---
 
