@@ -84,6 +84,13 @@ def cycle(cfg: PilotConfig, store: Store, out: Path, *, baseline_days: float = 3
         if found:
             with open(store.root / "alerts.log", "a", encoding="utf-8") as fh:
                 fh.writelines(a + "\n" for a in found)
+    if cfg.source.get("alarms"):
+        from src.chronoscope.pilot.alarms import poll_yamcs
+
+        try:
+            poll_yamcs(cfg.source, store, session, log)
+        except PilotError as e:  # never holds up the reports
+            log(f"cannot read the alarms, will retry: {e}")
     latest = store.last_time()
     for start, end in marked(store):
         if (out / f"anomaly_{start:%Y%m%dT%H%M%S}.html").exists():
