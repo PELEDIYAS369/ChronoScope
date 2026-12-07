@@ -6,7 +6,8 @@
    Missions 1 and 2 passed (2 is a small sample); Mission3 was a tie: too easy to
    separate us from a simple method (EXP-016).
 2. **Detection:** find anomalies automatically, cut false alarms, test fairly again.
-   *First try failed* (EXP-015): no better than a tuned simple threshold.
+   *First try failed* (EXP-015): no better than a tuned simple threshold. A second
+   method passed on pre-cut segments (EXP-018); not yet tried on a live stream.
 3. **Pilot:** a real CubeSat team, live telemetry. *Kit built* (DEC-021,
    docs/PILOT_QUICKSTART.md); a team is the missing part.
 4. **Paper** and outside review.
@@ -18,11 +19,9 @@ Every test: commit a dated plan first, run once, report failures too.
 
 Updated 2026-12-07. Big picture: docs/ROADMAP.md.
 
-1. **Open a pull request into main** from `claude/project-thread-r11cte` (EXP-013 to EXP-017,
-   the EXP-018 plan, the pilot kit and docs/CHECK_IT_YOURSELF.md).
-2. **Say yes or no in the chat: download OPS-SAT-AD** for EXP-018 (segments.csv, 18 MB,
-   https://zenodo.org/records/12588359).
-3. *No rush (see docs/ROADMAP.md):* ask a lawyer about the GPL/AGPL licenses,
+1. **Open a pull request into main** from `claude/project-thread-r11cte` (EXP-013 to EXP-018,
+   the pilot kit and docs/CHECK_IT_YOURSELF.md).
+2. *No rush (see docs/ROADMAP.md):* ask a lawyer about the GPL/AGPL licenses,
    plan the company registration, start looking for a co-founder.
 
 Done 2026-12-07: install, trust fixes, EXP-012 result, pull requests 24-26 merged,
@@ -35,7 +34,7 @@ When done, say in the chat: "read STATUS.md and let's continue."
 **Last updated:** 2026-12-07
 **EXP-017 COMPLETE (2026-12-07): PASS, with a catch.** "An unusual command came just before" separates Rare Events from Anomalies: balanced accuracy 0.912 on Mission1's unseen years and 0.914 on Mission2 (0.5 = no information). The Mission2 number is too favourable: the fair later half gives 0.794 with 6 anomalies, and it needs a list of past events. A hint, not a cause (DEC-022); now in pilot reports.
 
-**EXP-018 FROZEN, NOT RUN (2026-12-07):** one-channel detector, waiting for OPS-SAT-AD (see above). Status channels: Missions 1 and 2 have no labelled ones, so no better test without a pilot.
+**EXP-018 COMPLETE (2026-12-07): PASS, with a catch.** Spotting abnormal one-channel segments on ESA's OPS-SAT CubeSat (new to us): AUC-PR 0.890 (CI 0.843 to 0.931) against 0.779 for the paper's best unsupervised method; 91 of 113 found, 20 false alarms in 416 normal segments. But ours learns from known-normal data; without that it drops to 0.541. Supervised methods reach 0.979. Pre-cut segments, not live detection: EXP-015 still stands. Next step: a new plan for a continuous stream, on data not used before. Status channels: Missions 1 and 2 have no labelled ones, so no better test without a pilot.
 
 **Comparing with others:** the project file research/competitor-comparison-2026-12.md (not in this repo) covers competitors. Our 51/55 is not comparable with the channel scores in the ESA-ADB paper: those methods also had to detect the event themselves. The fair comparison is GlobalSTD given the event time.
 

@@ -14,8 +14,8 @@ Format: most recent experiments at the top. Number them sequentially
 ## EXP-018: One-channel anomaly detection, tested on OPS-SAT
 
 **Date:** 2026-12-07
-**Status:** PLANNED. Written before any EXP-018 code. The test data are not on this PC: downloading them needs
-Utsav's yes. Until then only Mission1 before 2007 is used.
+**Status:** COMPLETE: PASS, with an advantage over the published methods (see "The catch"). Plan written before any
+EXP-018 code, when the test data were not on this PC.
 
 **Question:** can a method that learns each channel's normal *shapes* tell abnormal stretches of a single
 channel from normal ones? EXP-015's weak spot was anomalies touching 1 to 3 channels (5 of 23 found).
@@ -68,6 +68,33 @@ stretches): AUC-PR 0.863, and 0.871 on anomalies of 3 channels or fewer; the Glo
 reading the file: the 0/1 answer is in the `anomaly` column, while `label` holds other tags (a2, a3, a4). The reader now
 uses `anomaly`; the method is unchanged. Segment counts match the paper (test 416 normal and 113 anomalous).
 Two channels have almost no normal training segments (CADC0886 5, CADC0890 3; 6 test segments in all): kept as they are.
+
+**Results (run once, 2026-12-07): PASS.** 529 test segments, 113 anomalous.
+
+| Method | AUC-PR | AUC-ROC | Learned from |
+|---|---|---|---|
+| **ChronoScope** | **0.890** (95% CI 0.843 to 0.931) | 0.959 | segments known to be normal |
+| GlobalSTD idea | 0.246 (guessing: 0.214) | - | segments known to be normal |
+| Paper: MO-GAAL, its best unsupervised (our bar) | 0.779 | 0.865 | apparently all training segments, unsorted |
+| Paper: OCSVM / the same, normal segments only | 0.659 / 0.762 | 0.787 / 0.815 | all, unsorted / normal only |
+| Paper: FCNN, its best supervised | 0.979 | 0.989 | normal and anomalous examples |
+
+1. Above 0.779: yes, the whole CI is. 2. Beats the GlobalSTD idea: yes, by 0.644 (CI 0.569 to 0.701). That is a weak
+opponent here: it is barely better than guessing.
+
+At the planned alarm level: 91 of 113 anomalies found, 20 false alarms in 416 normal segments (precision 0.82,
+recall 0.81, F1 0.81). Per channel 0.67 to 1.00, weakest on CADC0894 and CADC0892 (5 and 7 anomalies).
+
+**The catch (extra checks after the run; verdict unchanged).** Ours was told which training segments are normal. The
+paper's unsupervised methods apparently were not, and it reports that one of them (OCSVM) does better when told.
+**Given the unsorted training set, ours drops to 0.541 (CI 0.451 to 0.630), below the paper's KNN at 0.658.** So
+this does not show that ours is the better algorithm; it shows that it works well with clean normal data, which an
+operator can supply. The closest like-for-like number in the paper is OCSVM on normal segments, 0.762.
+
+**Other limits:** supervised methods do better; the segments are cut out in advance and split at random, so similar
+moments may be in training and test; nothing here measures false alarms on a live stream (EXP-015 still stands).
+
+Files: `E:/ESA-AD/exp018/` (not in git).
 
 ---
 
