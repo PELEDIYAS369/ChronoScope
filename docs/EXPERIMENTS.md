@@ -14,7 +14,7 @@ Format: most recent experiments at the top. Number them sequentially
 ## EXP-016: ESA-Mission3 with its status words turned into 0/1
 
 **Date:** 2026-12-07
-**Status:** PLANNED. Pushed before any event was scored. Requested by Utsav after EXP-014 got no
+**Status:** COMPLETE: FAIL, "could not separate them". Plan pushed before any event was scored. Requested by Utsav after EXP-014 got no
 verdict. A new experiment, not a rerun of EXP-014.
 
 **Question:** on status channels turned into 0/1, does the frozen EXP-012 method still put an
@@ -52,7 +52,27 @@ includes later data); channel flags at 3.29; 60 quiet test windows.
 
 **Procedure:** run once, report every number.
 
-**Results:** pending.
+**Results (run once, 2026-12-07): FAIL, reported as "could not separate them".** The method found
+an affected channel in all 4 test anomalies, and so did GlobalSTD.
+
+| Top-3 hits | Events | Chance | **Method** | GlobalSTD | GlobalSTD, no floor | Usual suspects |
+|---|---|---|---|---|---|---|
+| **Test anomalies (verdict)** | 4 | 1.3 | **4** | 4 | 4 | 1 |
+| Test rare events | 15 | 2.3 | 15 | 13 | 11 | 1 |
+| Reference anomalies | 4 | 1.2 | 4 | 4 | 4 | 4 |
+| Reference rare events | 10 | 1.6 | 10 | 10 | 8 | 1 |
+
+1. Beats chance: yes, p = 0.0096, just under 0.01 (4 of 4 is the most possible).
+2. Beats GlobalSTD: **no**, identical (difference 0). Test rare events: 15 vs 13, 95% CI of the
+   difference 0 to +33 points, not conclusive.
+
+**Flags at 3.29:** test anomalies 10 right, 1 wrong, 1 missed; test rare events 15 right, 13
+wrong, 0 missed; none in 60 quiet windows.
+
+**Reading it:** 33 of 33 events, so turning states into 0/1 works, but Mission3's events are
+easy: a channel that rarely flips, flips. The simple method does that nearly as well.
+Not evidence that ChronoScope is better; evidence that it can handle status channels.
+File: `E:/ESA-AD/exp016/result.json` (not in git).
 
 ---
 
@@ -214,7 +234,8 @@ GlobalSTD would score zero on any channel that never changed in the reference ha
 "beating" it would be an artefact. Leaving Mission3's events unscored also keeps it
 clean for a method designed for status channels, with its own plan.
 
-**Limit this exposes:** ChronoScope's channel-finding works on numeric telemetry only.
+**Limit this exposes:** ChronoScope's channel-finding works on numeric telemetry only. (Later the
+same day: EXP-016 tries the words as 0/1.)
 
 ---
 
