@@ -11,6 +11,11 @@ from src.chronoscope.pilot.store import Store
 A, B = pd.Timestamp("2026-01-01"), pd.Timestamp("2026-01-02")
 
 
+@pytest.fixture(autouse=True)
+def no_waiting(monkeypatch):
+    monkeypatch.setattr(so.time, "sleep", lambda s: None)
+
+
 class Resp:
     def __init__(self, body, status=200):
         self.status_code, self.body, self.headers = status, body, {}
@@ -127,7 +132,7 @@ def test_secrets_need_https_and_a_set_variable(monkeypatch):
                                         (requests.ConnectionError("s3cret"), "cannot reach")])
 def test_http_problems_are_explained_without_the_secret(answer, msg):
     with pytest.raises(PilotError, match=msg) as e:
-        so._call(Session(answer), "GET", "https://me:s3cret@x/y")
+        so._call(Session(answer, answer, answer), "GET", "https://me:s3cret@x/y")
     assert "s3cret" not in str(e.value)
 
 
@@ -178,7 +183,7 @@ def test_ingest_from_a_server_continues_after_a_complete_fetch(tmp_path, monkeyp
     def page(t):
         return Resp({"parameter": [_pv(t, type="FLOAT", floatValue=1)]})
 
-    broken = Session(page("2026-01-01T12:00:00Z"), Resp("", 500))
+    broken = Session(page("2026-01-01T12:00:00Z"), *[Resp("", 500)] * 3)
     with pytest.raises(PilotError):
         so.ingest(cfg, st, session=broken)
     full = Session(page("2026-01-01T12:00:00Z"), page("2026-01-01T12:00:00Z"))
@@ -231,3 +236,12 @@ def test_long_status_codes_stay_apart(tmp_path):
     st.meta["status"] = ["mode"]
     st.append({"mode": pd.Series([16777216, 16777217], index=[A, B])})
     assert st.load("mode")[1].tolist() == ["16777216", "16777217"]
+
+
+def test_a_passing_server_error_is_tried_again():
+    s = Session(Resp("oops", 500), Resp("oops", 503), Resp({"ok": 1}))
+    assert so._call(s, "GET", "https://x/y").json() == {"ok": 1}
+    s = Session(Resp("no", 401))
+    with pytest.raises(PilotError):
+        so._call(s, "GET", "https://x/y")
+    assert len(s.calls) == 1

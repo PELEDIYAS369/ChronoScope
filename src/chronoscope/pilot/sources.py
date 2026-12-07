@@ -15,6 +15,7 @@ import csv
 import io
 import json
 import os
+import time
 from typing import Iterator
 from urllib.parse import quote, urlparse
 
@@ -28,6 +29,7 @@ Batch = dict[str, pd.Series]
 OVERLAP = pd.Timedelta(days=1)  # satellites often send stored data hours later, so look this far back ...
 LOOK_BACK = pd.Timedelta(hours=1)  # ... but only this often, to spare the team's server
 SHORT_OVERLAP = pd.Timedelta(minutes=10)
+RETRY_WAITS = (1, 3)  # seconds; Yamcs now and then answers 500 to a request that works the next time
 PENDING = 200_000  # samples kept in memory before they are stored
 
 
@@ -88,11 +90,15 @@ def _call(session, method: str, url: str, **kw):
     import requests
 
     host = urlparse(url).netloc.split("@")[-1]
-    try:
-        # no redirects: one could carry the secret to another server
-        resp = session.request(method, url, timeout=60, allow_redirects=False, **kw)
-    except requests.RequestException as e:
-        raise PilotError(f"cannot reach {host}: {type(e).__name__}") from None
+    for wait in (*RETRY_WAITS, None):  # all calls only read, so repeating one is safe
+        try:
+            # no redirects: one could carry the secret to another server
+            resp = session.request(method, url, timeout=60, allow_redirects=False, **kw)
+        except requests.RequestException as e:
+            raise PilotError(f"cannot reach {host}: {type(e).__name__}") from None
+        if resp.status_code not in (500, 502, 503, 504) or wait is None:
+            break
+        time.sleep(wait)
     if resp.status_code in (401, 403):
         raise PilotError(f"{host} refused access ({resp.status_code}): check the token or password")
     if resp.status_code != 200:
