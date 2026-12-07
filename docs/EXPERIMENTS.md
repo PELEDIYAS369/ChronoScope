@@ -32,6 +32,14 @@ geomagnetic storms? EXP-009 alone could not exclude an effect of up to ~3x.
 - Reading: CI above 1 = storms raise resets; CI below 1 = fewer; otherwise no
   detectable effect, and the upper limit is the largest effect not ruled out.
 
+**Addendum 2026-12-07 (before any new satellite's storm results):** counter-only
+checks (SharjahSat-1 on a partial download) show scheduled reboots: KSU-CubeSat
+(`uptime`) after ~24 h (394 of its 865 resets in gaps <= 12 h fall at 23.9-25 h),
+SharjahSat-1 (`restart_count`) after ~48 h. Scheduled reboots cannot respond to
+storms and pull the ratio towards 1. The primary analysis is unchanged. One extra
+secondary analysis: drop resets whose estimated run length (last uptime + time to
+the next boot) is 23.5-25 h (KSU) or 47-49 h (SharjahSat-1). Same exposure.
+
 **Results:** pending.
 
 ---
