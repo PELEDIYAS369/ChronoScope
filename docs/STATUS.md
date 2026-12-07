@@ -5,6 +5,7 @@
 1. **More missions:** test until results hold across spacecraft. *In progress:* ESA
    Missions 1 and 2 passed (2 is a small sample); Mission3 planned (EXP-014).
 2. **Detection:** find anomalies automatically, cut false alarms, test fairly again.
+   *First try failed* (EXP-015): no better than a tuned simple threshold.
 3. **Pilot:** a real CubeSat team, live telemetry.
 4. **Paper** and outside review.
 5. **Product:** reliability, security, docs, easy interface.
@@ -15,8 +16,8 @@ Every test: commit a dated plan first, run once, report failures too.
 
 Updated 2026-12-07. Big picture: docs/ROADMAP.md.
 
-1. **Open a pull request into main** from `claude/project-thread-r11cte` (EXP-013).
-2. *Optional, weak test:* tell Claude whether to download `ESA-Mission3.zip` (3.73 GB,
+1. **Open a pull request into main** from `claude/project-thread-r11cte` (EXP-013 to EXP-015).
+2. *Optional, weak test:* type "yes, download Mission3" to let Claude download `ESA-Mission3.zip` (3.73 GB,
    https://zenodo.org/records/12528696) for EXP-014.
 3. *No rush (see docs/ROADMAP.md):* ask a lawyer about the GPL/AGPL licenses,
    plan the company registration, start looking for a co-founder.
@@ -29,6 +30,8 @@ When done, say in the chat: "read STATUS.md and let's continue."
 ---
 
 **Last updated:** 2026-12-07
+**EXP-015 COMPLETE (2026-12-07): FAIL.** Automatic detection on ESA-Mission1's unseen 7 years: 34 of 55 anomalies and 19 of 36 rare events found, 18 false alarms in 84 months (0.21 a month). Two of three goals met, but F0.5 0.707 only ties a tuned GlobalSTD threshold (0.700; difference 95% CI -0.120 to +0.146), and on ESA-Mission2 it loses (0.946 vs 0.990). See DEC-020: no retuning on these data. 599 tests passing.
+
 **EXP-013 COMPLETE (2026-12-07): PASS, small sample.** The frozen EXP-012 method, not retuned, on a second spacecraft (ESA-Mission2): an affected channel in the top 3 for 5 of 6 test anomalies, vs 1.4 by chance and 1 for GlobalSTD. Weaker on a larger secondary sample: 19 of 25 vs 14 for GlobalSTD (17 when run ESA's way), not conclusive. Next: write-up and pilots (docs/ROADMAP.md).
 
 **EXP-012 COMPLETE (2026-12-07): PASS.** On 55 unseen ESA-Mission1 anomalies, ChronoScope put an affected channel in its top 3 for 51 (93%), vs 18.9 by chance and 32 for GlobalSTD (+34.5 points, 95% CI +21.8 to +47.3). Method frozen and pushed before the single test run (DEC-019). Limits: needs the event time; affected channel, not root cause; one mission; on few-channel events a "usual suspects" guess does as well (21 vs 19 of 23). 589 tests passing. 
@@ -52,7 +55,7 @@ When done, say in the chat: "read STATUS.md and let's continue."
 **Phase:** Phase 3 (production integration). Phase 1 (foundation) and Phase 2 (causal engine) complete; explanation generator + performance optimization done; audit-chain and REST API remaining.
 
 **Codebase health:**
-- 589 tests passing (2026-12-07); GitHub Actions workflow on main
+- 599 tests passing (2026-12-07); GitHub Actions workflow on main
 - HAPI ingester column mapping verified (DEC-005)
 - Corpus storage layer implemented, unit-tested, AND populated with real data (DEC-004 fully executed)
 - **Historical DSCOVR corpus built: 271.4M MAG rows + 1.38M plasma rows across 3,601 days (2016-07-27 -> 2026-06-05), zero failed days**

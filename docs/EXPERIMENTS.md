@@ -14,7 +14,7 @@ Format: most recent experiments at the top. Number them sequentially
 ## EXP-015: Automatic anomaly detection on ESA-Mission1
 
 **Date:** 2026-12-07
-**Status:** FROZEN. The plan was written before any EXP-015 code was written or run.
+**Status:** COMPLETE: FAIL (2 of 3 conditions met). The plan was written before any EXP-015 code was written or run.
 
 **Question:** without being told when anything happened, can ChronoScope raise alarms on
 ESA-Mission1 with fewer false alarms than GlobalSTD at useful recall?
@@ -86,7 +86,34 @@ references from earlier years only: F0.5 0.88, 26 of 39 anomalies, 0.04 false al
 month (thresholds still tuned on it). The one-channel rule matters almost only in 2000,
 when one channel spiked repeatedly. About 60 settings families were tried on development.
 
-**Results:** pending.
+**Results (test half, run once, 2026-12-07): FAIL.**
+
+| Test half, 84 months | F0.5 | F0.5, anomalies only | Anomalies | Rare | False alarms/month | TNR |
+|---|---|---|---|---|---|---|
+| **Method** | **0.707** | 0.646 | **34/55** | **19/36** | 0.21 | 0.9999 |
+| B1 3 SD | 0.001 | 0.001 | 54/55 | 29/36 | 764 | 0.620 |
+| B1 5 SD | 0.006 | 0.004 | 51/55 | 25/36 | 163 | 0.838 |
+| B1t (25 SD) | 0.700 | **0.838** | 28/55 | 1/36 | **0.00** | 1.0000 |
+| B1 + agreement (extra) | 0.670 | 0.697 | 34/55 | 10/36 | 0.06 | 0.826 |
+
+1. Beats the best baseline: **NO.** +0.006 over B1t (95% CI -0.120 to +0.146).
+2. At most 4 false alarms a month: yes, 0.21 (18 in 7 years).
+3. At least half of the anomalies: yes, 34 of 55 (62%).
+
+**Reading it:** a simple threshold, once tuned, is as good on this score, and better on
+anomalies alone. The method found everything B1t found plus 24 more events (6 anomalies,
+18 rare), at the price of 18 false alarms; F0.5 rewards precision, so they cancel. It is far
+better than GlobalSTD at ESA's thresholds, but tuning the threshold explains that. Events
+touching 3 channels or fewer remain the weak spot: 5 of 23 anomalies (B1t 1).
+
+**Overfitting:** 0.916 on development, 0.707 on test; false alarms 0.05 to 0.21 a month.
+
+**Secondary, ESA-Mission2 (frozen method, run once): worse than B1t.** F0.5 0.946 vs 0.990
+(difference -0.044, 95% CI -0.062 to -0.027); anomalies 2 of 6 vs 1; rare events 356 of 356
+vs 343; 1.14 false alarms a month vs 0.
+
+**Not claimed:** that ChronoScope detects anomalies better than a tuned simple threshold.
+Deep-learning detectors were not compared. Files: `E:/ESA-AD/exp015/` (not in git).
 
 ---
 

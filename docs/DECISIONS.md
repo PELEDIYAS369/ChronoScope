@@ -6,6 +6,31 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-020: Detection is not a ChronoScope strength yet; do not retune on the same data
+
+**Date:** 2026-12-07
+
+**Status:** Accepted
+
+**Context:** EXP-015 failed: our detector tied a tuned GlobalSTD threshold on ESA-Mission1 and
+lost to it on ESA-Mission2.
+
+**Decision:**
+- Keep `src/chronoscope/spacecraft/detect.py` as a working alarm (0.2 to 1.1 false alarms a
+  month), and describe it as "on par with a tuned simple threshold", never as better.
+- The test halves of Missions 1 and 2 are used up for detection. A new detector needs a new
+  plan and data it has not been scored on.
+- Lead with what passed: pointing to an affected channel once an event is known
+  (EXP-012/013).
+
+**Alternatives considered:**
+- *Adjust the thresholds and rerun:* rejected, that is tuning on the test.
+- *Report only the win over GlobalSTD at 3 and 5 SD:* rejected, misleading.
+
+**Consequences:** roadmap step 2 is not done.
+
+---
+
 ## DEC-019: Rank affected channels by rarity against their own nominal history
 
 **Date:** 2026-12-07
