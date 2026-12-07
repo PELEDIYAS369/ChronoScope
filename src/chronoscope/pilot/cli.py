@@ -101,6 +101,7 @@ def _run(args: argparse.Namespace) -> None:
     if args.cmd == "check":
         _check(store, args.json)
     elif args.cmd in ("rank", "report"):
+        from src.chronoscope.pilot.hints import hints
         from src.chronoscope.pilot.ranking import rank
         from src.chronoscope.pilot.report import LIMITS, explanation, write_report
 
@@ -110,6 +111,8 @@ def _run(args: argparse.Namespace) -> None:
             print(f"{i:>3}. {x.channel:<32} score {x.score:6.2f}{' unusual' if x.flagged else '        '}  {x.detail}")
         for w in r.warnings:
             print(f"Warning: {w}")
+        for h in hints(store, r):
+            print(f"Hint: {h}")
         print(LIMITS[0])
         if args.cmd == "report":
             md, page = write_report(store, r, args.out or args.store / "reports")

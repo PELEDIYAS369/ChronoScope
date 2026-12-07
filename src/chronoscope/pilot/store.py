@@ -54,7 +54,7 @@ class Store:
     # -- writing ------------------------------------------------------------- #
 
     def configure(self, cfg: PilotConfig) -> None:
-        for k in ("name", "units", "status", "numeric", "limits", "known_events"):
+        for k in ("name", "units", "status", "numeric", "limits", "groups", "known_events"):
             self.meta[k] = getattr(cfg, k)
         self.save()
 

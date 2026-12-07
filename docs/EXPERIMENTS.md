@@ -11,6 +11,178 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-018: One-channel anomaly detection, tested on OPS-SAT
+
+**Date:** 2026-12-07
+**Status:** COMPLETE: PASS, with an advantage over the published methods (see "The catch"). Plan written before any
+EXP-018 code, when the test data were not on this PC.
+
+**Question:** can a method that learns each channel's normal *shapes* tell abnormal stretches of a single
+channel from normal ones? EXP-015's weak spot was anomalies touching 1 to 3 channels (5 of 23 found).
+
+**Test data:** OPS-SAT-AD v1 (Zenodo 12588359, `segments.csv`, 17,970,946 bytes, md5
+1f4b6ffd0359efac96a6698ff557e0f9), real telemetry of ESA's OPS-SAT CubeSat: 9 channels cut into about 2,100
+segments, each labelled normal or anomalous, with a fixed train/test split (test: 529 segments, 113 anomalous).
+v1 because the published scores were computed on it. A new spacecraft, never seen by us.
+ESA-Mission3 was considered and dropped: it has status words and 8 anomalies.
+
+**Idea:** summarise a segment by shape features (level, spread, extremes, jumps, roughness, skew, tails,
+trend), convert each to its rank among **normal training segments of the same channel**, and score how far
+the whole set lies from them. Segment length and duration are not used: they may reflect how people cut
+the data.
+
+**Developed on Mission1 before 2007 only:** labelled stretches of target channels against random unlabelled
+stretches of the same channel and length. Chosen there by average precision (AUC-PR): the feature list and the
+way features are combined (largest rarity, sum of rarities, Mahalanobis distance, distance to nearest
+neighbours). Mission1 from 2007, Mission2 and OPS-SAT are not used.
+
+**Test:** reference = OPS-SAT's normal training segments. Anomalous training segments are not used at all.
+Every test segment gets one score. Run once.
+
+**Pass rule:** test AUC-PR, with its bootstrap 95% CI (10,000, seed 18, resampling segments), must lie **above
+0.779**, the best of the 23 unsupervised methods in the OPS-SAT-AD paper (arXiv 2407.04730, MO-GAAL). And it must
+beat GlobalSTD's idea on the same segments (largest distance from the channel's normal training mean, in
+SDs): paired bootstrap CI of the difference above 0.
+
+**Also reported, no effect on the verdict:** AUC-ROC; precision, recall and F1 with an alarm level that 5% of normal
+training segments exceed (scored leaving each one out); results per channel; the paper's supervised methods (best AUC-PR 0.979).
+
+**Said in advance:**
+- We learn from segments known to be normal. If the paper's unsupervised methods were given the mixed training set,
+  ours has an advantage; we have not confirmed which they used.
+- The segments are already cut out. Passing would NOT mean ChronoScope can watch a live stream with few
+  false alarms: that was EXP-015's question, and it stays failed.
+- Mission1's channels are sampled differently from OPS-SAT's, so tuning may transfer badly.
+
+**Procedure:** push this plan; develop; push the freeze record; with Utsav's yes, download, check the md5, run once.
+
+**FREEZE RECORD, 2026-12-07 (OPS-SAT not downloaded yet):** `src/chronoscope/spacecraft/segment_shape.py`. Eleven
+features (mean, SD, minimum, maximum, range, largest and mean step, SD of the second difference, skew,
+kurtosis, trend), combined by the mean distance to the 5 nearest normal segments, divided by the channel's own
+typical distance. On Mission1 before 2007 (tuned on it, not evidence; 598 abnormal and 2,392 normal
+stretches): AUC-PR 0.863, and 0.871 on anomalies of 3 channels or fewer; the GlobalSTD idea 0.527 and 0.245.
+20 settings were tried (0.72 to 0.863). Nearest-neighbour distance is a standard technique; the paper's own KNN got
+0.658 on OPS-SAT with other features, so a pass is far from certain.
+
+**Addendum, 2026-12-07 (before anything was scored):** Utsav said yes and the file's md5 matches. The first start stopped while
+reading the file: the 0/1 answer is in the `anomaly` column, while `label` holds other tags (a2, a3, a4). The reader now
+uses `anomaly`; the method is unchanged. Segment counts match the paper (test 416 normal and 113 anomalous).
+Two channels have almost no normal training segments (CADC0886 5, CADC0890 3; 6 test segments in all): kept as they are.
+
+**Results (run once, 2026-12-07): PASS.** 529 test segments, 113 anomalous.
+
+| Method | AUC-PR | AUC-ROC | Learned from |
+|---|---|---|---|
+| **ChronoScope** | **0.890** (95% CI 0.843 to 0.931) | 0.959 | segments known to be normal |
+| GlobalSTD idea | 0.246 (guessing: 0.214) | - | segments known to be normal |
+| Paper: MO-GAAL, its best unsupervised (our bar) | 0.779 | 0.865 | apparently all training segments, unsorted |
+| Paper: OCSVM / the same, normal segments only | 0.659 / 0.762 | 0.787 / 0.815 | all, unsorted / normal only |
+| Paper: FCNN, its best supervised | 0.979 | 0.989 | normal and anomalous examples |
+
+1. Above 0.779: yes, the whole CI is. 2. Beats the GlobalSTD idea: yes, by 0.644 (CI 0.569 to 0.701). That is a weak
+opponent here: it is barely better than guessing.
+
+At the planned alarm level: 91 of 113 anomalies found, 20 false alarms in 416 normal segments (precision 0.82,
+recall 0.81, F1 0.81). Per channel 0.67 to 1.00, weakest on CADC0894 and CADC0892 (5 and 7 anomalies).
+
+**The catch (extra checks after the run; verdict unchanged).** Ours was told which training segments are normal. The
+paper's unsupervised methods apparently were not, and it reports that one of them (OCSVM) does better when told.
+**Given the unsorted training set, ours drops to 0.541 (CI 0.451 to 0.630), below the paper's KNN at 0.658.** So
+this does not show that ours is the better algorithm; it shows that it works well with clean normal data, which an
+operator can supply. The closest like-for-like number in the paper is OCSVM on normal segments, 0.762.
+
+**Other limits:** supervised methods do better; the segments are cut out in advance and split at random, so similar
+moments may be in training and test; nothing here measures false alarms on a live stream (EXP-015 still stands).
+
+Files: `E:/ESA-AD/exp018/` (not in git).
+
+---
+
+## EXP-017: Was it triggered by a command? (first "cause hint")
+
+**Date:** 2026-12-07
+**Status:** COMPLETE: PASS by the plan's rule, but the Mission2 part is weaker than its headline number (see "The
+catch"). Plan written before any EXP-017 code, before Mission2's telecommands were looked at.
+
+**Question:** does "an unusual telecommand was sent just before" separate ESA's Rare Events (unusual
+but expected) from Anomalies? If so, it is a useful first hint about what kind of event it is.
+
+**What this cannot show:** the true cause. ESA publishes no causes (its Class names are
+anonymised), and a command just before an event need not have caused it. Only operators'
+cause labels, so a pilot, can validate that.
+
+**Not pristine:** EXP-008 already looked at all Mission1 events (a command in the 30 min before:
+54 of 74 Rare Events, 19 of 106 Anomalies), so Mission1 is expected to work. **Mission2 is the
+real test.** Mission3 has no telecommands.
+
+**Rule:** in the window from W before the event's labelled start to 5 min after, take the
+telecommands sent. Each has a base rate: the share of random reference windows of that length
+containing it. The window's surprise is the share of those windows whose rarest command is at
+least as rare as this window's (no command: 1; a command never seen in them counts as rarest).
+**Command-linked** if surprise <= alpha. The reference is 5,000 random windows (seed 17) in the
+mission's own first half, at least 2 h from any label; event categories are not used in it.
+
+**Tuned on Mission1 before 2007 only:** W in {5, 15, 30, 60, 120} min, alpha in {0.01, 0.02, 0.05, 0.1,
+0.2, 0.5}; best balanced accuracy, ties to the smaller alpha, then the smaller W.
+
+**Test sets, each run once:** (1) Mission1 from 2007 (55 anomalies, 36 rare); (2) Mission2, all events
+(31 anomalies, 613 rare), since nothing is tuned there; its reference is its part before
+2001-10-01, so for its earlier events the base rates come partly from later data.
+
+**Score:** balanced accuracy of "command-linked means Rare Event, otherwise Anomaly". The base-rate
+baseline (always the same answer) scores 0.5 exactly. Plain accuracy is not used: on Mission2 always
+saying "Rare Event" is 95% right.
+
+**Pass rule:** on BOTH sets, the 95% CI of balanced accuracy lies above 0.5. The bootstrap (10,000,
+seed 17) resamples event Classes within each category, because events of one Class repeat
+("unknown" classes count as one Class per event).
+
+**Also reported, no effect on the verdict:** both rates; Fisher's exact test; EXP-008's plain rule (any
+command in 30 min); Mission2 by half; plain accuracy next to the majority answer.
+
+**Other hints, outputs only, not validated here:** which affected channels moved first, with an
+uncertainty range (EXP-008 and EXP-010 found order no guide to the labelled channel), and grouping by
+subsystem. They will be marked unvalidated wherever shown.
+
+**Status channels (checked today, no test):** Mission1 and Mission2 have few-valued or word channels that
+earlier tests did not use, but none is a target and none has a single label, so there is no answer
+key. A better status-data test needs a pilot's data.
+
+**Procedure:** push this plan; tune; push the freeze record; run each set once; report everything.
+
+**FREEZE RECORD, 2026-12-07 (before either test set was run):** `src/chronoscope/spacecraft/command_hint.py`,
+**W = 15 min, alpha = 0.01**. On the tuning data (not evidence): 35 of 42 Rare Events and 1 of 63 Anomalies
+command-linked, balanced accuracy 0.909. All 30 settings scored 0.80 to 0.91, so the choice matters little.
+
+**Results (each set run once, 2026-12-07): PASS on both sets.**
+
+| Test set | Rare Events linked | Anomalies linked | **Balanced accuracy** | 95% CI | Any command in 30 min |
+|---|---|---|---|---|---|
+| Mission1 from 2007 | 31 of 36 | 2 of 55 | **0.912** | 0.762 to 0.969 | 0.844 |
+| Mission2, all | 567 of 613 | 3 of 31 | **0.914** | 0.822 to 0.959 | 0.499 |
+| -- Mission2 from 2001-10 only | 328 of 356 | 2 of 6 | 0.794 | 0.577 to 0.963 | - |
+| -- Mission2 before 2001-10 only | 239 of 257 | 1 of 25 | 0.945 | 0.877 to 0.979 | - |
+
+Always the same answer scores 0.5. Fisher's p < 1e-15 on both sets. Plain accuracy: Mission1 92.3% (always
+"Anomaly": 60.4%); Mission2 92.4% (always "Rare Event": 95.2%, so there the hint loses on plain accuracy).
+
+**The catch (found after the run, by an extra check; verdict unchanged).** The reference leaves out labelled
+times, as planned. For Mission2's earlier events that means their own times were removed from
+"normal", so the commands that go with them look rarer than they are: the 0.945, and so the 0.914, are
+too favourable. With nothing left out, Mission1 keeps 0.903 but **Mission2 falls to 0.567 (CI 0.499 to
+0.623)**. So:
+- the fair Mission2 number is the later half, 0.794, with only 6 anomalies;
+- on Mission2 the hint needs the operator's list of past events. On Mission1 it does not.
+
+**Other limits:** engineers may have called an event "rare" partly because they knew a command was sent;
+then the hint repeats their reasoning rather than adding to it. A few commands repeat (one is behind 388
+Mission2 events). And it is co-occurrence: **not evidence of the cause.**
+
+**Reading it:** when no unusual command came before, an event is more likely a true anomaly: a useful hint, not a
+diagnosis. Files: `E:/ESA-AD/exp017/` (not in git).
+
+---
+
 ## EXP-016: ESA-Mission3 with its status words turned into 0/1
 
 **Date:** 2026-12-07
