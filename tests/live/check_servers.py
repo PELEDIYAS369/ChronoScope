@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import traceback
 from pathlib import Path
 
 import numpy as np
@@ -25,6 +26,13 @@ from src.chronoscope.pilot.cli import main
 from src.chronoscope.pilot.store import Store
 
 TMP = Path(tempfile.mkdtemp())
+
+
+def say(*words, level="notice"):
+    """Print as a GitHub annotation, which can be read without signing in."""
+    text = " ".join(map(str, words)).replace("%", "%25").replace("
+", "%0A")
+    print(f"::{level}::{text[-3500:]}", flush=True)
 
 
 def wait(what, seconds=180):
@@ -63,7 +71,7 @@ def influx():
     assert main(["ingest", "--store", str(TMP / "i"), "--config", str(cfg)]) == 0
     st = Store(TMP / "i")
     kinds = {c: (st.load(c)[0], len(st.load(c)[1])) for c in st.channels}
-    print(kinds)
+    say(kinds)
     assert kinds["eps.volt"] == ("numeric", len(idx)) and kinds["obc.mode"] == ("status", len(idx)), kinds
     from src.chronoscope.pilot.ranking import rank
     top = [x.channel for x in rank(st, at).ranked[:2]]
@@ -77,7 +85,7 @@ def grafana():
                          env={**os.environ, "CHRONOSCOPE_HOOK_TOKEN": token})
     try:
         api, login = "http://localhost:3000", ("admin", "admin")
-        print("Grafana", wait(lambda: requests.get(f"{api}/api/health", timeout=5).json())["version"])
+        say("Grafana", wait(lambda: requests.get(f"{api}/api/health", timeout=5).json())["version"])
         wait(lambda: requests.post("http://localhost:8787/grafana", timeout=5).status_code == 401)
         point = {"name": "chronoscope", "type": "webhook", "settings": {
             "url": "http://localhost:8787/grafana", "httpMethod": "POST",
@@ -86,22 +94,22 @@ def grafana():
         body = {"alert": alert, "receivers": [{"name": "chronoscope", "grafana_managed_receiver_configs": [
             {**point, "uid": "", "disableResolveMessage": False, "secureSettings": {}}]}]}
         r = requests.post(f"{api}/api/alertmanager/grafana/config/api/v1/receivers/test", json=body, auth=login, timeout=60)
-        print(r.status_code, json.dumps(r.json())[:600])
+        say(r.status_code, json.dumps(r.json())[:600])
         wait(lambda: w.marked(Store(TMP / "g")), 30)
-        print("marked", w.marked(Store(TMP / "g")))
+        say("marked", w.marked(Store(TMP / "g")))
     finally:
         p.terminate()
 
 
 def yamcs():
     base = "http://localhost:8090"
-    print("Yamcs", wait(lambda: requests.get(f"{base}/api", timeout=5).json()).get("yamcsVersion"))
+    say("Yamcs", wait(lambda: requests.get(f"{base}/api", timeout=5).json()).get("yamcsVersion"))
     inst = wait(lambda: [i["name"] for i in requests.get(f"{base}/api/instances", timeout=5).json()["instances"]
                          if i.get("state") == "RUNNING"])[0]
     names = [p["qualifiedName"] for p in requests.get(f"{base}/api/mdb/{inst}/parameters", params={"limit": 500},
                                                       timeout=30).json()["parameters"]]
     names = [n for n in names if n.startswith("/YSS/SIMULATOR/")]
-    print(inst, len(names), names[:5])
+    say(inst, len(names), names[:5])
     src = {"type": "yamcs", "url": base, "instance": inst, "parameters": names[:60], "alarms": "WATCH"}
     start = pd.Timestamp.now("UTC").tz_localize(None) - pd.Timedelta(hours=1)
 
@@ -113,11 +121,11 @@ def yamcs():
         return n if sum(n.values()) > 1200 else None
 
     n = wait(got, 300)
-    print("samples", sum(n.values()), "from", len(n), "parameters", list(n.items())[:8])
+    say("samples", sum(n.values()), "from", len(n), "parameters", list(n.items())[:8])
     raw = wait(lambda: requests.get(f"{base}/api/archive/{inst}/alarms", timeout=10).json().get("alarms"), 200)
-    print("alarm as sent:", json.dumps(raw[0])[:700])
+    say("alarm as sent:", json.dumps(raw[0])[:700])
     found = yamcs_alarms(src, start, so.now() + pd.Timedelta(minutes=1))
-    print("alarms read:", found[:3])
+    say("alarms read:", found[:3])
     assert found
     # through the command line, as a team would
     cfg = TMP / "y.yaml"
@@ -128,5 +136,9 @@ def yamcs():
 
 
 if __name__ == "__main__":
-    {"influx": influx, "grafana": grafana, "yamcs": yamcs}[sys.argv[1]]()
-    print("OK")
+    try:
+        {"influx": influx, "grafana": grafana, "yamcs": yamcs}[sys.argv[1]]()
+        say("OK")
+    except BaseException:
+        say(traceback.format_exc(), level="error")
+        raise
