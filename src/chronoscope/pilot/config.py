@@ -1,0 +1,109 @@
+"""Pilot mapping file (YAML or JSON): where the telemetry is and how to read it. See docs/PILOT_QUICKSTART.md."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from fnmatch import fnmatchcase
+from pathlib import Path
+
+import pandas as pd
+
+
+class PilotError(Exception):
+    """A problem the user can fix; the CLI prints it without a traceback."""
+
+
+_FILE = {"path", "layout", "time_column", "time_format", "timezone", "channel_column", "value_column",
+         "delimiter", "skip_rows", "missing"}
+_SOURCE_KEYS = {
+    "csv": _FILE,
+    "parquet": _FILE,
+    "satnogs": {"frames", "norad", "decoder", "start"},
+    "influxdb": {"url", "version", "org", "bucket", "database", "measurements", "channel_tags", "token_env",
+                 "user_env", "password_env", "start", "chunk_days"},
+    "yamcs": {"url", "instance", "parameters", "token_env", "user_env", "password_env", "start"},
+}
+_NEEDED = {"csv": {"path", "time_column"}, "parquet": {"path"}, "satnogs": {"decoder"},
+           "influxdb": {"url", "measurements", "start"}, "yamcs": {"url", "instance", "parameters", "start"}}
+_CHANNEL_KEYS = {"include", "exclude", "units", "status", "numeric", "limits"}
+
+
+def utc(value) -> pd.Timestamp:
+    """Any timestamp as naive UTC (naive input is taken as UTC)."""
+    try:
+        t = pd.Timestamp(value)
+    except (ValueError, TypeError) as e:
+        raise PilotError(f"cannot read the time {value!r}; write it like 2026-03-01T12:00:00Z") from e
+    if t is pd.NaT:
+        raise PilotError("a time is empty")
+    return t.tz_convert("UTC").tz_localize(None) if t.tzinfo else t
+
+
+def _only(d: dict, allowed: set, where: str) -> None:
+    if not isinstance(d, dict):
+        raise PilotError(f"{where} must be a list of 'key: value' settings")
+    extra = set(d) - allowed
+    if extra:
+        raise PilotError(f"unknown setting in {where}: {', '.join(sorted(map(str, extra)))} "
+                         f"(allowed: {', '.join(sorted(allowed))})")
+
+
+@dataclass
+class PilotConfig:
+    name: str
+    source: dict
+    base: Path
+    include: list[str] = field(default_factory=lambda: ["*"])
+    exclude: list[str] = field(default_factory=list)
+    units: dict[str, str] = field(default_factory=dict)
+    status: list[str] = field(default_factory=list)
+    numeric: list[str] = field(default_factory=list)
+    limits: dict[str, list] = field(default_factory=dict)
+    known_events: list[list[str]] = field(default_factory=list)
+
+    def wants(self, channel: str) -> bool:
+        return (any(fnmatchcase(channel, p) for p in self.include)
+                and not any(fnmatchcase(channel, p) for p in self.exclude))
+
+    def path(self, p: str) -> Path:
+        """Paths in the file are relative to the file."""
+        return Path(p) if Path(p).is_absolute() else self.base / p
+
+
+def load_config(path: str | Path) -> PilotConfig:
+    path = Path(path)
+    if not path.exists():
+        raise PilotError(f"config file not found: {path}")
+    text = path.read_text(encoding="utf-8-sig")
+    try:
+        if path.suffix.lower() == ".json":
+            raw = json.loads(text)
+        else:
+            from ruamel.yaml import YAML
+            raw = YAML(typ="safe").load(text)
+    except Exception as e:
+        raise PilotError(f"{path} is not valid: {e}") from e
+    _only(raw, {"name", "source", "channels", "known_events"}, str(path))
+    src = raw.get("source") or {}
+    kind = src.get("type") if isinstance(src, dict) else None
+    if kind not in _SOURCE_KEYS:
+        raise PilotError(f"source.type must be one of {', '.join(_SOURCE_KEYS)}")
+    _only(src, _SOURCE_KEYS[kind] | {"type"}, "source")
+    missing = _NEEDED[kind] - set(src)
+    if missing:
+        raise PilotError(f"source needs: {', '.join(sorted(missing))}")
+    if kind in ("csv", "parquet"):
+        layout = src.setdefault("layout", "wide")
+        if layout not in ("wide", "long"):
+            raise PilotError("source.layout must be wide or long")
+        if layout == "long" and not {"channel_column", "value_column"} <= set(src):
+            raise PilotError("a long layout needs source.channel_column and source.value_column")
+    ch = raw.get("channels") or {}
+    _only(ch, _CHANNEL_KEYS, "channels")
+    for c, lim in (ch.get("limits") or {}).items():
+        if not isinstance(lim, list) or len(lim) != 2:
+            raise PilotError(f"channels.limits.{c} must be [low, high]")
+    known = [[str(utc(e["start"])), str(utc(e["end"]))] for e in raw.get("known_events") or []]
+    return PilotConfig(name=str(raw.get("name") or path.stem), source=dict(src), base=path.resolve().parent,
+                       known_events=known, **{k: v for k, v in ch.items() if v is not None})
