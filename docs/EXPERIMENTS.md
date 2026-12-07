@@ -53,6 +53,14 @@ corrected) and Alsat-1N (`uptime`) decoded. No commissioning loop to cut.
   UWE-4 95-97, Alsat-1N and SharjahSat-1 47-49 (SharjahSat-1 from `system_uptime`,
   since `restart_count` carries no run length).
 
+**Addendum 3, 2026-12-07 (still before any new satellite's storm results):** final
+first-round set = GRBAlpha, KSU-CubeSat, SharjahSat-1 (from 2023-03-01: 135 restarts
+in its first month are a commissioning loop), Zorkiy, UWE-4, Alsat-1N, VZLUSAT-2
+(`obc_boot_count`, one corrupt reading dropped) and ENSO (`ttc_resets`, which only
+rises, unlike `obdh_nb_of_obdh_resets`; cut at 2025-11-04, when late-stamped frames
+make it run backwards). ENSO and VZLUSAT-2 carry no uptime clock, so any timer
+reboots there cannot be removed.
+
 **Results:** pending.
 
 ---
