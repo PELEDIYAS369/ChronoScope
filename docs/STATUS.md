@@ -1,11 +1,24 @@
 # ChronoScope — Current Status
 
+## Roadmap: toward a tool operators can rely on (set 2026-12-07)
+
+1. **More missions:** test until results hold across spacecraft. *In progress:* ESA
+   Missions 1 and 2 passed (2 is a small sample); Mission3 planned (EXP-014).
+2. **Detection:** find anomalies automatically, cut false alarms, test fairly again.
+3. **Pilot:** a real CubeSat team, live telemetry.
+4. **Paper** and outside review.
+5. **Product:** reliability, security, docs, easy interface.
+
+Every test: commit a dated plan first, run once, report failures too.
+
 ## Waiting on Utsav (do these at your PC, then tell Claude in the chat)
 
 Updated 2026-12-07. Big picture: docs/ROADMAP.md.
 
 1. **Open a pull request into main** from `claude/project-thread-r11cte` (EXP-013).
-2. *No rush (see docs/ROADMAP.md):* ask a lawyer about the GPL/AGPL licenses,
+2. *Optional, weak test:* tell Claude whether to download `ESA-Mission3.zip` (3.73 GB,
+   https://zenodo.org/records/12528696) for EXP-014.
+3. *No rush (see docs/ROADMAP.md):* ask a lawyer about the GPL/AGPL licenses,
    plan the company registration, start looking for a co-founder.
 
 Done 2026-12-07: install, trust fixes, EXP-012 result, pull requests 24-26 merged,

@@ -11,6 +11,61 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-014: ESA-Mission3 check of the frozen EXP-012 method
+
+**Date:** 2026-12-07
+**Status:** PLANNED, data not downloaded yet. Everything known about Mission3 here comes
+from the ESA-ADB paper (arXiv 2406.17826, supplement 2.1).
+
+**Question:** does the frozen method also work on a third spacecraft?
+
+**Expect little from it.** Mission3 has 24 target channels, 8 anonymised years and only
+**8 anomalies** and 25 rare events, against 397 communication gaps and 156 invalid
+segments. ESA left it out of its benchmark mainly for its gaps, corrupted data, long
+constant signals and few, trivial anomalies. If the anomalies are trivial, GlobalSTD
+may find them too, so the "beats B1" half of the pass rule may be out of reach however
+good the method is.
+
+**Data:** ESA-Mission3.zip, Zenodo 12528696 (3.73 GB), md5
+34b8a8857e2242fb1f00b368b7421595, checked before any pickle is loaded.
+
+**Split (no official one exists):** midpoint between the first and last sample of the
+first target channel, rounded down to the first of the month. Reference = before;
+test half = after.
+
+**Method and baselines:** EXP-012's, unchanged: nothing tuned, seed 12, threshold 3.29, B0,
+B1, B2 and B3. Communication gaps and invalid segments only count as non-nominal time.
+
+**Pass rule (EXP-012's, test-half anomalies):** top-3 hits beat chance with one-sided exact
+p < 0.01, AND beat B1 with the paired bootstrap 95% CI (seed 12) above 0. With fewer
+than 3 test-half anomalies: no verdict. If the method ties B1 near the maximum, the
+FAIL is reported as "could not separate them".
+
+**Secondary, no effect on the verdict:** test-half rare events; first-half anomalies and
+rare events (their reference includes later data).
+
+**Procedure:** run once, report every number.
+
+**Results:** pending.
+
+---
+
+## Dataset review, 2026-12-07: what else can test "which channel is affected?"
+
+A fair test needs (1) several channels recorded over the same time, (2) labels saying which
+of them were affected, and (3) at least days of continuous normal history per channel.
+
+| Dataset | Verdict | Why |
+|---|---|---|
+| NASA SMAP / MSL (Hundman 2018) | No | Time is anonymised and each channel is a separate file with its own length; nothing documents a shared timeline, so "which of these channels, at this moment?" cannot be asked (1). Its quality is also disputed: Wu & Keogh (arXiv 2009.13807) criticise the NASA data, and the OPS-SAT paper says not to benchmark on it |
+| OPS-SAT-AD (Zenodo 15108715) | No | 2,123 short hand-picked fragments of one channel each (9 channels), each labelled on its own (2), with no documented continuous history (3). Timestamps exist, but a score would only say whether a fragment looks odd. May suit roadmap step 2 (detection) |
+| ESA-Mission3 | Weak yes | Has the same structure as Missions 1 and 2, but 8 anomalies; see EXP-014 |
+
+So no public dataset reviewed here can make step 1 much stronger than it is now. The best
+source of new evidence is a pilot's labelled telemetry (roadmap step 3).
+
+---
+
 ## EXP-013: ESA-Mission2 confirmation of the frozen EXP-012 method
 
 **Date:** 2026-12-07
