@@ -19,7 +19,7 @@ Every test: commit a dated plan first, run once, report failures too.
 
 Updated 2026-12-07. Big picture: docs/ROADMAP.md.
 
-1. **Merge** the `claude/project-thread-r11cte` branch (a pull request), so that the one-command install works.
+1. **Merge** the `claude/project-thread-r11cte` branch again: it has the fixes from the final check.
 2. **Read and send the mini-reports** in `E:\ChronoScope-outreach`.
 3. **Check the results yourself** when you like: docs/CHECK_IT_YOURSELF.md (about 30 minutes).
 4. *No rush (see docs/ROADMAP.md):* ask a lawyer about the GPL/AGPL licenses,
@@ -33,6 +33,8 @@ When done, say in the chat: "read STATUS.md and let's continue."
 ---
 
 **Last updated:** 2026-12-07
+**Final check before outreach (2026-12-07):** seven bugs fixed (worst: live mode re-read a whole day from the team's server every minute); the README was out of date and is corrected. Storm results in the mini-reports matched a recount with separate code; their wording about reset counts and scheduled reboots was corrected, and UWE-4's is now "cannot tell". Fit for a free pilot, not yet for paid work: no customer test, licence or contract. 716 tests passing.
+
 **Growth kit (2026-12-07, DEC-023):** focus is now on paying pilots. One-command install without GPL/AGPL packages, Dockerfile, Grafana and Yamcs alarms start a report, one-screen report summary, runbook. GitHub Actions tests the install on three systems and the readers on real InfluxDB, Grafana and Yamcs servers. Not tested: a real team's data or server. Seven mini-reports for outreach are on Utsav's PC in `E:\ChronoScope-outreach` (not in git). 709 tests passing.
 
 **EXP-017 COMPLETE (2026-12-07): PASS, with a catch.** "An unusual command came just before" separates Rare Events from Anomalies: balanced accuracy 0.912 on Mission1's unseen years and 0.914 on Mission2 (0.5 = no information). The Mission2 number is too favourable: the fair later half gives 0.794 with 6 anomalies, and it needs a list of past events. A hint, not a cause (DEC-022); now in pilot reports.

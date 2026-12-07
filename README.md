@@ -5,9 +5,9 @@
 ![Data](https://img.shields.io/badge/data-10yr%20DSCOVR%20corpus-orange)
 ![License](https://img.shields.io/badge/license-proprietary-red)
 
-**Causal root-cause analysis for space-weather telemetry — built on ten years of real spacecraft data.**
+**Tell it when your satellite had a problem; it shows which telemetry channels behaved unusually.**
 
-Built for space ground operations. Designed to extend to aviation, maritime, and industrial systems.
+It finds the affected channels, not the cause. The repository also holds a study of ten years of space-weather data.
 
 ---
 
@@ -20,15 +20,14 @@ scattered logs, shift notes, and emails — and even then, separating *cause* fr
 the hardware? Tools today flag *that* something deviated; they rarely explain
 *why*.
 
-ChronoScope is built to answer the "why": to attribute an event to its causal
-driver, grounded in real data and validated against known physics.
+ChronoScope helps with the first step: where to look. Explaining *why* is the
+long-term goal and is not demonstrated on spacecraft telemetry.
 
 ---
 
 ## What's Built Today
 
-Two layers, both running on real data. This section describes what exists and is
-tested — not a roadmap.
+This section describes what exists and is tested, not a roadmap.
 
 ### 1. Causal diagnosis engine — validated on ten years of real data
 
@@ -72,22 +71,25 @@ links, e.g. Johnson, Wing & Camporeale 2018).
   model; its confidence weights are hand-authored, not empirical success rates.)*
 - **Report** investigation summaries in structured JSON and Markdown.
 
-### 3. Spacecraft telemetry diagnosis — tested on real data, not yet working
+### 3. Spacecraft telemetry: which channels were affected
 
-- Reads the public **ESA Anomalies Dataset** (real telemetry from ESA missions,
-  anomalies labelled by spacecraft operations engineers).
-- For each labelled event it answers the operator's first questions: **which
-  channel left its normal range first**, in what order the others followed, and
-  **which telecommands were sent just before** — then optionally runs causal
-  discovery on the event window.
-- Honest status: on real ESA-Mission1 telemetry (196 labelled events, all 76
-  channels competing), the first channel to deviate matches the engineers'
-  labelled channel no more often than chance — 37 of 196 vs ~38.5 expected by
-  chance (EXP-008), and 44 vs 41 after per-channel calibration (EXP-010).
-  **Root-cause finding on real spacecraft telemetry
-  is not yet demonstrated.** On the GRBAlpha CubeSat, resets showed no
-  detectable link to geomagnetic storms (EXP-009). Next attempt: learn normal
-  behaviour from weeks of data, tune on the early mission, test once on the rest.
+- Given the time of an anomaly, ranks the channels by how unusual they were
+  compared with their own history. Tested on the public **ESA Anomalies Dataset**,
+  with each test plan saved before the test ran (docs/EXPERIMENTS.md):
+  - ESA-Mission1: an affected channel was in the top 3 for **51 of 55** unseen
+    anomalies; 18.9 by chance, 32 for a simple method (EXP-012). On the 23 that
+    touched few channels, always guessing the usual suspects did about as well.
+  - ESA-Mission2: **5 of 6**; 1.4 by chance, 1 for the simple method. A very small
+    sample (EXP-013).
+  - ESA-Mission3, status channels: 4 of 4, but **so did the simple method** (EXP-016).
+- **What failed:** detecting anomalies automatically did no better than a tuned
+  threshold (EXP-015), and the order in which channels react did not point to the
+  cause (EXP-008, EXP-010).
+- **Not tested:** any customer's satellite.
+- The [pilot kit](docs/PILOT_QUICKSTART.md) runs this on CSV, Parquet, InfluxDB, Yamcs
+  or SatNOGS data.
+
+The older event tool behind EXP-008:
 
 ```bash
 python -m src.chronoscope.spacecraft.esa_adb --root <ESA-Mission1> --list
@@ -96,15 +98,12 @@ python -m src.chronoscope.spacecraft.esa_adb --root <ESA-Mission1> --event <ID> 
 
 ---
 
-## Pilot program — free causal report for satellite teams
+## Pilot program: a free report for satellite teams
 
 Running a CubeSat or small satellite and seeing resets, power dips or attitude
-glitches you can't explain? Send us **1 to 3 months of housekeeping telemetry**
-(CSV or Parquet: timestamp plus one column per channel) and the **dates of the
-events** you care about. We send back a free report: which channel moved first,
-what followed, which commands came just before, and whether a space-weather
-storm was active at the time. It is a structured timeline of the event, not a
-proven root-cause diagnosis (see the honest status above).
+glitches you can't explain? Send us **telemetry** (CSV or Parquet, months if
+possible) and the **times of the problems**. We send back a free report: which
+channels behaved most unusually each time. It shows where to look, not the cause.
 
 Your data is used only for your report and is not shared. Contact:
 chronoscope.ai@gmail.com
@@ -148,13 +147,11 @@ graded against a falsifiable known-physics scorecard.
 
 What's **next / not yet built**:
 
-- **Spacecraft-anomaly diagnosis.** Today the engine attributes *geomagnetic*
-  events to *solar-wind* drivers. On real spacecraft telemetry, the first tests
-  (ESA-Mission1, GRBAlpha) did not beat chance or found no link — see section 3.
-  A held-out test with a pre-set pass bar is the next milestone.
-- **License review.** The causal engine depends on Tigramite (GPL-3.0) and the
-  optional CubeSat decoder on satnogs-decoders (AGPL-3.0). These affect how
-  ChronoScope can be distributed or offered as a service; a decision is pending.
+- **Finding causes** of spacecraft anomalies, and **detecting** them automatically:
+  see section 3.
+- **A pilot** with a real satellite team.
+- **License review.** The default install has no GPL or AGPL packages; Tigramite
+  (GPL-3.0) and satnogs-decoders (AGPL-3.0) are optional (DEC-023).
 - **Nonlinear coupling.** The current attribution is linear; on extreme storms
   it over-predicts past the Kp ceiling (Kp saturates at 9). A saturating model
   is planned.
@@ -251,8 +248,7 @@ tests/               automated tests (unit + integration + benchmarks)
 ```
 
 The full engineering log — every decision and every validation experiment — is
-in `docs/DECISIONS.md` and `docs/EXPERIMENTS.md`. The honest review, scorecard
-and dated plan are in `docs/ROADMAP.md`.
+in `docs/DECISIONS.md` and `docs/EXPERIMENTS.md`.
 
 ---
 
@@ -317,7 +313,8 @@ python -m uvicorn src.chronoscope.api.app:app --port 8000
 
 Runs fully on-premise. No cloud dependency. No API keys required for NOAA DSCOVR
 data. Standard Python 3.13 environment. Meant to run alongside existing ground
-operations tools (COSMOS, OpenMCT, YAMCS); no integration with them is built yet.
+operations tools. The pilot kit reads from Yamcs and InfluxDB and can take Grafana
+and Yamcs alarms; no integration with COSMOS or OpenMCT is built yet.
 The `/dashboard`, `/map` and `/globe` pages and their data endpoints (including
 `POST /dashboard/ingest/...`) are not behind the API key yet, so run the server
 only on a trusted network.
