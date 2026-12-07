@@ -82,7 +82,7 @@ def test_a_failed_poll_is_repeated_and_holds_nothing_up(store, monkeypatch):
     monkeypatch.setattr(w, "ingest", lambda *a, **k: {"new": 0, "since": None})
     log = []
     cfg = PilotConfig("x", SRC, store.root)
-    w.cycle(cfg, store, store.root, session=Session(Resp("", 500)), log=log.append)
+    w.cycle(cfg, store, store.root, session=Session(Resp("", 403)), log=log.append)
     assert "cannot read the alarms" in log[0] and not (store.root / "alarms_polled.txt").exists()
 
 
