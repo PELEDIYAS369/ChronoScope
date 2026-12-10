@@ -195,8 +195,12 @@ class ChronoScopeSDK:
         Call this after running analysis.
         """
         try:
-            data = self._get(f"/api/v1/sessions/{session_id}/anomalies")
+            # The server lists anomalies for all sessions; keep this session's spacecraft.
+            spacecraft = self._get(f"/api/v1/sessions/{session_id}").get("spacecraft_id")
+            data = self._get("/api/v1/anomalies")
             for item in data:
+                if spacecraft and item.get("spacecraft_id") != spacecraft:
+                    continue
                 alert = self._parse_alert(item, session_id)
                 yield alert
                 self._fire_callbacks(alert)
@@ -214,7 +218,7 @@ class ChronoScopeSDK:
     def verify_audit(self) -> bool:
         """Verify the audit chain integrity."""
         try:
-            data = self._get("/api/v1/audit")
+            data = self._post("/api/v1/audit/verify", {})
             return data.get("chain_intact", False)
         except Exception:
             return False
@@ -233,7 +237,7 @@ class ChronoScopeSDK:
     def _headers(self) -> dict[str, str]:
         headers = {"Content-Type": "application/json"}
         if self.api_key:
-            headers["Authorization"] = f"Bearer {self.api_key}"
+            headers["X-API-Key"] = self.api_key  # the server reads this header
         return headers
 
     def _get(self, path: str) -> Any:
