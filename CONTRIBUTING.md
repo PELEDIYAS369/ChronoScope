@@ -19,9 +19,8 @@ This repository is available for:
 
 If you find a bug or have feature suggestions:
 
-1. Check if the issue already exists
-2. [Create a new issue](https://github.com/PELEDIYAS369/ChronoScope/issues)
-3. Provide:
+Email **chronoscope.ai@gmail.com** (the repository's issue tracker is turned
+off). Please include:
    - Clear title and description
    - Steps to reproduce (for bugs)
    - Expected vs actual behavior
@@ -34,9 +33,7 @@ questions, email **chronoscope.ai@gmail.com**.
 
 ## Security Issues
 
-**Do not** report security vulnerabilities in public issues.
-
-Instead, email **chronoscope.ai@gmail.com**. See [SECURITY.md](SECURITY.md) for
+Email security problems privately to **chronoscope.ai@gmail.com**. See [SECURITY.md](SECURITY.md) for
 full details.
 
 ## Documentation & Examples

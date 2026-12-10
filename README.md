@@ -1,7 +1,7 @@
 # ChronoScope
 
 [![Tests](https://github.com/PELEDIYAS369/ChronoScope/actions/workflows/tests.yml/badge.svg)](https://github.com/PELEDIYAS369/ChronoScope/actions/workflows/tests.yml)
-![Python](https://img.shields.io/badge/python-3.13-blue)
+![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Data](https://img.shields.io/badge/data-10yr%20DSCOVR%20corpus-orange)
 ![License](https://img.shields.io/badge/license-proprietary-red)
 
@@ -327,13 +327,14 @@ python -m uvicorn src.chronoscope.api.app:app --port 8000
 ## Deployment
 
 Runs fully on-premise. No cloud dependency. No API keys required for NOAA DSCOVR
-data. Standard Python 3.13 environment. The pilot kit reads CSV,
+data. Python 3.11 or newer. The pilot kit reads CSV,
 Parquet, InfluxDB and Yamcs, and can be started by Grafana or Yamcs alarms. Its
 readers pass tests against real InfluxDB, Grafana and Yamcs servers in CI, but
 haven't been used on a team's own server yet.
 The `/dashboard`, `/map` and `/globe` pages and their data endpoints (including
 `POST /dashboard/ingest/...`) are not behind the API key yet, so run the server
-only on a trusted network.
+only on a trusted network. Cross-origin browser access is off unless
+`CHRONOSCOPE_CORS_ORIGINS` lists origins.
 
 ---
 

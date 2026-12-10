@@ -23,17 +23,19 @@ ChronoScope's security-relevant components include:
 - **API authentication** — `X-API-Key` header checked against keys in
   `CHRONOSCOPE_API_KEYS` (no keys in the code; unset means every protected
   endpoint refuses requests)
-
-Known gap: the `/dashboard`, `/map` and `/globe` pages and their data endpoints
-are not behind the API key yet.
 - **Data integrity** — Immutable telemetry packet design
 - **Input validation** — All ingested data validated against domain contracts
+
+Known gap: the `/dashboard`, `/map` and `/globe` pages and their data endpoints
+are not behind the API key yet, so run the server only on a trusted network.
+Cross-origin browser access is off unless `CHRONOSCOPE_CORS_ORIGINS` lists
+origins, so other web sites cannot call these endpoints from a visitor's browser.
 
 ## Supported Versions
 
 | Version | Supported |
 |---|---|
-| 1.x (current) | ✅ Yes |
+| 0.1.x (current) | ✅ Yes |
 
 ## Disclosure Policy
 

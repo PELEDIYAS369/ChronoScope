@@ -46,6 +46,13 @@ docker run --rm -v "$PWD:/data" chronoscope pilot check --store mysat_store
 ```
 
 Every command below then starts with `docker run --rm -v "$PWD:/data" chronoscope` in place of `chronoscope`.
+Two additions:
+
+- A server source (step 4) needs its token passed in, for example `docker run --rm -e INFLUX_TOKEN -v "$PWD:/data" chronoscope ...`.
+- `pilot listen` (step 5) needs the port published and must listen on all addresses inside the container:
+  `docker run --rm -e CHRONOSCOPE_HOOK_TOKEN -p 127.0.0.1:8787:8787 -v "$PWD:/data" chronoscope pilot listen --store mysat_store --host 0.0.0.0`.
+
+Step 6's Kp download is a Python command, so run it from a pip install rather than Docker.
 
 ## 2. Try the example (2 minutes)
 
