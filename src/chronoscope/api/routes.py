@@ -120,7 +120,7 @@ def report_to_response(report) -> AnomalyReportResponse:
 # ---------------------------------------------------------------------------
 
 @router.get("/health", response_model=HealthResponse, tags=["System"])
-async def health():
+def health():  # plain def: the source check blocks, so it runs in a worker thread
     """System health check. No auth required."""
     cs = get_controller()
     available = cs._ingester.is_available()

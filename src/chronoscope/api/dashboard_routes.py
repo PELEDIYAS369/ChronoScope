@@ -7,8 +7,9 @@ ChronoScope AI — Dashboard Routes
 Full mission control dashboard with multi-source support.
 """
 from __future__ import annotations
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
+import structlog
 from datetime import datetime, timezone, timedelta
 from src.chronoscope.controller import ChronoScopeController
 from src.chronoscope.ingestion.noaa_dscovr import NOAADscovrIngester
@@ -18,6 +19,7 @@ from src.chronoscope.ingestion.celestrak import CelesTrakIngester
 from src.chronoscope.domain.models import MissionPhase
 from src.chronoscope.domain.constants import SPACECRAFT_DSCOVR
 
+logger = structlog.get_logger(__name__)
 dashboard_router = APIRouter()
 
 _controller: ChronoScopeController | None = None
@@ -34,9 +36,17 @@ def get_controller() -> ChronoScopeController:
 @dashboard_router.get("/dashboard", response_class=HTMLResponse, tags=["Dashboard"])
 async def dashboard():
     return HTMLResponse(content=DASHBOARD_HTML)
+# The dashboard page sends this header with its ingest request. A page on another site
+# cannot add it without a CORS preflight, which this server does not allow, so other
+# sites cannot start ingests from a visitor's browser.
+DASHBOARD_HEADER = "X-ChronoScope-Dashboard"
+
+
 @dashboard_router.post("/dashboard/ingest/{source}", tags=["Dashboard"])
-async def dashboard_ingest(source: str):
+def dashboard_ingest(source: str, request: Request):
     global _sessions
+    if request.headers.get(DASHBOARD_HEADER) != "1":
+        raise HTTPException(status_code=403, detail=f"Send the {DASHBOARD_HEADER}: 1 header.")
     controller = get_controller()
 
     end_time = datetime.now(timezone.utc)
@@ -90,8 +100,8 @@ async def dashboard_ingest(source: str):
             "duration_seconds": round(result.duration_seconds, 2),
         }
     except Exception as e:
-        import traceback
-        return {"success": False, "error": str(e), "trace": traceback.format_exc()}
+        logger.exception("dashboard_ingest_failed", source=source)
+        return {"success": False, "error": str(e)}
 
 @dashboard_router.get("/dashboard/data", tags=["Dashboard"])
 async def dashboard_data():
@@ -904,7 +914,7 @@ async function ingest(source) {
   log(`Ingesting ${source.toUpperCase()}...`);
 
   try {
-    const res = await fetch('/dashboard/ingest/' + source, { method: 'POST' });
+    const res = await fetch('/dashboard/ingest/' + source, { method: 'POST', headers: { 'X-ChronoScope-Dashboard': '1' } });
     const d = await res.json();
 
     if (d.success) {

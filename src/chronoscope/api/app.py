@@ -6,6 +6,8 @@
 ChronoScope AI — FastAPI Application
 The main ASGI application entry point.
 """
+import os
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from src.chronoscope.api.globe_routes import globe_router
@@ -31,12 +33,19 @@ app = FastAPI(
     },
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# Cross-origin browser access is off unless CHRONOSCOPE_CORS_ORIGINS lists origins
+# (comma-separated). The dashboard pages are served from this server and need none.
+# A wildcard here would let any web page a user opens call the unauthenticated
+# dashboard endpoints and read their replies.
+CORS_ORIGINS_ENV = "CHRONOSCOPE_CORS_ORIGINS"
+_cors_origins = [o.strip() for o in os.environ.get(CORS_ORIGINS_ENV, "").split(",") if o.strip() and o.strip() != "*"]
+if _cors_origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=_cors_origins,
+        allow_methods=["GET", "POST", "PUT", "DELETE"],
+        allow_headers=["X-API-Key", "Content-Type"],
+    )
 
 app.include_router(router, prefix="/api/v1")
 app.include_router(dashboard_router)

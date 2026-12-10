@@ -45,7 +45,8 @@ def client():
 class TestHealth:
 
     def test_health_no_auth_required(self, client):
-        resp = client.get("/api/v1/health")
+        with patch.object(get_controller()._ingester, "is_available", return_value=True):
+            resp = client.get("/api/v1/health")
         assert resp.status_code == 200
         data = resp.json()
         assert data["status"] == "ok"
@@ -341,3 +342,31 @@ class TestAudit:
         data = resp.json()
         assert "entries" in data
         assert "genesis_hash" in data
+
+# ---------------------------------------------------------------------------
+# Dashboard endpoints: other web sites must not reach them from a browser
+# ---------------------------------------------------------------------------
+
+class TestDashboardCrossSite:
+
+    def test_ingest_without_dashboard_header_is_refused(self, client):
+        resp = client.post("/dashboard/ingest/dscovr")
+        assert resp.status_code == 403
+
+    def test_ingest_with_dashboard_header_is_accepted(self, client):
+        resp = client.post("/dashboard/ingest/nosuchsource", headers={"X-ChronoScope-Dashboard": "1"})
+        assert resp.status_code == 200
+        assert resp.json() == {"success": False, "error": "Unknown source: nosuchsource"}
+
+    def test_no_cors_for_other_sites(self, client):
+        resp = client.options(
+            "/dashboard/ingest/dscovr",
+            headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST",
+                     "Access-Control-Request-Headers": "x-chronoscope-dashboard"},
+        )
+        assert "access-control-allow-origin" not in resp.headers
+        resp = client.get("/dashboard/data", headers={"Origin": "https://evil.example"})
+        assert "access-control-allow-origin" not in resp.headers
+
+    def test_dashboard_page_sends_the_header(self, client):
+        assert "X-ChronoScope-Dashboard" in client.get("/dashboard").text
