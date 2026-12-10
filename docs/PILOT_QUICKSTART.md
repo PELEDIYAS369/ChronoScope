@@ -11,7 +11,7 @@ behaved most unusually then, compared with their own history.
 
 You need Python 3.11 or newer. A separate environment (venv) keeps it apart from your other Python programs.
 
-> The [LICENSE](../LICENSE) allows viewing only. To run ChronoScope, ask Utsav Sojitra for written permission.
+> The [LICENSE](../LICENSE) allows viewing only. To run ChronoScope, ask Utsav for written permission.
 
 Windows (PowerShell):
 

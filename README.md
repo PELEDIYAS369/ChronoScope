@@ -339,7 +339,7 @@ only on a trusted network.
 
 ## License
 
-Proprietary — © 2026 Utsav Sojitra. All rights reserved.
+Proprietary — © 2026 Utsav. All rights reserved.
 See [LICENSE](LICENSE) for details.
 
 ---

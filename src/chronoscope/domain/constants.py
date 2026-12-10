@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Utsav Sojitra. All rights reserved.
+# Copyright (c) 2026 Utsav. All rights reserved.
 # ChronoScope AI — Proprietary and Confidential
 # Unauthorized use, copying, or distribution is strictly prohibited.
 
