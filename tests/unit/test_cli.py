@@ -221,3 +221,13 @@ class TestCLIAuditFile:
 
     def test_missing_file_returns_one(self, tmp_path):
         assert main(["audit", "--file", str(tmp_path / "nope.jsonl")]) == 1
+
+
+class TestIngestCommand:
+
+    def test_ingest_runs_without_crashing(self, capsys):
+        from src.chronoscope.ingestion.noaa_dscovr import NOAADscovrIngester
+        fake = MagicMock(success=True, packets_ingested=5, duration_seconds=0.1, errors=[])
+        with patch.object(NOAADscovrIngester, "ingest_into_session", return_value=fake):
+            assert main(["ingest", "--hours", "1"]) == 0
+        assert "5 packets ingested" in capsys.readouterr().out

@@ -405,7 +405,7 @@ class AuditLog:
             # Check the signature (only possible with the key)
             if self._signing_key is not None:
                 expected_sig = self._sign(entry.entry_hash)
-                if entry.signature is None or not hmac.compare_digest(
+                if not isinstance(entry.signature, str) or not hmac.compare_digest(
                     entry.signature, expected_sig
                 ):
                     raise AuditChainBrokenError(
