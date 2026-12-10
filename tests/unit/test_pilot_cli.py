@@ -86,10 +86,25 @@ def test_limits_decide_when_given(tmp_path):
     st = Store(tmp_path / "s", create=True)
     idx = pd.date_range(T0, periods=200, freq="5min")
     st.append({"v": pd.Series(np.r_[np.full(199, 7.0), 8.5], index=idx)})
-    for lim, n in (([6, 8], 1), ([6, 9], 0), ([None, 8], 1), ([6, None], 0)):
+    for lim, n in (([6, 8], 1), ([6, 9], 0), ([None, 8], 1), ([6, None], 0), ([None, None], 0)):
         st.meta["limits"] = {"v": lim}
         assert len(w.alerts(st, idx[-2], 90)) == n
     assert w.alerts(st, None, 90) == []
+
+
+def test_a_failing_alert_check_does_not_stop_reports(sat, monkeypatch):
+    def broken(*a, **k):
+        raise ValueError("bad limits")
+
+    monkeypatch.setattr(w, "alerts", broken)
+    _csv(sat / "t.csv", upto=AT - pd.Timedelta("1h"))
+    cfg, st, log = load_config(sat / "sat.yaml"), Store(sat / "s", create=True), []
+    w.cycle(cfg, st, sat / "out", log=log.append)
+    w.mark(st, AT)
+    _csv(sat / "t.csv", upto=AT + pd.Timedelta("1h"))
+    w.cycle(cfg, st, sat / "out", log=log.append)
+    assert any("cannot check the alert limits" in x for x in log)
+    assert (sat / "out" / "anomaly_20260120T120000.html").exists()
 
 
 def test_mark_checks_the_times(tmp_path):

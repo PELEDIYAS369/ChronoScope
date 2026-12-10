@@ -106,9 +106,19 @@ def load_config(path: str | Path) -> PilotConfig:
             raise PilotError("a long layout needs source.channel_column and source.value_column")
     ch = raw.get("channels") or {}
     _only(ch, _CHANNEL_KEYS, "channels")
+    for key in ("include", "exclude", "status", "numeric"):
+        if isinstance(ch.get(key), str):  # one name written without brackets
+            ch[key] = [ch[key]]
+        if ch.get(key) is not None and not isinstance(ch[key], list):
+            raise PilotError(f"channels.{key} must be a list of channel names")
+    if isinstance(src.get("channel_tags"), str):
+        src["channel_tags"] = [src["channel_tags"]]
     for c, lim in (ch.get("limits") or {}).items():
         if not isinstance(lim, list) or len(lim) != 2:
             raise PilotError(f"channels.limits.{c} must be [low, high]")
+        for x in lim:
+            if x is not None and (isinstance(x, bool) or not isinstance(x, (int, float))):
+                raise PilotError(f"channels.limits.{c} must hold numbers or null, not {x!r}")
     cmd = raw.get("commands")
     if cmd is not None:
         _only(cmd, _COMMAND_KEYS, "commands")
