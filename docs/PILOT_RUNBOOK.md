@@ -1,6 +1,6 @@
 # Pilot runbook
 
-For whoever runs a pilot (Utsav): from a team's first file to the report. The commands are explained in
+For whoever runs a pilot: from a team's first file to the report. The commands are explained in
 [PILOT_QUICKSTART.md](PILOT_QUICKSTART.md).
 
 ## The rules

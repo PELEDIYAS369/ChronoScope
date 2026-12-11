@@ -54,7 +54,7 @@ training segments exceed (scored leaving each one out); results per channel; the
   false alarms: that was EXP-015's question, and it stays failed.
 - Mission1's channels are sampled differently from OPS-SAT's, so tuning may transfer badly.
 
-**Procedure:** push this plan; develop; push the freeze record; with Utsav's yes, download, check the md5, run once.
+**Procedure:** push this plan; develop; push the freeze record; after approval, download, check the md5, run once.
 
 **FREEZE RECORD, 2026-12-07 (OPS-SAT not downloaded yet):** `src/chronoscope/spacecraft/segment_shape.py`. Eleven
 features (mean, SD, minimum, maximum, range, largest and mean step, SD of the second difference, skew,
@@ -64,7 +64,7 @@ stretches): AUC-PR 0.863, and 0.871 on anomalies of 3 channels or fewer; the Glo
 20 settings were tried (0.72 to 0.863). Nearest-neighbour distance is a standard technique; the paper's own KNN got
 0.658 on OPS-SAT with other features, so a pass is far from certain.
 
-**Addendum, 2026-12-07 (before anything was scored):** Utsav said yes and the file's md5 matches. The first start stopped while
+**Addendum, 2026-12-07 (before anything was scored):** Approved, and the file's md5 matches. The first start stopped while
 reading the file: the 0/1 answer is in the `anomaly` column, while `label` holds other tags (a2, a3, a4). The reader now
 uses `anomaly`; the method is unchanged. Segment counts match the paper (test 416 normal and 113 anomalous).
 Two channels have almost no normal training segments (CADC0886 5, CADC0890 3; 6 test segments in all): kept as they are.
@@ -186,7 +186,7 @@ diagnosis. Files: `E:/ESA-AD/exp017/` (not in git).
 ## EXP-016: ESA-Mission3 with its status words turned into 0/1
 
 **Date:** 2026-12-07
-**Status:** COMPLETE: FAIL, "could not separate them". Plan pushed before any event was scored. Requested by Utsav after EXP-014 got no
+**Status:** COMPLETE: FAIL, "could not separate them". Plan pushed before any event was scored. Requested after EXP-014 got no
 verdict. A new experiment, not a rerun of EXP-014.
 
 **Question:** on status channels turned into 0/1, does the frozen EXP-012 method still put an
@@ -918,7 +918,7 @@ increased solar activity". So ESA-AD can NOT be joined with the DSCOVR corpus;
 the planned space-weather cross-check moves to a dataset with real dates
 (SatNOGS or a CubeSat pilot).
 
-**Run (2026-12-06):** Utsav's machine, default settings, 196 events, 76
+**Run (2026-12-06):** local machine, default settings, 196 events, 76
 channels, 698 TCs, no errors. JSON: data/exp008.json (not committed).
 
 **Results:**
@@ -1352,7 +1352,7 @@ trust check before any causal work is built on top of this data.)
 
 **Reproducibility:**
 - Query: ad-hoc CorpusReader.query_df over data/corpus (storm_check.py, not
-  committed — trivial to regenerate; see this session's transcript).
+  committed — trivial to regenerate).
 - Corpus build commit: 9d773a2 (scripts/build_dscovr_corpus.py).
 - Published reference: SpaceWeatherLive / AGU Space Weather (Redmon et al. 2018)
   and the swsc-journal 07-08 Sep 2017 DSCOVR L1 analysis.
@@ -1363,13 +1363,13 @@ trust check before any causal work is built on top of this data.)
 
 We are still in the foundation-building phase. No model has trained, no causal
 discovery has run. The first experiments will begin once the historical DSCOVR
-corpus is persisted to Parquet (see STATUS.md Phase 1 and DEC-004).
+corpus is persisted to Parquet (see DEC-004).
 
-**Infrastructure milestone (2026-05-26, this session):**
+**Infrastructure milestone (2026-05-26):**
 
-- *Corpus persistence layer built and unit-tested.* `src/chronoscope/corpus/storage.py` writes `TelemetryPacket` streams to year/month-partitioned Parquet with zstd compression and reads them back via DuckDB. Two instruments (`mag`, `plasma`) get separate trees with distinct schemas. HAPI fill values (`-1.0E31`) and bad plasma DQF rows are filtered at the storage boundary by default; both filters can be disabled for data exploration. Writes are idempotent — re-running a backfill window doesn't duplicate data. 28 new tests, all in `tests/unit/test_corpus_storage.py`. Honest caveat: zero real DSCOVR data has flowed through this code yet (sandbox network limits); first real-data run is Utsav's next session task.
+- *Corpus persistence layer built and unit-tested.* `src/chronoscope/corpus/storage.py` writes `TelemetryPacket` streams to year/month-partitioned Parquet with zstd compression and reads them back via DuckDB. Two instruments (`mag`, `plasma`) get separate trees with distinct schemas. HAPI fill values (`-1.0E31`) and bad plasma DQF rows are filtered at the storage boundary by default; both filters can be disabled for data exploration. Writes are idempotent — re-running a backfill window doesn't duplicate data. 28 new tests, all in `tests/unit/test_corpus_storage.py`. Honest caveat: zero real DSCOVR data has flowed through this code yet (network limits); the first real-data run is the next task.
 
-**Pre-experiment recon performed this session (2026-05-26):**
+**Pre-experiment recon (2026-05-26):**
 
 - *HAPI column order verified against live `/info` responses.* Discovered three things the documented-schema-based parser got wrong (vector flattening, position of DQF, B-field stddev mistaken for GSE component). Discovered that `DSCOVR_H1_FC` ends 2019-06-27; only `DSCOVR_H0_MAG` covers the full ~11-year operational period. Parser rewritten with verified mappings; +6 net new tests including a regression test that asserts stddev/RTN columns can't leak into the GSE parameters dict. Full details in DECISIONS.md DEC-005.
 - *Coverage matrix for the corpus we will build:*
@@ -1380,9 +1380,9 @@ corpus is persisted to Parquet (see STATUS.md Phase 1 and DEC-004).
   | `DSCOVR_H1_FC`  | 1 min | 2016-06-03 → 2019-06-27 (~3 yr) | ~1.5M |
 
   The asymmetry matters: any joined plasma+MAG corpus is limited to the ~3-year plasma window until we ingest NOAA NCEI post-2019 plasma (deferred, possible DEC-006).
-- *HAPI fill value confirmed:* `-1.0E31` is the documented fill for both datasets. The current `_safe_float` keeps these values; pre-corpus filtering is queued in STATUS.md Phase 1.
+- *HAPI fill value confirmed:* `-1.0E31` is the documented fill for both datasets. The current `_safe_float` keeps these values; pre-corpus filtering is queued.
 
-**Pre-experiment recon performed last session (2026-05-25):**
+**Pre-experiment recon (2026-05-25):**
 
 - *Archive access path identified:* NASA SPDF/CDAWeb HAPI server at
   `https://cdaweb.gsfc.nasa.gov/hapi/` serves DSCOVR_H0_MAG (1-sec mag) and
@@ -1391,8 +1391,8 @@ corpus is persisted to Parquet (see STATUS.md Phase 1 and DEC-004).
 - *Corpus volume estimate:* ~6–11 GB raw for 10 years of both products,
   ~1–3 GB on disk as zstd-compressed Parquet. Inferred from sibling-dataset
   file sizes at SPDF (THEMIS 1 Hz magnetometer ≈ 1.7 MB/day) and cadence
-  arithmetic; **not yet verified by an actual download** because the sandbox
-  used in this session cannot reach NASA domains.
+  arithmetic; **not yet verified by an actual download** because the development
+  environment could not reach NASA domains.
 - *Operational date:* DSCOVR commissioned 2016-07-27. Earlier data is
   ground-test only and must be excluded from any training corpus. Enforced in
   the ingester (`DSCOVR_OPERATIONAL_DATE` constant + test coverage).

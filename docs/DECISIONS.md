@@ -10,10 +10,10 @@ Format: most recent decisions at the top.
 
 **Date:** 2026-12-11
 
-**Status:** Accepted (Utsav's choice)
+**Status:** Accepted
 
 **Context:** The forum post and the pilot quickstart invite CubeSat operators to run ChronoScope, but the LICENSE
-allowed viewing only. Utsav wants recurring income from commercial use (DEC-018, DEC-023).
+allowed viewing only. The project needs recurring income from commercial use (DEC-018, DEC-023).
 
 **Decision:** ChronoScope is offered under PolyForm Noncommercial 1.0.0 or PolyForm Free Trial 1.0.0, at the
 user's choice. Universities, public research organizations, charities, government teams and personal research use
@@ -55,7 +55,7 @@ it free. Companies may evaluate it for less than 32 days. Other commercial use n
 
 **Status:** Accepted -- EXECUTED (`pyproject.toml`, `scripts/check_licences.py`, `.github/workflows/pilot.yml`)
 
-**Context:** Utsav wants recurring income. Tigramite (GPL-3.0) and satnogs-decoders (AGPL-3.0) stand in the way of
+**Context:** The project needs recurring income. Tigramite (GPL-3.0) and satnogs-decoders (AGPL-3.0) stand in the way of
 selling a closed-source install (DEC-018). The pilot kit needs neither, except to read SatNOGS data.
 
 **Decision:** `pip install` brings permissive packages only and gives a `chronoscope` command. The two are extras,
@@ -63,14 +63,14 @@ selling a closed-source install (DEC-018). The pilot kit needs neither, except t
 
 **Alternatives considered:**
 - *Replace them:* rejected for now; Tigramite's PCMCI is tested work and not needed for a pilot.
-- *Release ChronoScope under the GPL:* Utsav's decision. LICENSE is unchanged (viewing only).
+- *Release ChronoScope under the GPL:* not chosen; see DEC-025 for the licence.
 
 **Consequences:**
 - `requirements.txt` still has Tigramite: it is the developers' environment.
 - The check reads what packages say about themselves. It is not legal advice; ask a lawyer before selling.
 - The installed package is called `src`, which can clash with other programs, so use a venv. Renaming touches every
   import, so later.
-- Publishing to PyPI or Docker Hub is left to Utsav; a classifier makes PyPI refuse it.
+- Publishing to PyPI or Docker Hub is left to the maintainer; a classifier makes PyPI refuse it.
 
 ---
 
@@ -80,7 +80,7 @@ selling a closed-source install (DEC-018). The pilot kit needs neither, except t
 
 **Status:** Accepted -- EXECUTED (`src/chronoscope/pilot/hints.py`)
 
-**Context:** Utsav asked to overcome "it does not find the cause". No dataset we have lists causes.
+**Context:** The goal was to overcome "it does not find the cause". No dataset we have lists causes.
 
 **Decision:** reports may say whether an unusual command came just before the event (EXP-017's frozen rule), which
 channels may have moved first, and how many unusual channels each subsystem has. All are called hints;
@@ -382,7 +382,7 @@ Zenodo files.
 - *Sell the project/IP now:* rejected. No customers, revenue or team; the corpus is rebuilt from public data, so the price would be small.
 - *Compete on AI anomaly detection:* rejected. Crowded (Google + Aerospace Corp, MDA, ESA). Compete on cause explanation and verifiable evidence.
 
-**Consequences:** Next sessions focus on real-telemetry validation and pilot readiness, not new causal features. Prices and targets are untested guesses until pilots answer the price question.
+**Consequences:** The next work focuses on real-telemetry validation and pilot readiness, not new causal features. Prices and targets are untested guesses until pilots answer the price question.
 
 ## DEC-012: Honesty cleanup -- remove fabricated metrics from README and detector
 
@@ -704,7 +704,7 @@ not a prerequisite.
 **Date:** 2026-05-26
 **Status:** Accepted (implemented)
 
-**Context:** DEC-004 committed to using the CDAWeb HAPI server for historical DSCOVR ingest, but the column mapping in the initial parser was based on documented dataset schemas rather than a live `/info` response (the sandbox where the code was written can't reach NASA domains). STATUS.md flagged this as the first thing to validate before any corpus-building work began.
+**Context:** DEC-004 committed to using the CDAWeb HAPI server for historical DSCOVR ingest, but the column mapping in the initial parser was based on documented dataset schemas rather than a live `/info` response (the development environment couldn't reach NASA domains). This was flagged as the first thing to validate before any corpus-building work began.
 
 A 30-second `curl` against `https://cdaweb.gsfc.nasa.gov/hapi/info?id=DSCOVR_H1_FC` and `DSCOVR_H0_MAG` surfaced three things the documented-schema approach got wrong, plus one additional finding about dataset coverage.
 
@@ -739,7 +739,7 @@ A 30-second `curl` against `https://cdaweb.gsfc.nasa.gov/hapi/info?id=DSCOVR_H1_
 | `DSCOVR_H0_MAG` (1-sec magnetometer) | 2015-06-08 → present | ~11 years |
 | `DSCOVR_H1_FC` (1-min Faraday Cup plasma, definitive) | 2016-06-03 → 2019-06-27 | ~3 years |
 
-Post-2019 plasma backfill is a separate work item — see EXPERIMENTS.md and STATUS.md for the open question.
+Post-2019 plasma backfill is a separate work item — see EXPERIMENTS.md for the open question.
 
 **Alternatives considered:**
 
@@ -758,7 +758,7 @@ Post-2019 plasma backfill is a separate work item — see EXPERIMENTS.md and STA
 - *Easier:* Corpus we build now is trustworthy by construction. No silent data corruption to chase later.
 - *Easier:* Operators get a clear warning instead of mysterious silence when requesting post-2019 plasma. The H1_FC end-date being a named constant makes the constraint discoverable.
 - *Harder:* The 3-year plasma window vs 11-year MAG window means any joined plasma+mag corpus is limited to ~3 years until we ingest NCEI post-2019 plasma. We accept this for now.
-- *Harder:* `_safe_float` still treats HAPI fill values (`-1.0E31`) as valid data. A future filter pass needs to drop fill rows before training. Tracked in STATUS.md.
+- *Harder:* `_safe_float` still treats HAPI fill values (`-1.0E31`) as valid data. A future filter pass needs to drop fill rows before training.
 
 ---
 
@@ -767,7 +767,7 @@ Post-2019 plasma backfill is a separate work item — see EXPERIMENTS.md and STA
 **Date:** 2026-05-25
 **Status:** Accepted
 
-**Context:** Phase 1 of the causal-diagnosis work (DEC-003) requires a multi-year historical DSCOVR corpus. STATUS.md flagged the storage approach as an open blocker. Two sub-questions had to be resolved:
+**Context:** Phase 1 of the causal-diagnosis work (DEC-003) requires a multi-year historical DSCOVR corpus. The storage approach was flagged as an open blocker. Two sub-questions had to be resolved:
 
 1. *How do we pull historical DSCOVR data?* The live ingester uses the SWPC 7-day rolling JSON files, which are useless for archive work.
 2. *Where do we store the resulting corpus?*
@@ -810,14 +810,14 @@ DSCOVR has been operational since 2016-07-27. Through 2026, that's ~10 years.
 | Combined raw | | | | **~6–11 GB raw** |
 | Combined Parquet (zstd) | | | | **~1–3 GB on disk** (estimate, 5× compression) |
 
-These are inferred from sibling datasets at SPDF and standard cadence × bytes-per-record arithmetic — we have not yet downloaded a real DSCOVR file from the sandbox used in this session (NOAA/NASA domains are not in our network allowlist). First actual ingestion will validate or correct these numbers; the conclusion (fits comfortably on a laptop, no need for cloud or server DB) is robust to even a 3× miss.
+These are inferred from sibling datasets at SPDF and standard cadence × bytes-per-record arithmetic — we have not yet downloaded a real DSCOVR file from the development environment (NOAA/NASA domains were not reachable from it). First actual ingestion will validate or correct these numbers; the conclusion (fits comfortably on a laptop, no need for cloud or server DB) is robust to even a 3× miss.
 
 **New dependencies required:**
 
 - `pyarrow` (Parquet read/write) — well-maintained, standard
 - `duckdb` (embedded analytical query) — single-binary install, no daemon
 
-Both are pure-Python-installable and have no native build steps on standard Linux/macOS. To be added to `requirements.txt` when the corpus storage layer ships (next session per STATUS.md).
+Both are pure-Python-installable and have no native build steps on standard Linux/macOS. To be added to `requirements.txt` when the corpus storage layer ships.
 
 **Consequences:**
 
@@ -852,17 +852,16 @@ Both are pure-Python-installable and have no native build steps on standard Linu
 
 ---
 
-## DEC-002: Use Claude + GitHub workflow as primary engineering loop
+## DEC-002: Keep the project record in the repository
 
 **Date:** 2026-05-25
 **Status:** Accepted
 
-**Context:** Solo founder building complex ML system. Limited capital for hires. Need a workflow that maintains continuity across sessions.
+**Context:** Solo founder building a complex ML system. Limited capital for hires. Work needs continuity from one working stretch to the next.
 
-**Decision:** Use Claude (via Claude Projects feature) as primary engineering collaborator. Use GitHub as the single source of truth. Maintain STATUS.md, DECISIONS.md, EXPERIMENTS.md as Claude's "memory" between sessions.
+**Decision:** Use GitHub as the single source of truth. DECISIONS.md and EXPERIMENTS.md record what was decided and tested, and why.
 
 **Honest limitations of this approach:**
-- No overnight iteration (each session is bounded)
 - Less domain intuition than a dedicated ML researcher
 - Acquisition due diligence value is lower than having named human experts on the team
 - Still need to bring on a human ML cofounder before serious acquisition discussions

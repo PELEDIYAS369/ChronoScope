@@ -13,7 +13,7 @@ driver. Attributing a specific spacecraft's anomaly would need that spacecraft's
 housekeeping telemetry (a pilot dataset, not yet in hand) -- see "What this is"
 at the end.
 
-Prereqs (built in earlier sessions, on Utsav's machine):
+Prereqs (built earlier, on a local machine):
   - <root>/derived/hourly_features.parquet   (training matrix; build with corpus/training.py)
   - <root>/derived/causal_graph.json         (saved graph; discovery.py --save)
     (if the graph file is missing, the demo runs discovery live -- slower)

@@ -2,7 +2,7 @@
 Unit tests for the NOAA DSCOVR historical archive ingester.
 
 Uses mocked HAPI responses so the tests run without network access — the
-production sandbox typically can't reach NASA/NOAA domains, and CI must be
+development environment may not reach NASA/NOAA domains, and CI must be
 hermetic. Mock CSV bodies follow the documented column order for
 DSCOVR_H0_MAG (1-sec MAG) and DSCOVR_H1_FC (1-min Faraday Cup plasma).
 """

@@ -1,12 +1,12 @@
 # Check it yourself
 
-This guide is for checking ChronoScope without trusting anyone, including the AI that wrote it.
+This guide is for checking ChronoScope's results yourself, without trusting anyone.
 You need your Windows PC, the E: drive and about 30 minutes.
 
 **Start here.** Open PowerShell and paste this. Do it again whenever you open a new window.
 
 ```powershell
-cd C:\Users\utsav\ChronoScope
+cd C:\path\to\ChronoScope
 ```
 
 Nothing here changes the original results. Your own results go in a new folder, `E:\ESA-AD\check`.
@@ -133,7 +133,7 @@ git --no-pager show 5230b5d:docs/EXPERIMENTS.md | Select-String "51/55"
 faked. GitHub also records when each upload reached it (in UTC, 5 hours ahead):
 
 ```powershell
-(Invoke-RestMethod "https://api.github.com/repos/PELEDIYAS369/ChronoScope/activity?ref=refs/heads/claude/project-thread-r11cte&per_page=100") | Sort-Object timestamp | ForEach-Object { "$($_.timestamp)  $($_.after.Substring(0,7))" }
+(Invoke-RestMethod "https://api.github.com/repos/PELEDIYAS369/ChronoScope/activity?ref=refs/heads/main&per_page=100") | Sort-Object timestamp | ForEach-Object { "$($_.timestamp)  $($_.after.Substring(0,7))" }
 ```
 
 Look for these. One upload can hold several versions; EXP-012's plan went up inside `88aed37`.
@@ -218,8 +218,6 @@ $env:PYTHONPATH = "."; .venv\Scripts\python.exe -W ignore E:\ESA-AD\check\spot_c
 This quick report uses 1 year of history; the real test used about 7. So the order can differ a little.
 
 ## 5. How to tell if I'm fooling you
-
-"I" is Claude, the AI that wrote the code, the plans and this guide.
 
 **We publish our failures.** They are in `docs/EXPERIMENTS.md`. Search for the heading:
 
