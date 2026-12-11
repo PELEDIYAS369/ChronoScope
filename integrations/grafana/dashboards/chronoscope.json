@@ -1,0 +1,364 @@
+{
+  "uid": "chronoscope-answers",
+  "title": "ChronoScope: affected channels",
+  "tags": [
+    "chronoscope"
+  ],
+  "timezone": "utc",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "1m",
+  "editable": true,
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "text",
+      "title": "How to read this",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 3
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "ChronoScope lists the channels that behaved unusually around an anomaly, ranked against each satellite's own history. It does not find the cause. It was tested on other satellites (EXP-012, EXP-013), not on yours: check the plots in the report before acting. The fleet view's \"stands out\" levels were set on invented data (EXP-022)."
+      }
+    },
+    {
+      "id": 2,
+      "type": "table",
+      "title": "Latest answers",
+      "datasource": {
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "chronoscope"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 3,
+        "w": 24,
+        "h": 8
+      },
+      "description": "One row per report written by 'pilot watch', newest first. Look first at = unusual channels in its top 3.",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "chronoscope"
+          },
+          "type": "json",
+          "source": "url",
+          "format": "table",
+          "parser": "backend",
+          "url": "/answers?format=table",
+          "url_options": {
+            "method": "GET",
+            "data": ""
+          },
+          "root_selector": "",
+          "columns": [
+            {
+              "selector": "sent_at",
+              "text": "Sent (UTC)",
+              "type": "timestamp"
+            },
+            {
+              "selector": "satellite",
+              "text": "Satellite",
+              "type": "string"
+            },
+            {
+              "selector": "anomaly_start",
+              "text": "Anomaly from (UTC)",
+              "type": "timestamp"
+            },
+            {
+              "selector": "look_first",
+              "text": "Look first at",
+              "type": "string"
+            },
+            {
+              "selector": "top1",
+              "text": "1st",
+              "type": "string"
+            },
+            {
+              "selector": "top2",
+              "text": "2nd",
+              "type": "string"
+            },
+            {
+              "selector": "top3",
+              "text": "3rd",
+              "type": "string"
+            },
+            {
+              "selector": "summary",
+              "text": "Summary",
+              "type": "string"
+            },
+            {
+              "selector": "status",
+              "text": "Status",
+              "type": "string"
+            },
+            {
+              "selector": "report",
+              "text": "Report file",
+              "type": "string"
+            }
+          ]
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Summary"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 420
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "indexByName": {
+              "Sent (UTC)": 0,
+              "Satellite": 1,
+              "Anomaly from (UTC)": 2,
+              "Look first at": 3,
+              "1st": 4,
+              "2nd": 5,
+              "3rd": 6,
+              "Summary": 7,
+              "Status": 8,
+              "Report file": 9
+            },
+            "excludeByName": {},
+            "renameByName": {}
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "table",
+      "title": "Fleet",
+      "datasource": {
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "chronoscope"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 11,
+        "w": 24,
+        "h": 8
+      },
+      "description": "From the latest 'pilot fleet' run. A satellite stands out when it has more unusual channels than chance explains.",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "chronoscope"
+          },
+          "type": "json",
+          "source": "url",
+          "format": "table",
+          "parser": "backend",
+          "url": "/fleet?format=table",
+          "url_options": {
+            "method": "GET",
+            "data": ""
+          },
+          "root_selector": "",
+          "columns": [
+            {
+              "selector": "satellite",
+              "text": "Satellite",
+              "type": "string"
+            },
+            {
+              "selector": "stands_out",
+              "text": "Stands out",
+              "type": "boolean"
+            },
+            {
+              "selector": "unusual",
+              "text": "Unusual channels",
+              "type": "number"
+            },
+            {
+              "selector": "expected_by_chance",
+              "text": "Expected by chance",
+              "type": "number"
+            },
+            {
+              "selector": "channels",
+              "text": "Channels",
+              "type": "number"
+            },
+            {
+              "selector": "top",
+              "text": "Top 3",
+              "type": "string"
+            },
+            {
+              "selector": "last_data",
+              "text": "Latest data (UTC)",
+              "type": "timestamp"
+            },
+            {
+              "selector": "warnings",
+              "text": "Warnings",
+              "type": "string"
+            },
+            {
+              "selector": "error",
+              "text": "Not ranked because",
+              "type": "string"
+            },
+            {
+              "selector": "made",
+              "text": "Made (UTC)",
+              "type": "timestamp"
+            }
+          ]
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Stands out"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "true": {
+                        "text": "stands out",
+                        "color": "orange",
+                        "index": 0
+                      },
+                      "false": {
+                        "text": "-",
+                        "color": "transparent",
+                        "index": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Expected by chance"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "Unusual channels",
+            "desc": true
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "indexByName": {
+              "Satellite": 0,
+              "Stands out": 1,
+              "Unusual channels": 2,
+              "Expected by chance": 3,
+              "Channels": 4,
+              "Top 3": 5,
+              "Latest data (UTC)": 6,
+              "Warnings": 7,
+              "Not ranked because": 8,
+              "Made (UTC)": 9
+            },
+            "excludeByName": {},
+            "renameByName": {}
+          }
+        }
+      ]
+    }
+  ],
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      },
+      {
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "iconColor": "orange",
+        "name": "ChronoScope answers",
+        "target": {
+          "type": "tags",
+          "tags": [
+            "chronoscope"
+          ],
+          "limit": 100,
+          "matchAny": false
+        }
+      }
+    ]
+  }
+}

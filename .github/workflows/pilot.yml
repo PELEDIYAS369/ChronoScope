@@ -48,7 +48,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        server: [influx, grafana, yamcs, timescale, kafka, mqtt]
+        server: [influx, grafana, yamcs, timescale, kafka, mqtt, dashboard, openmct]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -65,6 +65,23 @@ jobs:
             timescale) docker run -d --name srv --network host -e POSTGRES_PASSWORD=live-test-password timescale/timescaledb:2.17.2-pg16 ;;
             kafka) docker run -d --name srv --network host apache/kafka:3.9.0 ;;
             mqtt) docker run -d --name srv --network host eclipse-mosquitto:2.0.20 mosquitto -c /mosquitto-no-auth.conf ;;
+            dashboard)
+              # the Infinity data source, pinned and checked, then the shipped provisioning files
+              v=4.1.9; z=yesoreyeram-infinity-datasource-$v.linux_amd64.zip
+              curl -sSfL -o /tmp/$z https://github.com/grafana/grafana-infinity-datasource/releases/download/v$v/$z
+              echo "b7d9e7219e26f655c9b03dc19c3d58bd2c4243c5b603956dab34c1c299c3cbe4  /tmp/$z" | sha256sum -c
+              mkdir -p /tmp/plugins && unzip -q /tmp/$z -d /tmp/plugins
+              g=$PWD/integrations/grafana
+              docker run -d --name srv --network host -e CHRONOSCOPE_URL=http://127.0.0.1:8787 \
+                -e CHRONOSCOPE_READ_TOKEN=live-test-read-token -v /tmp/plugins:/var/lib/grafana/plugins:ro \
+                -v $g/provisioning/datasources:/etc/grafana/provisioning/datasources:ro \
+                -v $g/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro \
+                -v $g/dashboards:/var/lib/grafana/dashboards/chronoscope:ro grafana/grafana:12.3.0 ;;
+            openmct)
+              # no server: Open MCT 4.3.1 from npm, opened in Chromium by tests/live/check_openmct.js
+              npm pack openmct@4.3.1 && tar xzf openmct-4.3.1.tgz -C /tmp
+              npm install --no-save playwright@1.63.0 && npx playwright install --with-deps chromium
+              echo "OPENMCT_DIST=/tmp/package/dist" >> $GITHUB_ENV ;;
           esac
       - name: Check
         run: PYTHONPATH=. python tests/live/check_servers.py ${{ matrix.server }}

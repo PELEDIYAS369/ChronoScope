@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<!--
+  A minimal Open MCT page with the ChronoScope views. Put openmct's dist folder next to this file
+  (npm pack openmct@4.3.1, then copy package/dist to ./openmct), set the url and the READ-ONLY token, and serve
+  the folder over HTTPS. Start the listener with: pilot listen ... --allow-origin https://<this page's address>
+-->
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Open MCT with ChronoScope</title>
+    <script src="openmct/openmct.js"></script>
+    <script src="chronoscope-plugin.js"></script>
+</head>
+<body>
+<script>
+    openmct.setAssetPath('openmct');
+    openmct.install(openmct.plugins.LocalStorage());
+    openmct.install(openmct.plugins.MyItems());
+    openmct.install(openmct.plugins.Espresso());
+    openmct.install(openmct.plugins.UTCTimeSystem());
+    openmct.install(openmct.plugins.Conductor({menuOptions: [
+        {name: 'Realtime', timeSystem: 'utc', clock: 'local', clockOffsets: {start: -15 * 60 * 1000, end: 0}}]}));
+    openmct.install(ChronoScopePlugin({
+        url: 'https://chronoscope.ops.local:8787',
+        token: 'PUT-THE-READ-ONLY-TOKEN-HERE',
+        refreshSeconds: 30
+    }));
+    openmct.start();
+</script>
+</body>
+</html>

@@ -51,6 +51,7 @@ space-weather step reads a Kp file the operator provides.
 | 10 | Store folder read by others | Plain files with the operating system's permissions; **not encrypted** by ChronoScope. | Put the store on an encrypted disk with access limited to operators. |
 | 11 | Wrong conclusions from the tool | Reports say what was and was not validated; ranking points to channels, not causes; live alerts are labelled unvalidated (DEC-020, DEC-024). | Treat results as "where to look first". |
 | 12 | Answers sent to the wrong place, or forged answers | Targets come only from the mapping file. Secret-bearing targets (Slack URL, webhook secret, tokens, SMTP password) need https/TLS except to this computer; no redirects followed. Webhooks can be HMAC-signed with a timestamp so the receiver can reject forgeries and replays. | Keep the mapping file writable only by operators; check signatures on the receiving side. |
+| 13 | Dashboard token stolen from a browser or a Grafana data source | Dashboards can use a separate read-only token (`CHRONOSCOPE_READ_TOKEN`): it reads answers and the fleet view but cannot mark alarms. Grafana keeps it in encrypted `secureJsonData`, filled from the environment. Browser access from another address is off unless `--allow-origin` names it exactly (no wildcard); CORS is not a login, the token is still checked. `GET /fleet` drops store folder paths. | Give Open MCT and Grafana only the read-only token; serve the listener over HTTPS (a reverse proxy) when browsers on other computers use it. |
 
 ## Known gaps
 

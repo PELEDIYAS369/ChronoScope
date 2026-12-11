@@ -55,6 +55,9 @@ def _parser() -> argparse.ArgumentParser:
     s = add("listen", "Receive Grafana alerts, so that a running watch writes a report for each.")
     s.add_argument("--host", default="127.0.0.1", help="Address to listen on (default: this computer only).")
     s.add_argument("--port", type=int, default=8787)
+    s.add_argument("--fleet", type=Path, help="A fleet.json from 'pilot fleet', served at GET /fleet.")
+    s.add_argument("--allow-origin", action="append", default=[],
+                   help="Address of a browser console (e.g. OpenMCT) allowed to read the answers. Repeatable.")
     add("mark", "Tell a running watch about an anomaly, so that it writes a report.", when=True)
     text = "One page for several satellites: which ones have unusual channels, now or at a given time."
     s = sub.add_parser("fleet", help=text, description=text)
@@ -64,6 +67,7 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--end", help="When it ended (default: 30 minutes after --time).")
     s.add_argument("--baseline-days", type=float, help="Days of history to compare with (default: all).")
     s.add_argument("--out", type=Path, help="Folder for fleet.html and fleet.json (default: the current folder).")
+    s.add_argument("--every", type=float, help="Keep rewriting the snapshot every this many seconds (no --time).")
     return p
 
 
@@ -92,6 +96,22 @@ def _check(store: Store, path: Path | None) -> None:
 
 
 def _fleet(args: argparse.Namespace) -> None:
+    import time
+
+    if args.every is None:
+        _fleet_once(args)
+        return
+    if args.time or args.end:
+        raise PilotError("--every makes a fresh snapshot each time; leave out --time and --end")
+    if args.every < 10:
+        raise PilotError("--every must be 10 seconds or more")
+    print("Rewriting the fleet view. Ctrl-C stops.")
+    while True:
+        _fleet_once(args)
+        time.sleep(args.every)
+
+
+def _fleet_once(args: argparse.Namespace) -> None:
     from src.chronoscope.pilot.fleet import fleet, write
 
     f = fleet(args.stores, args.time, args.end, baseline_days=args.baseline_days)
@@ -156,7 +176,7 @@ def _run(args: argparse.Namespace) -> None:
         from src.chronoscope.pilot.alarms import listen
 
         print(f"Listening on http://{args.host}:{args.port}/grafana. Ctrl-C stops.")
-        listen(store, args.host, args.port)
+        listen(store, args.host, args.port, args.fleet, args.allow_origin)
     elif args.cmd == "storm":
         from src.chronoscope.pilot.storm import storm_check
         from src.chronoscope.spacecraft.satnogs import load_kp

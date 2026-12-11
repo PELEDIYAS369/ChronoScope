@@ -145,6 +145,7 @@ def main(argv=None) -> int:
                                      encoding="utf-8")
     shutil.copytree(ROOT / "examples" / "pilot", out / "example",
                     ignore=shutil.ignore_patterns("__pycache__", "s", "*.pyc"))
+    shutil.copytree(ROOT / "integrations", out / "integrations")  # Grafana and Open MCT files (no plugin binaries)
     for doc in ("docs/PILOT_QUICKSTART.md", "LICENSE", "docs/security/THREAT_MODEL.md"):
         shutil.copy(ROOT / doc, (sec if "security" in doc else out) / Path(doc).name)
 

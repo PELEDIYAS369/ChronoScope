@@ -370,6 +370,24 @@ dashboard.
   a single channel can therefore be in that satellite's top 3 without the satellite standing out. These levels
   were set on invented data, not on a real fleet.
 
+### Show the answers in Grafana or Open MCT
+
+`integrations/` has a ready Grafana dashboard (latest answers, fleet table, ChronoScope annotations) and an
+Open MCT plugin with the same two tables; `integrations/README.md` says how to install each. Both read the
+listener:
+
+```bash
+export CHRONOSCOPE_READ_TOKEN=another-long-secret   # read-only: for dashboards, cannot mark alarms
+chronoscope pilot fleet --stores all_stores/ --every 300 --out fleet_page &          # keep the fleet view fresh
+chronoscope pilot listen --store sat1_store --fleet fleet_page/fleet.json \
+    --allow-origin https://openmct.example.org                                       # only if Open MCT is used
+```
+
+- `GET /answers?format=table` and `GET /fleet?format=table` return flat rows that any dashboard can show.
+- Grafana needs the Infinity data source plugin (Grafana 12, or 11.6.11 and later). Tested with Grafana 12.3.0
+  and Infinity 4.1.9; the Open MCT plugin with Open MCT 4.3.1 (EXP-023). Neither has been tried in a team's own
+  Grafana or Open MCT yet.
+
 ## 7. Resets and space weather (optional)
 
 Download the Kp index, then compare reset rates in storms and quiet time:
