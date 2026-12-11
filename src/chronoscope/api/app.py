@@ -1,6 +1,6 @@
-# Copyright (c) 2026 Utsav. All rights reserved.
-# ChronoScope AI — Proprietary and Confidential
-# Unauthorized use, copying, or distribution is strictly prohibited.
+# Copyright (c) 2026 Utsav.
+# Licensed under the PolyForm Noncommercial License 1.0.0 or the PolyForm Free Trial License 1.0.0.
+# See LICENSE. Commercial use beyond the free trial needs a separate licence from Utsav.
 
 """
 ChronoScope AI — FastAPI Application

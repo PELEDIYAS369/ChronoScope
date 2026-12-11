@@ -13,8 +13,9 @@ For whoever runs a pilot (Utsav): from a team's first file to the report. The co
 - **Which data:** telemetry only. No passwords, keys or command authority. Ask the team to check whether export
   rules (ITAR, EAR or their own country's) allow sending it. If they are unsure, do not take the data.
 - **Publishing:** no name, number or chart from a pilot without the team's written yes.
-- **Licence:** the LICENSE only allows viewing. If *you* run it on their data, nothing more is needed. If *they* run
-  it, first give them written permission. Have a lawyer check that text before any paid pilot.
+- **Licence:** a university, public research lab or government team may run it free (PolyForm Noncommercial 1.0.0). A
+  company may try it for up to 31 days (PolyForm Free Trial 1.0.0), then needs a written licence from you. Have a
+  lawyer check that licence before any paid pilot.
 
 ## 1. Agree (one email)
 

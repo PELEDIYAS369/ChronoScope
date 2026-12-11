@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Ranks the telemetry channels that misbehaved when a satellite had a problem"
 readme = "README.md"
 requires-python = ">=3.11"
-license = "LicenseRef-Proprietary"
+license = "PolyForm-Noncommercial-1.0.0 OR LicenseRef-PolyForm-Free-Trial-1.0.0"
 license-files = ["LICENSE"]
 authors = [{name = "Utsav"}]
 classifiers = ["Private :: Do Not Upload"]  # PyPI refuses it, so it cannot be published by accident

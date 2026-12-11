@@ -6,6 +6,31 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-025: Licence: PolyForm Noncommercial or PolyForm Free Trial
+
+**Date:** 2026-12-11
+
+**Status:** Accepted (Utsav's choice)
+
+**Context:** The forum post and the pilot quickstart invite CubeSat operators to run ChronoScope, but the LICENSE
+allowed viewing only. Utsav wants recurring income from commercial use (DEC-018, DEC-023).
+
+**Decision:** ChronoScope is offered under PolyForm Noncommercial 1.0.0 or PolyForm Free Trial 1.0.0, at the
+user's choice. Universities, public research organizations, charities, government teams and personal research use
+it free. Companies may evaluate it for less than 32 days. Other commercial use needs a written licence from Utsav.
+
+**Alternatives considered:**
+- *AGPL-3.0:* open source and closest to the SatNOGS community; rejected for now because it gives up charging for use.
+- *Apache-2.0:* widest adoption; rejected because anyone could sell it and income would come from services only.
+- *Keep viewing only with written permission per team:* rejected; it slows every pilot.
+
+**Consequences:**
+- Still not "open source" (DEC-024).
+- The GPL/AGPL extras keep their own licences; ask a lawyer before selling (DEC-023).
+- Not legal advice. Have a lawyer check the licence before the first paid pilot.
+
+---
+
 ## DEC-024: Public wording rules
 
 **Date:** 2026-12-07
@@ -17,7 +42,7 @@ Format: most recent decisions at the top.
 **Decision:**
 - Say "affected channels", not "went wrong first" or "root cause".
 - Say "never tuned on", not "unseen".
-- Never "open source" (LICENSE allows viewing only) and never "100%".
+- Never "open source" (the licence is source-available: noncommercial use and a free trial, DEC-025) and never "100%".
 - Every public number comes from docs/EXPERIMENTS.md, with its limits nearby.
 
 **Consequences:** the README was rewritten to match EXP-011 to EXP-018. Older entries in this log stay as written.
