@@ -62,7 +62,12 @@ def alerts(store: Store, since: pd.Timestamp | None, baseline_days: float) -> li
                 why = f"its range over the last {baseline_days:g} days"
             else:
                 continue
-            bad = new[((new < low) if low is not None else False) | ((new > high) if high is not None else False)]
+            outside = pd.Series(False, index=new.index)
+            if low is not None:
+                outside |= new < low
+            if high is not None:
+                outside |= new > high
+            bad = new[outside]
             what = f"{bad.iloc[0]:.4g} is outside {why} ({low} to {high})" if len(bad) else ""
         else:
             known = set(past)
@@ -78,7 +83,11 @@ def cycle(cfg: PilotConfig, store: Store, out: Path, *, baseline_days: float = 3
     got = ingest(cfg, store, session=session, log=log)
     if got["new"]:
         log(f"{now():%Y-%m-%d %H:%M:%S} UTC: {got['new']:,} new samples")
-        found = alerts(store, got["since"], baseline_days)
+        try:
+            found = alerts(store, got["since"], baseline_days)
+        except Exception as e:  # an alert problem must never stop the reports
+            log(f"cannot check the alert limits: {e}")
+            found = []
         for a in found:
             log(a)
         if found:

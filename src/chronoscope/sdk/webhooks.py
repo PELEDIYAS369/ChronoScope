@@ -122,6 +122,8 @@ class WebhookManager:
                 headers=headers,
                 timeout=10,
             )
+            if not r.ok:  # a 4xx or 5xx reply means the receiver did not take it
+                raise RuntimeError(f"receiver answered HTTP {r.status_code}")
             webhook.delivery_count += 1
             logger.info(
                 "webhook_delivered",

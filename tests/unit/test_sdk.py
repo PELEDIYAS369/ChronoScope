@@ -187,6 +187,16 @@ class TestWebhookManager:
         wh = wm._webhooks[wid]
         assert wh.delivery_count == 0
 
+    @pytest.mark.parametrize("status,ok,delivered,failed", [(200, True, 1, 0), (500, False, 0, 1)])
+    def test_error_reply_counts_as_failed(self, status, ok, delivered, failed):
+        wm = WebhookManager()
+        wid = wm.register("https://example.com", ["anomaly.any"], secret="s")
+        wh = wm._webhooks[wid]
+        with patch("src.chronoscope.sdk.webhooks.requests.post",
+                   return_value=MagicMock(status_code=status, ok=ok)):
+            wm._deliver(wh, make_alert("high"))
+        assert (wh.delivery_count, wh.failure_count) == (delivered, failed)
+
 
 # ── SDK Client ────────────────────────────────────────────────────
 
@@ -294,27 +304,63 @@ class TestChronoScopeSDK:
         sessions = sdk.list_sessions()
         assert sessions == []
 
-    @patch("src.chronoscope.sdk.client.requests.get")
-    def test_verify_audit_true(self, mock_get):
-        mock_get.return_value = MagicMock(
+    @patch("src.chronoscope.sdk.client.requests.post")
+    def test_verify_audit_true(self, mock_post):
+        mock_post.return_value = MagicMock(
             status_code=200,
             json=lambda: {"chain_intact": True}
         )
         sdk = ChronoScopeSDK()
         assert sdk.verify_audit() is True
 
-    @patch("src.chronoscope.sdk.client.requests.get")
-    def test_verify_audit_false_on_error(self, mock_get):
-        mock_get.side_effect = Exception("error")
+    @patch("src.chronoscope.sdk.client.requests.post")
+    def test_verify_audit_false_on_error(self, mock_post):
+        mock_post.side_effect = Exception("error")
         sdk = ChronoScopeSDK()
         assert sdk.verify_audit() is False
 
     def test_headers_no_key(self):
         sdk = ChronoScopeSDK()
         headers = sdk._headers()
-        assert "Authorization" not in headers
+        assert "X-API-Key" not in headers
 
     def test_headers_with_key(self):
         sdk = ChronoScopeSDK(api_key="my-secret")
         headers = sdk._headers()
-        assert headers["Authorization"] == "Bearer my-secret"
+        assert headers["X-API-Key"] == "my-secret"
+
+class TestSDKAgainstTheRealServer:
+    """The SDK must use the header and paths the REST API actually serves."""
+
+    @pytest.fixture
+    def server(self, monkeypatch):
+        from fastapi.testclient import TestClient
+        from src.chronoscope.api.app import app
+        from src.chronoscope.api import routes
+
+        monkeypatch.setenv("CHRONOSCOPE_API_KEYS", "sdk-test-key")
+        monkeypatch.setattr(routes, "_controller", None)
+        client = TestClient(app)
+
+        def strip(url):
+            return url.replace("http://localhost:8000", "")
+
+        monkeypatch.setattr("src.chronoscope.sdk.client.requests.get",
+                            lambda url, **kw: client.get(strip(url), headers=kw.get("headers")))
+        monkeypatch.setattr("src.chronoscope.sdk.client.requests.post",
+                            lambda url, json=None, **kw: client.post(strip(url), json=json, headers=kw.get("headers")))
+        yield
+        routes._controller = None
+
+    def test_key_is_accepted_and_audit_verifies(self, server):
+        sdk = ChronoScopeSDK(base_url="http://localhost:8000", api_key="sdk-test-key")
+        assert sdk.verify_audit() is True
+        assert sdk.list_sessions() == []
+
+    def test_wrong_key_is_refused(self, server):
+        sdk = ChronoScopeSDK(base_url="http://localhost:8000", api_key="wrong")
+        assert sdk.verify_audit() is False
+
+    def test_package_import_works(self):
+        from src.chronoscope.sdk import ChronoScopeSDK as FromPackage
+        assert FromPackage is ChronoScopeSDK

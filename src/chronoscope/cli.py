@@ -42,8 +42,7 @@ def cmd_ingest(args: argparse.Namespace) -> int:
     from src.chronoscope.ingestion.noaa_dscovr import NOAADscovrIngester
     from src.chronoscope.domain.models import MissionPhase
 
-    controller = ChronoScopeController()
-    ingester = NOAADscovrIngester()
+    controller = ChronoScopeController(ingester=NOAADscovrIngester())
 
     hours = getattr(args, "hours", 2)
     end_time = datetime.now(timezone.utc)
@@ -63,7 +62,6 @@ def cmd_ingest(args: argparse.Namespace) -> int:
     )
     result = controller.ingest(
         session_id=session.session_id,
-        ingester=ingester,
         start_time=start_time,
         end_time=end_time,
     )

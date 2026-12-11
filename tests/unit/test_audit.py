@@ -372,6 +372,14 @@ class TestSignedAuditLog:
         with pytest.raises(AuditChainBrokenError):
             log.verify_chain()
 
+    def test_signature_of_the_wrong_type_is_rejected_not_a_crash(self):
+        from dataclasses import replace
+        log = AuditLog(signing_key=KEY)
+        log.record(AuditEventType.SESSION_CREATED, "system", {})
+        log._entries[0] = replace(log._entries[0], signature=12345)
+        with pytest.raises(AuditChainBrokenError):
+            log.verify_chain()
+
     def test_key_can_come_from_the_environment(self, monkeypatch):
         monkeypatch.setenv("CHRONOSCOPE_AUDIT_KEY", KEY)
         log = AuditLog()

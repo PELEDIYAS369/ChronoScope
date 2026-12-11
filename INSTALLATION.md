@@ -4,7 +4,7 @@ Every command below was checked against the current code on 2026-12-07.
 
 ## System Requirements
 
-- **Python 3.13** (the version the CI runs)
+- **Python 3.11 or newer** (CI tests 3.11 and 3.12)
 - **Operating system:** Windows, macOS or Linux
 - **Disk:** a few hundred MB for the code and packages, plus ~17 GB if you build
   the 10-year DSCOVR corpus
@@ -46,6 +46,7 @@ No secret is stored in the code.
 |---|---|---|
 | `CHRONOSCOPE_API_KEYS` | Comma-separated keys accepted in the `X-API-Key` header of the `/api/v1` endpoints | Those endpoints answer 503 (fail closed) |
 | `CHRONOSCOPE_AUDIT_KEY` | Secret key that HMAC-signs every audit entry | Entries are hash-chained but not signed |
+| `CHRONOSCOPE_CORS_ORIGINS` | Comma-separated web origins allowed to call the server from a browser on another site | No cross-origin browser access (the built-in dashboard pages do not need it) |
 
 macOS/Linux:
 

@@ -36,6 +36,8 @@ def test_json_config(tmp_path):
     "source: {type: csv, path: x, time_column: t, layout: long}",
     "source: {type: influxdb, url: x, measurements: [a], start: 2026-01-01, token: secret}",
     WIDE + "channels: {limits: {a: 3}}",
+    WIDE + "channels: {limits: {a: [low, 8.4]}}",
+    WIDE + "channels: {include: {a: 1}}",
     "a: [",
     "just text",
 ])
@@ -47,6 +49,12 @@ def test_config_mistakes_are_explained(tmp_path, text):
 def test_include_exclude(tmp_path):
     c = _cfg(tmp_path, WIDE + "channels: {include: ['eps_*'], exclude: ['*_raw']}")
     assert [c.wants(x) for x in ("eps_v", "eps_v_raw", "obc_t")] == [True, False, False]
+
+
+def test_a_single_name_counts_as_a_list(tmp_path):
+    c = _cfg(tmp_path, WIDE + "channels: {include: volt*, exclude: volt_raw, status: mode}")
+    assert c.include == ["volt*"] and c.exclude == ["volt_raw"] and c.status == ["mode"]
+    assert [c.wants(x) for x in ("volt_a", "volt_raw", "temp")] == [True, False, False]
 
 
 def test_utc():
