@@ -99,6 +99,82 @@ def grafana():
         say("marked", w.marked(Store(TMP / "g")))
     finally:
         p.terminate()
+    answer_loop(api, login, token)
+
+
+def answer_loop(api, login, token):
+    """Alarm to answer, end to end: Grafana alert -> pilot listen -> pilot watch -> webhook + Grafana annotation."""
+    import http.server
+    import threading
+
+    got = []
+
+    class Hook(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = self.rfile.read(int(self.headers["Content-Length"]))
+            got.append((time.time(), json.loads(body), dict(self.headers)))
+            self.send_response(204)
+            self.end_headers()
+
+        def log_message(self, *a):
+            pass
+    srv = http.server.HTTPServer(("127.0.0.1", 8799), Hook)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    sa = requests.post(f"{api}/api/serviceaccounts", json={"name": "chronoscope", "role": "Editor"}, auth=login,
+                       timeout=30).json()
+    os.environ["GRAFANA_TOKEN"] = requests.post(f"{api}/api/serviceaccounts/{sa['id']}/tokens",
+                                                json={"name": "t"}, auth=login, timeout=30).json()["key"]
+    os.environ["HOOK_SECRET"] = "live-test-hook-secret"
+    # 20 days of invented telemetry around 'now', since a Grafana test alert starts now
+    now_ = pd.Timestamp.now("UTC").tz_localize(None).floor("min")
+    idx = pd.date_range(now_ - pd.Timedelta(days=20), now_ + pd.Timedelta(hours=1), freq="5min")
+    rng = np.random.default_rng(3)
+    df = pd.DataFrame({f"c{k}": rng.normal(size=len(idx)).round(4) for k in range(4)}, index=idx)
+    df["mode"] = "NOMINAL"
+    hit = (idx >= now_ - pd.Timedelta(minutes=5)) & (idx <= now_ + pd.Timedelta(minutes=20))
+    df.loc[hit, "c2"] += 30
+    df.loc[hit, "mode"] = "SAFE"
+    d = TMP / "loop"
+    d.mkdir()
+    df.to_csv(d / "t.csv", index_label="time")
+    (d / "sat.yaml").write_text(
+        "name: LoopSat\nsource: {type: csv, path: t.csv, time_column: time}\nnotify:\n"
+        "  - {type: webhook, url: 'http://127.0.0.1:8799/answer', secret_env: HOOK_SECRET}\n"
+        f"  - {{type: grafana, url: '{api}', token_env: GRAFANA_TOKEN}}\n")
+    env = {**os.environ, "CHRONOSCOPE_HOOK_TOKEN": token}
+    cli = [sys.executable, "-m", "src.chronoscope.cli", "pilot"]
+    assert subprocess.run(cli + ["ingest", "--store", str(d / "s"), "--config", str(d / "sat.yaml")], env=env).returncode == 0
+    listener = subprocess.Popen(cli + ["listen", "--store", str(d / "s")], env=env)
+    watcher = subprocess.Popen(cli + ["watch", "--store", str(d / "s"), "--config", str(d / "sat.yaml"),
+                                      "--interval", "10"], env=env)
+    try:
+        wait(lambda: requests.post("http://localhost:8787/grafana", timeout=5).status_code == 401)
+        point = {"name": "chronoscope", "type": "webhook", "settings": {
+            "url": "http://localhost:8787/grafana", "httpMethod": "POST",
+            "authorization_scheme": "Bearer", "authorization_credentials": token}}
+        body = {"alert": {"annotations": {}, "labels": {"alertname": "Battery low"}}, "receivers": [
+            {"name": "chronoscope", "grafana_managed_receiver_configs": [
+                {**point, "uid": "", "disableResolveMessage": False, "secureSettings": {}}]}]}
+        fired = time.time()
+        r = requests.post(f"{api}/api/alertmanager/grafana/config/api/v1/receivers/test", json=body, auth=login,
+                          timeout=60)
+        assert r.status_code == 200, r.text
+        wait(lambda: got, 180)
+        at, answer, headers = got[0]
+        say(f"alarm to answer: {at - fired:.1f} s (watch round every 10 s)")
+        say("answer:", json.dumps(answer)[:600])
+        assert {t["channel"] for t in answer["top"][:2]} == {"c2", "mode"}, answer["top"]
+        assert headers["X-ChronoScope-Signature"].startswith("sha256=")
+        notes = wait(lambda: requests.get(f"{api}/api/annotations", params={"tags": "chronoscope"}, auth=login,
+                                          timeout=10).json(), 60)
+        say("Grafana annotation:", notes[0]["text"][:200])
+        assert "c2" in notes[0]["text"]
+        a = requests.get("http://localhost:8787/answers", headers={"Authorization": f"Bearer {token}"}, timeout=10)
+        assert a.json()["answers"][0]["top"][0]["channel"] in ("c2", "mode")
+    finally:
+        listener.terminate()
+        watcher.terminate()
+        srv.shutdown()
 
 
 def yamcs():
@@ -133,6 +209,17 @@ def yamcs():
                    f"start: '{start.isoformat()}', alarms: WATCH}}\n")
     assert main(["watch", "--store", str(TMP / "y"), "--config", str(cfg), "--cycles", "1"]) == 0
     assert w.marked(Store(TMP / "y")), "the alarm was not marked"
+    # the answer goes back into Yamcs as an event
+    from src.chronoscope.pilot import notify as nt
+    nt.send_yamcs({"type": "yamcs", "url": base, "instance": inst}, {
+        "satellite": "Live", "anomaly_start": start.isoformat() + "Z", "anomaly_end": start.isoformat() + "Z",
+        "summary": "test", "status": "written", "report": "r.html", "caveat": nt.CAVEAT, "sent_at": "",
+        "top": [{"rank": 1, "channel": "/YSS/SIMULATOR/BatteryVoltage2", "unusual": True, "detail": "x"}]},
+        requests.Session())
+    ev = wait(lambda: [e for e in requests.get(f"{base}/api/archive/{inst}/events", params={"source": "ChronoScope"},
+                                               timeout=10).json().get("events", [])], 60)
+    say("Yamcs event:", json.dumps(ev[0])[:400])
+    assert "BatteryVoltage2" in ev[0]["message"]
 
 
 def _sample_data():

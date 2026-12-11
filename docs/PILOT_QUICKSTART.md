@@ -307,7 +307,42 @@ Then choose this contact point in your alert rules or notification policy.
 If Grafana runs on another computer, add `--host 0.0.0.0` and use this computer's address. The secret then
 crosses the network unencrypted, so do this only inside a trusted network or behind an https proxy.
 
+**Any other system** (a mission control system, a script, an operator's button): the same listener takes
+
+```bash
+curl -X POST http://localhost:8787/alarm -H "Authorization: Bearer $CHRONOSCOPE_HOOK_TOKEN" \
+     -d '{"time": "2026-03-01T12:00:00Z", "end": "2026-03-01T12:30:00Z"}'
+```
+
 Tested with Grafana 11.2 and Yamcs 5.14.
+
+### Get the answer where you already look
+
+Add a `notify` list to the mapping file. Each time `pilot watch` writes a report (or rewrites it with late
+data), it sends the top channels, a one-line summary and the reminder that these are affected channels, not
+the cause:
+
+```yaml
+notify:
+  - {type: slack, url_env: SLACK_WEBHOOK_URL}           # a Slack incoming-webhook address, kept in the environment
+  - {type: email, host: smtp.example.org, port: 587, from: chronoscope@example.org, to: [ops@example.org],
+     user_env: SMTP_USER, password_env: SMTP_PASSWORD}  # the HTML report is attached; tls: starttls (default) or ssl
+  - {type: webhook, url: https://ops.example.org/chronoscope, secret_env: HOOK_SECRET}
+  - {type: grafana, url: https://grafana.example.org, token_env: GRAFANA_TOKEN}   # an annotation on your dashboards
+  - {type: yamcs, url: https://yamcs.example.org, instance: myproject, token_env: YAMCS_TOKEN, severity: WARNING}
+```
+
+- **Webhook** messages are JSON (`satellite`, `anomaly_start`, `top` with channel, score and detail, `summary`,
+  `caveat`). With `secret_env`, the header `X-ChronoScope-Signature: sha256=...` is the HMAC-SHA256 of
+  `X-ChronoScope-Timestamp + "." + body`; check it, and refuse old timestamps.
+- A message that cannot be delivered waits in `STORE/notify_queue.json` and is tried every round for a day.
+  `STORE/notify.log` lists what was sent.
+- A console can also ask: `GET /answers` (and `?since=2026-03-01T00:00:00Z`) on the listener, with the same
+  token, returns every answer written.
+
+**How fast:** in our end-to-end test (EXP-021), a Grafana alert became a signed webhook message and a Grafana
+annotation **8.5 seconds** later, with `--interval 10`. The time is mostly the wait for the next round: with
+the default `--interval 60`, expect up to about a minute, plus the time to read your data.
 
 ## 6. Resets and space weather (optional)
 

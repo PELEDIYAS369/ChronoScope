@@ -22,12 +22,17 @@ not a certification or an audit.
 ```
 team's servers (InfluxDB, Yamcs, PostgreSQL/TimescaleDB, Kafka, MQTT)  --read-only-->  pilot ingest/watch
 packet files + XTCE file, CSV/Parquet files                            --read------->  pilot ingest
-Grafana alert webhook  --HTTP POST, bearer token-->  pilot listen (127.0.0.1:8787 by default)
+Grafana alert webhook, POST /alarm  --bearer token-->  pilot listen (127.0.0.1:8787 by default)
                                                         |
                                                   store folder  -->  reports (local files)
+                                                        |
+                     notify targets (Slack, e-mail, webhook, Grafana, Yamcs), GET /answers
 ```
 
-Nothing is sent anywhere else. There is no telemetry, update check or licence server. The optional
+With a `notify` list (DEC-029), each answer (satellite name, anomaly time, top channel names, one-line
+details, summary, report file name) is sent to the targets the operator names: Slack, e-mail (with the HTML
+report attached), a webhook, Grafana, Yamcs. Nothing else is sent anywhere. There is no telemetry, update
+check or licence server. The optional
 space-weather step reads a Kp file the operator provides.
 
 ## Threats and what is done about each
@@ -40,11 +45,12 @@ space-weather step reads a Kp file the operator provides.
 | 4 | Hostile or malformed packets/messages | Packet lengths are checked against the file; cut or garbage data stops that file with a count. JSON that does not parse is skipped and counted. MQTT buffer is capped (2,000,000 messages). | — |
 | 5 | SQL injection through the mapping file | Table/column names must match `[A-Za-z_][A-Za-z0-9_$]*` and are quoted; values are bound parameters. | The mapping file is trusted configuration; keep it writable only by operators. |
 | 6 | Script injection in reports (telemetry names/values) | All text placed in HTML reports is escaped. Reports load nothing from the internet. | — |
-| 7 | Someone marks fake anomalies through the webhook | `pilot listen` binds to 127.0.0.1 unless told otherwise, needs a bearer token of 16+ characters (constant-time compare), limits bodies to 1 MB, refuses alarms older than 30 days. | Put TLS in front if it must listen beyond this computer. |
+| 7 | Someone marks fake anomalies, or reads answers, through the listener | `pilot listen` binds to 127.0.0.1 unless told otherwise, needs a bearer token of 16+ characters (constant-time compare), limits bodies to 1 MB, refuses alarms older than 30 days. | Put TLS in front if it must listen beyond this computer. |
 | 8 | Tampered install files | Offline bundle has SHA256SUMS over every file; install uses only those wheels (`pip --no-index`). | Get the SHA256SUMS file's own hash from the sender by a second channel. The bundle is **not signed** yet. |
 | 9 | Vulnerable or copyleft dependencies | Each bundle carries a CycloneDX SBOM, a pip-audit report and a licence report made from a test install of that bundle. CI fails on GPL/AGPL packages in the default install. | Re-run pip-audit against newer advisories over time. |
 | 10 | Store folder read by others | Plain files with the operating system's permissions; **not encrypted** by ChronoScope. | Put the store on an encrypted disk with access limited to operators. |
 | 11 | Wrong conclusions from the tool | Reports say what was and was not validated; ranking points to channels, not causes; live alerts are labelled unvalidated (DEC-020, DEC-024). | Treat results as "where to look first". |
+| 12 | Answers sent to the wrong place, or forged answers | Targets come only from the mapping file. Secret-bearing targets (Slack URL, webhook secret, tokens, SMTP password) need https/TLS except to this computer; no redirects followed. Webhooks can be HMAC-signed with a timestamp so the receiver can reject forgeries and replays. | Keep the mapping file writable only by operators; check signatures on the receiving side. |
 
 ## Known gaps
 
