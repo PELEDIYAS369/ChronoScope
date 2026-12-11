@@ -21,7 +21,7 @@ ranking accuracy and not a team's own server. Run during development, then on ev
 Apache Kafka 3.9.0 (single node, KRaft) and Mosquitto 2.0.20, in Docker. Data: 20 days every 5 minutes (5,761
 times), battery voltage drops by 3 V and the mode turns SAFE for the last 5 hours.
 
-**Checks and results (all passed, 2026-12-11, locally and in CI):**
+**Checks and results (all passed locally on 2026-12-11; CI runs the same checks on every push):**
 - TimescaleDB hypertable, wide: all 5,761 samples of each channel stored; ranking at the anomaly put volt and
   mode in the top 2. Long table with two name columns and a filter: only SAT2's 500 rows read. An INSERT on
   ChronoScope's own session was refused (read-only transaction).
