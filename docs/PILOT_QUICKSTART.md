@@ -344,7 +344,33 @@ notify:
 annotation **8.5 seconds** later, with `--interval 10`. The time is mostly the wait for the next round: with
 the default `--interval 60`, expect up to about a minute, plus the time to read your data.
 
-## 6. Resets and space weather (optional)
+## 6. Several satellites on one page
+
+Give every satellite its own store (one mapping file and one `pilot ingest` or `pilot watch` each), then:
+
+```bash
+chronoscope pilot fleet --stores sat1_store sat2_store sat3_store --out fleet_page
+chronoscope pilot fleet --stores all_stores/ --time 2026-03-01T12:00:00Z --out fleet_page
+```
+
+A folder that holds stores counts as all of them. Each satellite is ranked against its own history, exactly
+as `pilot rank` does, and one bad store (too little history, no data at that time) is listed with the reason
+instead of stopping the rest. `fleet.html` is one self-contained page; `fleet.json` has the same table for a
+dashboard.
+
+- **Without `--time`** you get a health snapshot: each satellite's latest hour against its history, plus a
+  note when a satellite has sent nothing for 6 hours while the others have. Live detection is not validated
+  (EXP-015), so read it as a reading list, not as alarms.
+- **With `--time`** every satellite is ranked at the same moment. When two or more stand out, the page says a
+  shared factor (space weather, a ground station or ground software change, a command sent to the whole fleet)
+  is worth checking, and lists channels unusual on more than one. That is a hint, not a finding.
+- **"Stands out"** is stricter than "has an unusual channel". On invented noise, 46% of 31-channel satellites
+  had at least one unusual channel in an hour (EXP-022), so a satellite stands out only when it has more
+  unusual channels than chance explains, or one channel far beyond anything seen on noise. A small change in
+  a single channel can therefore be in that satellite's top 3 without the satellite standing out. These levels
+  were set on invented data, not on a real fleet.
+
+## 7. Resets and space weather (optional)
 
 Download the Kp index, then compare reset rates in storms and quiet time:
 

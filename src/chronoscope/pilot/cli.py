@@ -56,6 +56,14 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--host", default="127.0.0.1", help="Address to listen on (default: this computer only).")
     s.add_argument("--port", type=int, default=8787)
     add("mark", "Tell a running watch about an anomaly, so that it writes a report.", when=True)
+    text = "One page for several satellites: which ones have unusual channels, now or at a given time."
+    s = sub.add_parser("fleet", help=text, description=text)
+    s.add_argument("--stores", required=True, nargs="+", type=Path,
+                   help="Store folders, or a folder that holds them.")
+    s.add_argument("--time", help="Rank every satellite at this time (default: each one's latest hour).")
+    s.add_argument("--end", help="When it ended (default: 30 minutes after --time).")
+    s.add_argument("--baseline-days", type=float, help="Days of history to compare with (default: all).")
+    s.add_argument("--out", type=Path, help="Folder for fleet.html and fleet.json (default: the current folder).")
     return p
 
 
@@ -83,6 +91,25 @@ def _check(store: Store, path: Path | None) -> None:
         print(f"{c['sparse']} channels are sparse (data in under a third of the 5-minute steps): results there are not validated.")
 
 
+def _fleet(args: argparse.Namespace) -> None:
+    from src.chronoscope.pilot.fleet import fleet, write
+
+    f = fleet(args.stores, args.time, args.end, baseline_days=args.baseline_days)
+    print(f.summary())
+    for s in f.satellites:
+        if s.error:
+            print(f"  {s.name:<24} not ranked: {s.error}")
+        else:
+            top = ", ".join(x.channel for x in s.result.ranked[:3])
+            print(f"  {s.name:<24} {len(s.unusual):>3} unusual of {len(s.result.ranked):<4} top 3: {top}")
+        for n in s.notes:
+            print(f"  {'':<24} {n}")
+    for h in f.hints():
+        print(f"Hint: {h}")
+    page, data = write(f, args.out or Path("."))
+    print(f"saved {page}\nsaved {data}")
+
+
 def _run(args: argparse.Namespace) -> None:
     if args.cmd == "ingest":
         from src.chronoscope.pilot.sources import ingest
@@ -101,6 +128,9 @@ def _run(args: argparse.Namespace) -> None:
         print("Watching. Ctrl-C stops. Alerts are unvalidated range checks.")
         watch(cfg, Store(args.store, create=True), args.out or args.store / "reports", interval=args.interval,
               baseline_days=args.baseline_days, cycles=args.cycles)
+        return
+    if args.cmd == "fleet":
+        _fleet(args)
         return
     store = Store(args.store)
     if args.cmd == "check":

@@ -26,6 +26,7 @@ Read this first in every session. Update it at the end. The detailed record is i
 | **Offline (air-gapped) bundle** | **New (DEC-028).** Installs and runs with networking off (CI, Linux). SBOM, pip-audit (clean, 2026-12-11), licence report, threat model. Not signed |
 | Grafana webhook, Yamcs alarms, `POST /alarm` | Start a report automatically; tested with Grafana 11.2 and Yamcs 5.14 |
 | **Answers out: Slack, e-mail, webhook, Grafana annotation, Yamcs event, `GET /answers`** | **New (DEC-029).** Alarm to answer in 8.5 s end to end with 10 s rounds (EXP-021). Grafana/Yamcs tested on real servers; Slack/e-mail with stand-ins only |
+| **Fleet view (`pilot fleet`)** | **New (DEC-030).** One page and JSON for several satellites; shared-factor hint when 2+ stand out. "Stands out" levels set on invented data (EXP-022), not on a real fleet |
 | Docker | Image builds in CI |
 
 ## Operator gap list (ranked 2026-12-11)
@@ -34,12 +35,12 @@ Read this first in every session. Update it at the end. The detailed record is i
 2. ~~TimescaleDB/PostgreSQL and live streams (Kafka, MQTT)~~ (done, DEC-027)
 3. ~~Air-gapped install bundle + security pack~~ (done, DEC-028)
 4. ~~Alarm-to-answer loop~~ (done, DEC-029)
-5. Fleet view across several satellites
+5. ~~Fleet view across several satellites~~ (done, DEC-030)
 6. OpenMCT or Grafana panel
 
 Live detection stays research (DEC-020): do not promise it.
 
 ## Next
 
-- Pick the next gap with Utsav.
+- Gap 6 (Grafana/OpenMCT panel) is being built (Utsav agreed 2026-12-11).
 - Get one team to run `pilot ingest` on their own packets, database or stream; report what breaks.

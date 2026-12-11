@@ -11,6 +11,37 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-022: Fleet view on ten invented satellites, and how often chance flags a satellite
+
+**Date:** 2026-12-11
+**Status:** COMPLETE. A software check and a chance-rate measurement on invented data; not an accuracy test,
+not a real fleet. The levels it led to (DEC-030) were set on these same windows.
+
+**Setup:** 10 invented satellites, 90 days of 5-minute telemetry each, 30 Gaussian-noise channels plus a
+`mode` status channel (803,520 samples per satellite). On SAT-00, SAT-03 and SAT-07 only, at 2026-03-20 12:00
+for 20 minutes, ch05 shifts by 8 standard deviations and mode turns SAFE. Script: `scripts/fleet_check.py` (not in CI;
+the unit tests in `tests/unit/test_pilot_fleet.py` cover the same logic on smaller stores).
+
+**Chance rate:** 105 one-hour rankings at random times on the 7 satellites without an event:
+- 61 of 3,255 channel checks (1.9%) were "unusual" (score at or above 3.29).
+- 48 of 105 (46%) satellite-hours had at least one unusual channel; 12 had two or more; 1 had three.
+- Highest top score: 6.84 (99th percentile 6.58).
+- With the DEC-030 rule (more unusual channels than a 2% rate explains at P < 0.01, or a score of 10 or more):
+  **0 of 105** stood out. In-sample: the rule was chosen after seeing these numbers.
+
+**Fleet view:**
+- `--time 2026-03-20T12:00Z`: before the rule, 5 of 10 satellites "had unusual channels" (2 by chance). With
+  it, **3 of 10 stood out: exactly SAT-00, SAT-03, SAT-07**, with mode and ch05 as their top 2, the
+  shared-factor hint, and "ch05 (3 satellites), mode (3 satellites)". 7.9 s for all 10.
+- Snapshot (no `--time`, each latest hour, no event there): **0 of 10** stood out. 9.0 s.
+
+**What it does not show:** anything about real fleets (real channels are correlated and less Gaussian, so
+the 2% rate may be wrong for them); whether the shared-factor hint helps an operator. The three satellites
+stood out because of the mode change (score 30.35); the 8-sigma ch05 shift alone scored about 7.1, which would
+not have made a 31-channel satellite stand out.
+
+---
+
 ## EXP-021: Alarm to answer, end to end, on real Grafana and Yamcs
 
 **Date:** 2026-12-11

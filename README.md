@@ -341,6 +341,9 @@ and Mosquitto servers (EXP-020), not yet against a team's own.
 When a report is written, its answer (the top channels and a summary) can be sent to Slack,
 e-mail, a signed webhook, a Grafana annotation or a Yamcs event; end to end, a Grafana alert
 became an answer in 8.5 seconds in our test (EXP-021).
+`chronoscope pilot fleet` puts several satellites on one page, each ranked against its own
+history, and says when more than one stands out at the same time (a hint to check a shared
+factor, not a finding). Its "stands out" levels were set on invented data (EXP-022).
 The `/dashboard`, `/map` and `/globe` pages and their data endpoints (including
 `POST /dashboard/ingest/...`) are not behind the API key yet, so run the server
 only on a trusted network. Cross-origin browser access is off unless
