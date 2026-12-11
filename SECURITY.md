@@ -31,6 +31,14 @@ are not behind the API key yet, so run the server only on a trusted network.
 Cross-origin browser access is off unless `CHRONOSCOPE_CORS_ORIGINS` lists
 origins, so other web sites cannot call these endpoints from a visitor's browser.
 
+## Threat model and security pack
+
+[docs/security/THREAT_MODEL.md](docs/security/THREAT_MODEL.md) lists what ChronoScope protects against and
+what it leaves to the operator. Each offline bundle (`scripts/make_offline_bundle.py`) carries a CycloneDX
+software bill of materials, a pip-audit report and a licence report made from a test install of that bundle.
+A dated copy is in [docs/security/snapshot-2026-12-11](docs/security/snapshot-2026-12-11). This is the
+developer's own description, not an outside audit or certification.
+
 ## Supported Versions
 
 | Version | Supported |

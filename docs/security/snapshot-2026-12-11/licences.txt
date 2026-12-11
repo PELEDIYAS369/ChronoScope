@@ -1,0 +1,38 @@
+annotated-doc                MIT
+annotated-types              MIT License; MIT
+anyio                        MIT
+asn1crypto                   MIT License; MIT
+certifi                      Mozilla Public License 2.0 (MPL 2.0); MPL-2.0
+charset-normalizer           MIT
+chronoscope                  PolyForm-Noncommercial-1.0.0 OR LicenseRef-PolyForm-Free-Trial-1.0.0
+click                        BSD-3-Clause
+duckdb                       MIT License
+fastapi                      MIT
+h11                          MIT License; MIT
+idna                         BSD-3-Clause
+kafka-python                 Apache-2.0
+lxml                         BSD-3-Clause
+numpy                        BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0
+opentelemetry-api            Apache-2.0
+paho-mqtt                    EPL-2.0 OR BSD-3-Clause
+pandas                       BSD License; BSD 3-Clause License
+pg8000                       BSD License; BSD 3-Clause License
+pip                          MIT
+pyarrow                      Apache-2.0
+pydantic                     MIT
+pydantic_core                MIT
+python-dateutil              BSD-3-Clause
+pytz                         MIT License; MIT
+requests                     Apache Software License; Apache-2.0
+ruamel.yaml                  MIT License; MIT
+scipy                        BSD License; Copyright (c) 2001-2002 Enthought, Inc. 2003, SciPy Developers.
+scramp                       MIT-0
+starlette                    BSD-3-Clause
+structlog                    Apache Software License; MIT License; MIT OR Apache-2.0
+typing-inspection            MIT
+typing_extensions            PSF-2.0
+tzdata                       Apache-2.0
+urllib3                      MIT
+uvicorn                      BSD-3-Clause
+
+OK: 36 packages

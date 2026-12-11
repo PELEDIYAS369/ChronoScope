@@ -1,0 +1,63 @@
+# ChronoScope threat model
+
+**Scope:** the pilot kit (`chronoscope pilot ...`) as an operator would run it inside their own network,
+including an air-gapped one. The research API server (`uvicorn src.chronoscope.api.app:app`) is covered
+briefly at the end. **Date:** 2026-12-11. **Status:** written by the developer; no outside review yet.
+
+This is a description of how the software is built and what it does and does not protect against. It is
+not a certification or an audit.
+
+## What ChronoScope holds and touches
+
+| Asset | Where | Why it matters |
+|---|---|---|
+| Telemetry copies | The store folder (Parquet files + `meta.json`) | Mission data; may be sensitive or classified by the operator |
+| Reports | `STORE/reports/*.html`, `.json`, `.md` | Summaries of anomalies |
+| Credentials for the team's servers | Environment variables only; the mapping file names them | Read access to the ground segment |
+| Alarm webhook token | `CHRONOSCOPE_HOOK_TOKEN` | Lets Grafana mark an anomaly |
+| Audit log key | `CHRONOSCOPE_AUDIT_KEY` | Makes the research platform's audit log tamper-evident |
+
+## How data flows
+
+```
+team's servers (InfluxDB, Yamcs, PostgreSQL/TimescaleDB, Kafka, MQTT)  --read-only-->  pilot ingest/watch
+packet files + XTCE file, CSV/Parquet files                            --read------->  pilot ingest
+Grafana alert webhook  --HTTP POST, bearer token-->  pilot listen (127.0.0.1:8787 by default)
+                                                        |
+                                                  store folder  -->  reports (local files)
+```
+
+Nothing is sent anywhere else. There is no telemetry, update check or licence server. The optional
+space-weather step reads a Kp file the operator provides.
+
+## Threats and what is done about each
+
+| # | Threat | What ChronoScope does | What is left to the operator |
+|---|---|---|---|
+| 1 | ChronoScope changes or deletes ground-segment data | Every reader only reads. PostgreSQL sessions are set read-only (an INSERT was refused in EXP-020). Kafka uses its own consumer group; MQTT only subscribes. | Give it a read-only account anyway. |
+| 2 | Credentials leak | Secrets come from environment variables named in the mapping file; never written to disk or printed. A password or token over an unencrypted link to another computer is refused. HTTP redirects are not followed (a redirect could carry a token elsewhere). | Protect the environment where it runs. |
+| 3 | A hostile or broken XTCE file | Parsed with entity expansion and network access off (no XXE); unit test checks a file:// entity is not read. Unsupported constructs are refused, not guessed. | Use XTCE files from your own team. |
+| 4 | Hostile or malformed packets/messages | Packet lengths are checked against the file; cut or garbage data stops that file with a count. JSON that does not parse is skipped and counted. MQTT buffer is capped (2,000,000 messages). | — |
+| 5 | SQL injection through the mapping file | Table/column names must match `[A-Za-z_][A-Za-z0-9_$]*` and are quoted; values are bound parameters. | The mapping file is trusted configuration; keep it writable only by operators. |
+| 6 | Script injection in reports (telemetry names/values) | All text placed in HTML reports is escaped. Reports load nothing from the internet. | — |
+| 7 | Someone marks fake anomalies through the webhook | `pilot listen` binds to 127.0.0.1 unless told otherwise, needs a bearer token of 16+ characters (constant-time compare), limits bodies to 1 MB, refuses alarms older than 30 days. | Put TLS in front if it must listen beyond this computer. |
+| 8 | Tampered install files | Offline bundle has SHA256SUMS over every file; install uses only those wheels (`pip --no-index`). | Get the SHA256SUMS file's own hash from the sender by a second channel. The bundle is **not signed** yet. |
+| 9 | Vulnerable or copyleft dependencies | Each bundle carries a CycloneDX SBOM, a pip-audit report and a licence report made from a test install of that bundle. CI fails on GPL/AGPL packages in the default install. | Re-run pip-audit against newer advisories over time. |
+| 10 | Store folder read by others | Plain files with the operating system's permissions; **not encrypted** by ChronoScope. | Put the store on an encrypted disk with access limited to operators. |
+| 11 | Wrong conclusions from the tool | Reports say what was and was not validated; ranking points to channels, not causes; live alerts are labelled unvalidated (DEC-020, DEC-024). | Treat results as "where to look first". |
+
+## Known gaps
+
+- No code signing of the bundle or the Docker image.
+- The store and reports are not encrypted at rest.
+- No role-based access: anyone who can run the command or read the folder sees everything.
+- The research API server's `/dashboard`, `/map` and `/globe` pages and data endpoints are **not** behind the
+  API key; run it only on a trusted network, or not at all in operations. The pilot kit does not need it.
+- TLS/SASL logins to PostgreSQL, Kafka and MQTT are tested only with made-up settings, not on a real server.
+- No penetration test or outside review.
+
+## Research API server (not needed for pilots)
+
+Protected endpoints need `X-API-Key` matching `CHRONOSCOPE_API_KEYS` (constant-time compare; no keys set
+means they refuse all requests). Cross-origin browser access is off unless `CHRONOSCOPE_CORS_ORIGINS` is set.
+The audit log is a SHA-256 hash chain, HMAC-signed when `CHRONOSCOPE_AUDIT_KEY` is set.

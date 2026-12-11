@@ -56,6 +56,20 @@ Two additions:
 
 Step 6's Kp download is a Python command, so run it from a pip install rather than Docker.
 
+**No network on the operations computer (air-gapped)?** On a computer that has network, with the same
+operating system, processor type and Python version, build a bundle and carry it across:
+
+```bash
+python scripts/make_offline_bundle.py --out chronoscope-offline --zip     # add --docker for the image too
+```
+
+On the offline computer: `sha256sum -c SHA256SUMS`, then `./install.sh` (Windows: `install.ps1`). The install
+uses only the bundle's own files (`pip --no-index`). The bundle's `security/` folder holds a software bill of
+materials (CycloneDX), a pip-audit report from the build date, a licence report and the
+[threat model](security/THREAT_MODEL.md). CI builds the Linux bundle on every change and installs and runs it
+in a container with networking switched off; Windows and macOS bundles are built and installed, but not with
+networking off. The bundle is checksummed, **not signed**.
+
 ## 2. Try the example (2 minutes)
 
 Download this repository (green "Code" button, "Download ZIP") and open a terminal in its folder.

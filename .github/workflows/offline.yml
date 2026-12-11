@@ -1,0 +1,72 @@
+name: offline bundle
+
+# DEC-028: build the air-gapped install bundle and prove it installs and runs with networking off.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build the bundle (wheels, installers, SBOM, pip-audit, licences, checksums)
+        run: python scripts/make_offline_bundle.py --out "$RUNNER_TEMP/chronoscope-offline" --zip
+      - name: Checksums
+        run: cd "$RUNNER_TEMP/chronoscope-offline" && sha256sum -c --quiet SHA256SUMS
+      - name: Install and run with no network at all
+        run: |
+          docker run --rm --network none -v "$RUNNER_TEMP/chronoscope-offline:/b:ro" python:3.12-slim sh -c '
+            set -e
+            if python -c "import urllib.request; urllib.request.urlopen(\"https://pypi.org\", timeout=5)"; then
+              echo "the container can reach the network; this check would prove nothing"; exit 1
+            fi
+            cp -r /b /w && cd /w && ./install.sh
+            cd example
+            ../chronoscope-env/bin/chronoscope pilot ingest --store s --config demosat.yaml
+            ../chronoscope-env/bin/chronoscope pilot report --store s --time 2026-01-25T14:00:00Z
+            ls s/reports/*.html'
+      - name: Known vulnerabilities on the build date
+        run: cat "$RUNNER_TEMP/chronoscope-offline/security/pip-audit.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chronoscope-offline-linux-x86_64-py312
+          path: ${{ runner.temp }}/chronoscope-offline.zip
+          retention-days: 30
+
+  others:
+    # Network is on here, but install uses pip --no-index, so a missing wheel would still fail.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python scripts/make_offline_bundle.py --out "${{ runner.temp }}/chronoscope-offline" --zip --no-audit
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:PYTHON = (Get-Command python).Source
+          & "${{ runner.temp }}/chronoscope-offline/install.ps1"
+          & "${{ runner.temp }}/chronoscope-offline/chronoscope-env/Scripts/chronoscope.exe" pilot --help
+      - if: runner.os != 'Windows'
+        run: |
+          PYTHON=python "$RUNNER_TEMP/chronoscope-offline/install.sh"
+          "$RUNNER_TEMP/chronoscope-offline/chronoscope-env/bin/chronoscope" pilot --help
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chronoscope-offline-${{ runner.os }}-py312
+          path: ${{ runner.temp }}/chronoscope-offline.zip
+          retention-days: 30
