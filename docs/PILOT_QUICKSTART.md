@@ -34,7 +34,8 @@ pip install https://github.com/PELEDIYAS369/ChronoScope/archive/refs/heads/main.
 ```
 
 With Git installed, `pip install "git+https://github.com/PELEDIYAS369/ChronoScope"` does the same. Check it with
-`chronoscope pilot --help`.
+`chronoscope pilot --help`. ChronoScope is not on PyPI: a plain `pip install chronoscope` gets an unrelated
+package with the same name, so always install from the GitHub address as above.
 
 The default install has no GPL or AGPL packages. Two extras add them: `satnogs` (AGPL, for `type: satnogs`)
 and `causal` (GPL, not needed here). For example:
@@ -177,7 +178,9 @@ source:
 
 > **Tested on real servers, not on a real team's.** Every change runs against TimescaleDB 2.17 (PostgreSQL 16),
 > Apache Kafka 3.9 and Mosquitto 2.0 (EXP-020). Install the reader you need first:
-> `pip install "chronoscope[postgres]"` (or `[kafka]`, `[mqtt]`, or all three: `[postgres,kafka,mqtt]`).
+> `pip install "chronoscope[postgres] @ https://github.com/PELEDIYAS369/ChronoScope/archive/refs/heads/main.zip"`
+> (or `[kafka]`, `[mqtt]`, or all three: `[postgres,kafka,mqtt]`). Do not run `pip install chronoscope[...]` on
+> its own: a different, unrelated package called "chronoscope" is on PyPI.
 
 ```yaml
 source:

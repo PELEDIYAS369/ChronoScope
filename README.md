@@ -244,7 +244,7 @@ src/chronoscope/
 ├── causal/          CausalGraph, PCMCI discovery, known-physics scorecard,
 │                    structural attribution / explanation
 ├── spacecraft/      ESA Anomalies Dataset and SatNOGS loaders, frozen channel ranking
-├── pilot/           Pilot kit: chronoscope pilot ingest, check, rank, report, storm, watch
+├── pilot/           Pilot kit: chronoscope pilot ingest, check, rank, report, storm, watch, listen, mark, fleet
 ├── replay/          Deterministic replay engine + cursor
 ├── ai/              Rule-based anomaly detection (statistical + pattern)
 ├── audit/           Hash-chained audit log, HMAC signing, file storage

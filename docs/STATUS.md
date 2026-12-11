@@ -11,7 +11,7 @@ Read this first in every session. Update it at the end. The detailed record is i
   51 of 55 anomalies never tuned on (EXP-012), vs 32 for ESA's GlobalSTD; Mission 2: 5 of 6 (EXP-013).
 - **Failed or not shown:** live automatic detection (EXP-015 failed); cause of an anomaly; any result on a
   team's own data. Mission 3 was a tie (EXP-016).
-- **Users:** none yet. No pilot, no operator data.
+- **Users:** none yet. No pilot, no operator data. Outreach to four Indian operators sent 2026-12-11.
 
 ## Integrations (what an operator can plug in today)
 
@@ -43,5 +43,8 @@ Live detection stays research (DEC-020): do not promise it.
 
 ## Next
 
-- All six operator gaps have pull requests (fleet view PR #38, dashboards on top of it). Merge after Utsav's OK.
+- All six operator gaps are merged (PRs #34 to #39).
+- Pilot emails went to Pixxel, Digantara, Dhruva Space and GalaxEye on 2026-12-11 (from the project's Gmail).
+  If one replies: the free pilot is longer than the 32-day Free Trial licence allows for a company, so agree a
+  short written pilot licence first (LICENSE: other commercial use needs one).
 - Get one team to run `pilot ingest` on their own packets, database or stream; report what breaks.
