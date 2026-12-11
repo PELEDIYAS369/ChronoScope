@@ -77,7 +77,8 @@ def run_pcmci(
         from tigramite.independence_tests.parcorr import ParCorr
         from tigramite.pcmci import PCMCI
     except ImportError as e:
-        raise ImportError('causal discovery needs Tigramite (GPL-3.0): pip install "chronoscope[causal]"') from e
+        raise ImportError("causal discovery needs Tigramite (GPL-3.0): "
+                          'pip install "chronoscope[causal] @ git+https://github.com/PELEDIYAS369/ChronoScope"') from e
 
     if alpha_level is None:
         alpha_level = pc_alpha
