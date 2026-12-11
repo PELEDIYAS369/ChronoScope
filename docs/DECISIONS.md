@@ -6,6 +6,45 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-031: Grafana dashboard and Open MCT plugin read the listener; dashboards get a read-only token
+
+**Date:** 2026-12-11
+
+**Status:** Accepted
+
+**Context:** Sixth and last item on the operator gap list. Operators watch Grafana or a mission control
+display such as Open MCT; ChronoScope's answers and fleet view should sit there, not only in files, Slack or
+annotations. Utsav agreed to build it with the fleet view (2026-12-11).
+
+**Decision:**
+- The listener gains `GET /answers?format=table`, `GET /fleet` and `GET /fleet?format=table` (flat rows; store
+  folder paths are dropped), `--fleet FILE`, and `pilot fleet --every SECONDS` to keep the file fresh.
+- **Grafana:** provisioning files and one dashboard (`integrations/grafana/`) using the Infinity data source
+  (Grafana Labs, Apache-2.0), because Grafana has no built-in JSON-over-HTTP source. Token and address come
+  from environment variables; no secret in the files.
+- **Open MCT:** a plain-JavaScript plugin (`integrations/openmct/`) adding a ChronoScope folder with two table
+  views, refreshed every 30 s; all values set as text, never HTML.
+- **Read-only token** (`CHRONOSCOPE_READ_TOKEN`, optional): GET only. Dashboard tokens end up in browser pages
+  and data-source settings, so they must not be able to mark alarms.
+- **CORS** only for exact origins named with `--allow-origin` (no wildcard), so a browser console on another
+  address can read; the token is still required.
+
+**Alternatives considered:**
+- *Write answers into the team's InfluxDB/TimescaleDB for Grafana to read:* no plugin, but ChronoScope would
+  need write access to their database; the listener already exists and is token-protected.
+- *A native Grafana panel plugin:* needs signing by Grafana Labs to load without changing settings; the
+  Infinity source is already signed.
+- *Open MCT telemetry provider (channel values over time):* Open MCT already shows a team's telemetry; what
+  ChronoScope adds is the ranked list, so tables fit.
+
+**Consequences:**
+- Grafana needs a plugin (one zip; air-gapped sites unzip it by hand) and Grafana 11.6.11 or later.
+- The Open MCT token is visible to anyone who can load that page; hence the read-only token and HTTPS advice
+  (threat model row 13).
+- Checked on real Grafana 12.3.0 and Open MCT 4.3.1 in CI (EXP-023), not in a team's own installation.
+
+---
+
 ## DEC-030: Fleet view: rank each satellite against its own history, on one page
 
 **Date:** 2026-12-11

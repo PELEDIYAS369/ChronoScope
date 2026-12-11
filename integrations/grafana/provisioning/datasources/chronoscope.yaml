@@ -1,0 +1,20 @@
+# Grafana reads ChronoScope's answers and fleet view through the Infinity data source
+# (yesoreyeram-infinity-datasource, by Grafana Labs; tested with 4.1.9 on Grafana 12.3.0, see EXP-023).
+# Grafana fills in the two environment variables when it starts; no secret is stored in this file.
+#   CHRONOSCOPE_URL         where 'chronoscope pilot listen' runs, e.g. http://chronoscope.ops.local:8787
+#   CHRONOSCOPE_READ_TOKEN  the read-only token set where 'pilot listen' runs (it cannot mark alarms)
+apiVersion: 1
+datasources:
+  - name: ChronoScope
+    uid: chronoscope
+    type: yesoreyeram-infinity-datasource
+    access: proxy
+    url: $CHRONOSCOPE_URL
+    editable: false
+    jsonData:
+      auth_method: bearerToken
+      allowedHosts:
+        - $CHRONOSCOPE_URL
+      timeoutInSeconds: 10
+    secureJsonData:
+      bearerToken: $CHRONOSCOPE_READ_TOKEN

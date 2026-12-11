@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from collections import Counter
 from dataclasses import dataclass, field
 from html import escape
@@ -241,6 +242,8 @@ def write(f: Fleet, folder: str | Path) -> tuple[Path, Path]:
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     page, data = folder / "fleet.html", folder / "fleet.json"
-    page.write_text(html(f), encoding="utf-8")
-    data.write_text(json.dumps(f.to_dict(), indent=1), encoding="utf-8")
+    for path, text in ((page, html(f)), (data, json.dumps(f.to_dict(), indent=1))):
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, path)  # a reader (GET /fleet) never sees half a file
     return page, data

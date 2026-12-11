@@ -1,0 +1,10 @@
+# Loads dashboards/chronoscope.json. Mount the dashboards folder at /var/lib/grafana/dashboards/chronoscope.
+apiVersion: 1
+providers:
+  - name: ChronoScope
+    folder: ChronoScope
+    type: file
+    disableDeletion: false
+    allowUiUpdates: true
+    options:
+      path: /var/lib/grafana/dashboards/chronoscope

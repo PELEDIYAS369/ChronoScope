@@ -4,7 +4,11 @@ Started by .github/workflows/pilot.yml; pytest does not collect it. Needs: Influ
 Yamcs's example simulation on :8090, TimescaleDB on :5432, Kafka on :9092, Mosquitto on :1883. The passwords are
 throwaway ones for those containers.
 
-    python tests/live/check_servers.py influx|grafana|yamcs|timescale|kafka|mqtt
+    python tests/live/check_servers.py influx|grafana|yamcs|timescale|kafka|mqtt|dashboard|openmct
+
+dashboard: Grafana 12 with the Infinity plugin and integrations/grafana provisioned (see pilot.yml), started with
+CHRONOSCOPE_URL=http://127.0.0.1:8787 and CHRONOSCOPE_READ_TOKEN=live-test-read-token.
+openmct: needs node with playwright and Chromium, and OPENMCT_DIST = the dist folder of the openmct npm package.
 """
 
 import json
@@ -361,10 +365,151 @@ def mqtt():
     assert n == len(idx) + 100, n
 
 
+def _fleet_sats(root, n=3, hit=(0, 1)):
+    """Small invented stores, c2 and mode changed at AT on the satellites in hit."""
+    at = pd.Timestamp("2026-01-20 12:00")
+    stores = []
+    for i in range(n):
+        d = root / f"SAT-{i}"
+        d.mkdir(parents=True)
+        idx = pd.date_range("2026-01-01", periods=288 * 20, freq="5min")
+        rng = np.random.default_rng(i + 1)
+        df = pd.DataFrame({f"c{k}": rng.normal(size=len(idx)).round(4) for k in range(4)}, index=idx)
+        df["mode"] = "NOMINAL"
+        if i in hit:
+            df.loc[at:at + pd.Timedelta(minutes=20), "c2"] += 30
+            df.loc[at:at + pd.Timedelta(minutes=20), "mode"] = "SAFE"
+        df.to_csv(d / "t.csv", index_label="time")
+        (d / "sat.yaml").write_text(f"name: SAT-{i}\nsource: {{type: csv, path: t.csv, time_column: time}}\n")
+        assert main(["ingest", "--store", str(d / "s"), "--config", str(d / "sat.yaml")]) == 0
+        stores.append(d / "s")
+    return stores, at
+
+
+def _demo_answers():
+    """Three invented satellites, two answers and a fleet view; returns (store that holds the answers, fleet.json)."""
+    from src.chronoscope.pilot.notify import answer
+    from src.chronoscope.pilot.ranking import rank
+    from src.chronoscope.pilot.report import write_report
+
+    stores, at = _fleet_sats(TMP / "fleet")
+    for s in stores[:2]:
+        st = Store(s)
+        r = rank(st, at)
+        _, page = write_report(st, r, s / "reports")
+        with open(stores[0] / "answers.jsonl", "a") as fh:
+            fh.write(json.dumps(answer(st, r, page)) + "\n")
+    assert main(["fleet", "--stores", *map(str, stores), "--time", f"{at}Z", "--out", str(TMP / "fl")]) == 0
+    return stores, TMP / "fl" / "fleet.json"
+
+
+def dashboard():
+    """The shipped Grafana dashboard reads real answers and a real fleet view through the Infinity plugin."""
+    token, api, login = "live-test-hook-token", "http://localhost:3000", ("admin", "admin")
+    stores, _ = _demo_answers()
+    p = subprocess.Popen([sys.executable, "-m", "src.chronoscope.cli", "pilot", "listen", "--store", str(stores[0]),
+                          "--fleet", str(TMP / "fl" / "fleet.json")],
+                         env={**os.environ, "CHRONOSCOPE_HOOK_TOKEN": token, "CHRONOSCOPE_READ_TOKEN": "live-test-read-token"})
+    try:
+        say("Grafana", wait(lambda: requests.get(f"{api}/api/health", timeout=5).json())["version"])
+        wait(lambda: requests.get("http://localhost:8787/answers", timeout=5).status_code == 401)
+        plugin = wait(lambda: requests.get(f"{api}/api/plugins/yesoreyeram-infinity-datasource/settings", auth=login,
+                                           timeout=10).json()["info"]["version"])
+        say("Infinity plugin", plugin)
+        dash = wait(lambda: requests.get(f"{api}/api/dashboards/uid/chronoscope-answers", auth=login,
+                                         timeout=10).json()["dashboard"])
+        frames = {}
+        for panel in dash["panels"]:
+            for t in panel.get("targets", []):
+                r = requests.post(f"{api}/api/ds/query", auth=login, timeout=30,
+                                  json={"queries": [t], "from": "now-7d", "to": "now"})
+                assert r.status_code == 200, r.text[:500]
+                f = r.json()["results"]["A"]["frames"][0]
+                names = [x["name"] for x in f["schema"]["fields"]]
+                frames[panel["title"]] = [dict(zip(names, row)) for row in zip(*f["data"]["values"])]
+        say("Latest answers:", json.dumps(frames["Latest answers"])[:800])
+        say("Fleet:", json.dumps(frames["Fleet"])[:800])
+        assert len(frames["Latest answers"]) == 2
+        assert all(set(row["Look first at"].split(", ")) == {"c2", "mode"} for row in frames["Latest answers"])
+        out = sorted(row["Satellite"] for row in frames["Fleet"] if row["Stands out"])
+        assert out == ["SAT-0", "SAT-1"], frames["Fleet"]
+        # the same query through a data source with a wrong token must fail, not show stale or empty data
+        bad = requests.post(f"{api}/api/datasources", auth=login, timeout=30, json={
+            "name": "wrong token", "type": "yesoreyeram-infinity-datasource", "access": "proxy",
+            "url": "http://127.0.0.1:8787", "jsonData": {"auth_method": "bearerToken",
+                                                       "allowedHosts": ["http://127.0.0.1:8787"]},
+            "secureJsonData": {"bearerToken": "not-the-token-at-all"}}).json()
+        q = dict(dash["panels"][1]["targets"][0], datasource={"type": "yesoreyeram-infinity-datasource",
+                                                              "uid": bad["datasource"]["uid"]})
+        r = requests.post(f"{api}/api/ds/query", auth=login, timeout=30, json={"queries": [q], "from": "now-7d", "to": "now"})
+        res = r.json()["results"]["A"]
+        say("wrong token:", r.status_code, json.dumps(res)[:300])
+        assert r.status_code != 200 or "error" in res, res
+    finally:
+        p.terminate()
+
+
+def openmct():
+    """The Open MCT plugin in a real Open MCT page (OPENMCT_DIST = its dist folder) in Chromium."""
+    import functools
+    import http.server
+    import shutil
+    import threading
+
+    stores, fleet_json = _demo_answers()
+    site = TMP / "site"
+    shutil.copytree(os.environ["OPENMCT_DIST"], site / "openmct")
+    here = Path(__file__).resolve().parents[2] / "integrations" / "openmct"
+    shutil.copy(here / "chronoscope-plugin.js", site)
+    page = (here / "example.html").read_text().replace("https://chronoscope.ops.local:8787", "http://127.0.0.1:8787")
+    origin, write_token, read_token = "http://127.0.0.1:8080", "live-test-hook-token", "live-test-read-token"
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(site))
+    handler.log_message = lambda *a: None
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 8080), handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    say("Open MCT", json.loads((Path(os.environ["OPENMCT_DIST"]).parent / "package.json").read_text())["version"])
+
+    def run(token, origins):
+        (site / "index.html").write_text(page.replace("PUT-THE-READ-ONLY-TOKEN-HERE", token))
+        cmd = [sys.executable, "-m", "src.chronoscope.cli", "pilot", "listen", "--store", str(stores[0]),
+               "--fleet", str(fleet_json)] + [x for o in origins for x in ("--allow-origin", o)]
+        p = subprocess.Popen(cmd, env={**os.environ, "CHRONOSCOPE_HOOK_TOKEN": write_token,
+                                       "CHRONOSCOPE_READ_TOKEN": read_token})
+        try:
+            wait(lambda: requests.get("http://localhost:8787/answers", timeout=5).status_code == 401)
+            js = Path(__file__).with_name("check_openmct.js")
+            r = subprocess.run(["node", str(js), f"{origin}/index.html"], capture_output=True, text=True, timeout=180,
+                               check=False)
+            assert r.returncode == 0, r.stderr[-2000:]
+            return json.loads(r.stdout.strip().splitlines()[-1])
+        finally:
+            p.terminate()
+            p.wait()
+
+    try:
+        good = run(read_token, [origin])
+        say("answers view:", json.dumps(good["answers"]["rows"])[:600])
+        say("fleet view:", json.dumps(good["fleet"]["rows"])[:600])
+        assert len(good["answers"]["rows"]) == 2 and all(r[3] == "mode, c2" or set(r[3].split(", ")) == {"mode", "c2"}
+                                                         for r in good["answers"]["rows"])
+        assert sorted(r[0] for r in good["fleet"]["rows"] if r[1] == "stands out") == ["SAT-0", "SAT-1"]
+        assert good["fleet"]["standing_out"] == 2 and "Not the cause" in good["fleet"]["text"]
+        assert not good["errors"], good["errors"]
+        no_cors = run(read_token, [])
+        say("without --allow-origin:", no_cors["answers"]["text"][-300:])
+        assert not no_cors["answers"]["rows"] and "Failed to fetch" in no_cors["answers"]["text"]
+        wrong = run("not-the-token-at-all", [origin])
+        say("wrong token:", wrong["answers"]["text"][-300:])
+        assert not wrong["answers"]["rows"] and "401 (check the token)" in wrong["answers"]["text"]
+    finally:
+        srv.shutdown()
+
+
 if __name__ == "__main__":
     try:
         {"influx": influx, "grafana": grafana, "yamcs": yamcs, "timescale": timescale, "kafka": kafka,
-         "mqtt": mqtt}[sys.argv[1]]()
+         "mqtt": mqtt, "dashboard": dashboard,
+         "openmct": openmct}[sys.argv[1]]()
         say("OK")
     except BaseException:
         say(traceback.format_exc(), level="error")

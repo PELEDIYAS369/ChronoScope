@@ -344,6 +344,8 @@ became an answer in 8.5 seconds in our test (EXP-021).
 `chronoscope pilot fleet` puts several satellites on one page, each ranked against its own
 history, and says when more than one stands out at the same time (a hint to check a shared
 factor, not a finding). Its "stands out" levels were set on invented data (EXP-022).
+A ready Grafana dashboard and an Open MCT plugin show the answers and the fleet table
+(`integrations/`); both were checked against real Grafana 12.3 and Open MCT 4.3.1 (EXP-023).
 The `/dashboard`, `/map` and `/globe` pages and their data endpoints (including
 `POST /dashboard/ingest/...`) are not behind the API key yet, so run the server
 only on a trusted network. Cross-origin browser access is off unless

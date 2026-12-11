@@ -11,6 +11,33 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-023: Grafana dashboard and Open MCT plugin against real Grafana and Open MCT
+
+**Date:** 2026-12-11
+**Status:** COMPLETE: PASS. A software check with invented telemetry, not an accuracy test and not a team's own
+Grafana or Open MCT. Run locally, then by CI on every push (`tests/live/check_servers.py dashboard|openmct`).
+
+**Setup:** three invented satellites (20 days, 5 channels; c2 and mode changed on two of them), two answers
+and a fleet view written by ChronoScope; `pilot listen --fleet` with a write token and a read-only token.
+- Grafana 12.3.0 in Docker with Infinity 4.1.9 (zip pinned by SHA-256) and the shipped provisioning files,
+  given only the read-only token.
+- Open MCT 4.3.1 from npm, `integrations/openmct/example.html` served locally, opened in Chromium by
+  Playwright 1.63.0.
+
+**Results:**
+- Grafana: the provisioned dashboard's own queries, run through `/api/ds/query`, returned both answers with
+  "Look first at" = mode, c2, and the fleet table with exactly the two changed satellites marked as standing
+  out. A data source with a wrong token got an error (HTTP 401 from ChronoScope), not an empty table.
+- Open MCT: both views showed the same rows (2 answers; fleet with 2 highlighted rows), no page errors.
+  Without `--allow-origin` the browser refused the reply ("Failed to fetch"); with a wrong token the view said
+  "ChronoScope answered 401 (check the token)".
+- The read-only token read both endpoints and was refused by `POST /alarm` and `POST /grafana` (unit tests).
+
+**What it does not show:** a team's own Grafana or Open MCT setup, HTTPS through a reverse proxy, many
+thousands of answers, or whether operators find the tables useful.
+
+---
+
 ## EXP-022: Fleet view on ten invented satellites, and how often chance flags a satellite
 
 **Date:** 2026-12-11

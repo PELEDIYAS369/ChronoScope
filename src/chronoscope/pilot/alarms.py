@@ -7,7 +7,10 @@ data have arrived. Alarms within 30 minutes of a marked time are taken as the sa
     chronoscope pilot listen --store STORE      (token in CHRONOSCOPE_HOOK_TOKEN, sent as "Bearer TOKEN")
         POST /grafana   a Grafana or Alertmanager webhook
         POST /alarm     any system: {"time": "...", "end": "..." optional}
-        GET  /answers   ranked channels of each report written by 'pilot watch' (?since=...)
+        GET  /answers   ranked channels of each report written by 'pilot watch' (?since=..., ?format=table)
+        GET  /fleet     the latest fleet.json, when started with --fleet FILE
+    Dashboards can use a second, read-only token (CHRONOSCOPE_READ_TOKEN): GET only, it cannot mark alarms.
+    Browser consoles on another address (OpenMCT) need --allow-origin https://that.address
 """
 
 from __future__ import annotations
@@ -30,6 +33,7 @@ PAST = pd.Timedelta(days=30)  # older alarms are refused: more likely a wrong cl
 MAX_BODY = 1_000_000
 MIN_TOKEN = 16
 TOKEN_ENV = "CHRONOSCOPE_HOOK_TOKEN"
+READ_TOKEN_ENV = "CHRONOSCOPE_READ_TOKEN"  # optional: reads answers and the fleet view, cannot mark alarms
 SEVERITY = ("WATCH", "WARNING", "DISTRESS", "CRITICAL", "SEVERE")
 NOT_ANOMALIES = {"DatasourceNoData", "DatasourceError"}  # Grafana about itself
 _lock = threading.Lock()
@@ -69,15 +73,34 @@ def grafana(store: Store, payload) -> dict:
     return {"marked": new, "errors": errors}
 
 
-def build_app(store: Store, token: str):
+def flat(a: dict) -> dict:
+    """One answer as one table row (for Grafana tables and other dashboards)."""
+    top = a.get("top", [])
+    look = [t["channel"] for t in top[:3] if t.get("unusual")]
+    row = {"sent_at": a.get("sent_at"), "satellite": a.get("satellite"), "anomaly_start": a.get("anomaly_start"),
+           "anomaly_end": a.get("anomaly_end"), "look_first": ", ".join(look) or "no channel stood out",
+           "unusual_in_top3": len(look), "summary": a.get("summary"), "status": a.get("status"),
+           "report": a.get("report"), "caveat": a.get("caveat")}
+    for i in range(3):
+        t = top[i] if i < len(top) else {}
+        row[f"top{i + 1}"] = t.get("channel", "")
+        row[f"top{i + 1}_score"] = t.get("score")
+        row[f"top{i + 1}_detail"] = t.get("detail", "")
+    return row
+
+
+def build_app(store: Store, token: str, fleet_json=None, origins: tuple[str, ...] = (), read_token: str = ""):
     from starlette.applications import Starlette
     from starlette.exceptions import HTTPException
     from starlette.responses import JSONResponse
     from starlette.routing import Route
 
-    def check(request):
-        given = request.headers.get("authorization", "")
-        if not hmac.compare_digest(given.encode(), f"Bearer {token}".encode()):
+    def check(request, read_only=False):
+        given = request.headers.get("authorization", "").encode()
+        ok = hmac.compare_digest(given, f"Bearer {token}".encode())
+        if read_only and read_token:
+            ok = hmac.compare_digest(given, f"Bearer {read_token}".encode()) or ok
+        if not ok:
             raise HTTPException(401, "wrong or missing token")
 
     async def read(request):
@@ -124,7 +147,7 @@ def build_app(store: Store, token: str):
 
     async def answers(request):
         """The answers written so far, newest last; ?since=2026-03-01T00:00:00Z for newer ones only."""
-        check(request)
+        check(request, read_only=True)
         path = store.root / "answers.jsonl"
         rows = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()] \
             if path.exists() else []
@@ -137,19 +160,73 @@ def build_app(store: Store, token: str):
             rows = [r for r in rows if utc(r["sent_at"]) > s]
         for r in rows:
             r["report"] = r["report"].replace("\\", "/").rsplit("/", 1)[-1]  # the file's name, not where it is
-        return JSONResponse({"answers": rows[-200:]})
+        rows = rows[-200:]
+        fmt = request.query_params.get("format", "")
+        if fmt == "table":
+            return JSONResponse([flat(r) for r in reversed(rows)])  # newest first, as a table reads
+        if fmt:
+            raise HTTPException(400, "format can only be table")
+        return JSONResponse({"answers": rows})
 
-    return Starlette(routes=[Route("/grafana", hook, methods=["POST"]), Route("/alarm", alarm, methods=["POST"]),
-                             Route("/answers", answers, methods=["GET"])])
+    async def fleet(request):
+        """The fleet.json that 'pilot fleet' last wrote; ?format=table for one row per satellite."""
+        check(request, read_only=True)
+        if fleet_json is None:
+            raise HTTPException(404, "start 'pilot listen' with --fleet FLEET_JSON to serve the fleet view")
+        try:
+            data = json.loads(fleet_json.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            raise HTTPException(404, "no fleet view yet: run 'pilot fleet'") from None
+        except ValueError:
+            raise HTTPException(503, "the fleet view is being rewritten; try again") from None
+        for r in data.get("satellites", []):
+            r.pop("store", None)  # folder paths stay on the ChronoScope computer
+        if request.query_params.get("format") == "table":
+            rows = []
+            for r in data.get("satellites", []):
+                top = r.get("top3", [])
+                rows.append({"satellite": r["satellite"], "stands_out": r.get("stands_out", False),
+                             "unusual": r.get("unusual", 0), "expected_by_chance": r.get("expected_by_chance"),
+                             "channels": r.get("channels", 0), "top": ", ".join(t["channel"] for t in top),
+                             "last_data": r.get("last_data"), "error": r.get("error", ""),
+                             "warnings": " ".join(r.get("warnings", [])), "made": data.get("created")})
+            return JSONResponse(rows)
+        return JSONResponse(data)
+
+    routes = [Route("/grafana", hook, methods=["POST"]), Route("/alarm", alarm, methods=["POST"]),
+              Route("/answers", answers, methods=["GET"]), Route("/fleet", fleet, methods=["GET"])]
+    middleware = []
+    if origins:
+        from starlette.middleware import Middleware
+        from starlette.middleware.cors import CORSMiddleware
+
+        middleware.append(Middleware(CORSMiddleware, allow_origins=list(origins), allow_methods=["GET", "POST"],
+                                     allow_headers=["Authorization", "Content-Type"]))
+    return Starlette(routes=routes, middleware=middleware)
 
 
-def listen(store: Store, host: str, port: int) -> None:
+def check_origins(origins) -> tuple[str, ...]:
+    out = []
+    for o in origins or ():
+        o = o.rstrip("/")
+        if o == "*" or not o.startswith(("http://", "https://")) or o.count("/") != 2:
+            raise PilotError(f"--allow-origin {o!r}: give one exact address such as https://openmct.example.org "
+                             "(no '*', no path)")
+        out.append(o)
+    return tuple(out)
+
+
+def listen(store: Store, host: str, port: int, fleet_json=None, origins=()) -> None:
     import uvicorn
 
     token = os.environ.get(TOKEN_ENV, "")
     if len(token) < MIN_TOKEN:
         raise PilotError(f"set the environment variable {TOKEN_ENV} to a secret of at least {MIN_TOKEN} characters")
-    uvicorn.run(build_app(store, token), host=host, port=port, log_level="warning")
+    read = os.environ.get(READ_TOKEN_ENV, "")
+    if read and (len(read) < MIN_TOKEN or read == token):
+        raise PilotError(f"{READ_TOKEN_ENV} must be at least {MIN_TOKEN} characters and differ from {TOKEN_ENV}")
+    uvicorn.run(build_app(store, token, fleet_json, check_origins(origins), read), host=host, port=port,
+                log_level="warning")
 
 
 # -- Yamcs -------------------------------------------------------------------- #
