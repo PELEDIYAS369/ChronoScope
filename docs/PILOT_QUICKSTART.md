@@ -159,6 +159,64 @@ source:
   frames: grbalpha.jsonl           # or norad: 47959 and start:, with SATNOGS_DB_TOKEN set
 ```
 
+### Databases and live streams: PostgreSQL / TimescaleDB, Kafka, MQTT
+
+> **Tested on real servers, not on a real team's.** Every change runs against TimescaleDB 2.17 (PostgreSQL 16),
+> Apache Kafka 3.9 and Mosquitto 2.0 (EXP-020). Install the reader you need first:
+> `pip install "chronoscope[postgres]"` (or `[kafka]`, `[mqtt]`, or all three: `[postgres,kafka,mqtt]`).
+
+```yaml
+source:
+  type: postgres                   # TimescaleDB is PostgreSQL: same reader
+  host: db.example.org
+  database: ops
+  user: chronoscope_reader         # or user_env:
+  password_env: PGPASSWORD
+  tls: true                        # needed for a password over the network
+  table: public.telemetry
+  time_column: time
+  layout: wide                     # one column per channel (columns: [...] to pick some), or
+  # layout: long                   # one row per sample:
+  # channel_column: [subsystem, name]    # one column or several, joined with dots
+  # value_column: value
+  # filter: {satellite: SAT1}      # only rows where these columns equal these values
+  start: 2026-01-01T00:00:00Z
+```
+
+ChronoScope's session is set read-only, and table and column names are checked and quoted.
+
+```yaml
+source:
+  type: kafka
+  servers: [kafka1.example.org:9093]
+  topics: [sat1.housekeeping]
+  group: chronoscope               # its place in the topic is kept by Kafka under this name
+  tls: true                        # with user_env/password_env: SASL (sasl: SCRAM-SHA-512 by default)
+  format: json
+```
+
+```yaml
+source:
+  type: mqtt
+  host: broker.example.org
+  topics: ["sat1/#"]
+  client_id: chronoscope-sat1      # keep it unique and fixed: the broker remembers this client
+  format: json
+  topic_in_name: true              # channel names start with the topic: sat1/eps/volt
+```
+
+**Messages.** `format: json`: each message is an object (or a list of objects) with a `time` and one entry
+per channel, nested objects becoming `eps.temp`; or with `layout: long`, `{"time": ..., "channel": ...,
+"value": ...}` (`time_key`, `channel_key`, `value_key` and `time_format` change the names). Kafka messages
+without a time use Kafka's own timestamp, unless you set `time_key`. `format: ccsds`: each message holds raw
+CCSDS packets, decoded with `xtce:` and `time:` as below.
+
+**When messages are kept.** Kafka keeps messages itself; ChronoScope records its place only after the samples
+are stored, so nothing is lost if it stops. MQTT does not: under `pilot watch` ChronoScope stays subscribed
+and stores what arrived at each round, but messages that arrive while it is not running wait at the broker
+only up to the broker's limit (Mosquitto: 1,000), and a round that is received but not yet stored is lost if
+ChronoScope stops. Use Kafka, or a database, where every sample counts.
+
 - **OpenC3 COSMOS:** export CSV with its Data Extractor, then use `type: csv`. Not tried yet.
 - **Raw CCSDS packets:** see below.
 

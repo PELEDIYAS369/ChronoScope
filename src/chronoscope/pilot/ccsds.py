@@ -480,19 +480,15 @@ def units(cfg: PilotConfig) -> dict[str, str]:
     return {p: t.unit for p, t in definition(cfg).params.items() if t.unit}
 
 
-def read_packets(path: str | Path, cfg: PilotConfig) -> tuple[dict[str, pd.Series], int, dict[str, int]]:
-    """All wanted channels of one packet file, the number of packets skipped, and why."""
-    path, src = Path(path), cfg.source
+def decode_bytes(data: bytes, cfg: PilotConfig) -> tuple[dict[str, pd.Series], dict[str, int]]:
+    """Packets back to back (a file, or one stream message) -> wanted channels, and packets skipped by reason."""
+    src = cfg.source
     d = definition(cfg)
     epoch, parts, leap = _time_config(src)
     missing = set(parts) - set(d.params)
     if missing:
         raise PilotError(f"source.time.parts names {', '.join(sorted(missing))}, not in the XTCE file")
     keep_header = bool(src.get("keep_header", False))
-    try:
-        data = path.read_bytes()
-    except OSError as e:
-        raise PilotError(f"cannot read {path}: {e}") from e
     rows: dict[str, tuple[list, list]] = {}
     skipped: dict[str, int] = {}
     epoch_s = epoch.value / 1e9
@@ -521,4 +517,14 @@ def read_packets(path: str | Path, cfg: PilotConfig) -> tuple[dict[str, pd.Serie
         if all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in values):
             s = s.astype(float)
         out[name] = s
+    return out, skipped
+
+
+def read_packets(path: str | Path, cfg: PilotConfig) -> tuple[dict[str, pd.Series], int, dict[str, int]]:
+    """All wanted channels of one packet file, the number of packets skipped, and why."""
+    try:
+        data = Path(path).read_bytes()
+    except OSError as e:
+        raise PilotError(f"cannot read {path}: {e}") from e
+    out, skipped = decode_bytes(data, cfg)
     return out, sum(skipped.values()), skipped

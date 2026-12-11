@@ -4,7 +4,7 @@ Where telemetry comes from. ``fetch_*`` yield batches {channel: values indexed b
 CI tests the InfluxDB 2 and Yamcs readers on real servers (tests/live); InfluxDB 1 and Yamcs logins are
 tested with made-up responses only. OpenC3 COSMOS: export with its Data
 Extractor and use the csv source. Raw CCSDS packet files: the ccsds source, decoded with the team's
-XTCE file (pilot/ccsds.py).
+XTCE file (pilot/ccsds.py). PostgreSQL/TimescaleDB, Kafka and MQTT: pilot/streams.py.
 
 All readers only read. Passwords and tokens come from environment variables that the mapping file
 names (token_env, ...); they are never written to disk or printed.
@@ -329,6 +329,21 @@ def ingest(cfg: PilotConfig, store: Store, *, session=None, log=print) -> dict:
             store.save()
             log(f"read {p.name}: {sum(map(len, batch.values())):,} samples in {len(batch)} channels"
                 + (f", {bad} {what}" if bad else ""))
+    elif src["type"] in ("kafka", "mqtt"):
+        from src.chronoscope.pilot.streams import stream
+
+        s = stream(cfg)
+        try:
+            for batch in s.batches():
+                new += store.append(batch)
+            store.save()
+            s.done()  # Kafka: only now is our place committed
+        finally:
+            if src["type"] == "kafka":
+                s.close()
+        dropped = sum(s.skipped.values())
+        log(f"read {s.messages:,} messages" + (", skipped: " + "; ".join(f"{n} x {w}" for w, n in s.skipped.items())
+                                               if dropped else ""))
     else:
         start = utc(src["start"]) if "start" in src else None
         stop = now()
@@ -340,7 +355,11 @@ def ingest(cfg: PilotConfig, store: Store, *, session=None, log=print) -> dict:
         if src["type"] == "satnogs":
             batches = fetch_satnogs(cfg, start, stop, session)
         else:
-            batches = (fetch_influxdb if src["type"] == "influxdb" else fetch_yamcs)(src, start, stop, session)
+            if src["type"] == "postgres":
+                from src.chronoscope.pilot.streams import fetch_postgres as fetch
+            else:
+                fetch = fetch_influxdb if src["type"] == "influxdb" else fetch_yamcs
+            batches = fetch(src, start, stop, session) if src["type"] != "postgres" else fetch(src, start, stop)
         waiting: dict[str, list[pd.Series]] = {}
         held = 0
         for batch in batches:

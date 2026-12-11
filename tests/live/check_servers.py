@@ -1,9 +1,10 @@
 """
-Real InfluxDB, Grafana and Yamcs servers against the pilot readers and alarm hookups. Started by
-.github/workflows/pilot.yml; pytest does not collect it. Needs: InfluxDB 2 on :8086, Grafana on :3000 and Yamcs's
-example simulation on :8090. The passwords are throwaway ones for those containers.
+Real InfluxDB, Grafana, Yamcs, TimescaleDB, Kafka and MQTT servers against the pilot readers and alarm hookups.
+Started by .github/workflows/pilot.yml; pytest does not collect it. Needs: InfluxDB 2 on :8086, Grafana on :3000,
+Yamcs's example simulation on :8090, TimescaleDB on :5432, Kafka on :9092, Mosquitto on :1883. The passwords are
+throwaway ones for those containers.
 
-    python tests/live/check_servers.py influx|grafana|yamcs
+    python tests/live/check_servers.py influx|grafana|yamcs|timescale|kafka|mqtt
 """
 
 import json
@@ -42,7 +43,7 @@ def wait(what, seconds=180):
             got = what()
             if got:
                 return got
-        except (requests.RequestException, KeyError, ValueError) as e:
+        except Exception as e:  # servers refuse connections in many ways while they start
             last = e
         time.sleep(3)
     raise SystemExit(f"timed out: {last}")
@@ -134,9 +135,149 @@ def yamcs():
     assert w.marked(Store(TMP / "y")), "the alarm was not marked"
 
 
+def _sample_data():
+    """20 days every 5 minutes; the battery drops and the mode goes SAFE for the last 5 hours."""
+    end = pd.Timestamp.now("UTC").tz_localize(None).floor("5min")
+    idx = pd.date_range(end - pd.Timedelta(days=20), end, freq="5min")
+    at = idx[-60]
+    rng = np.random.default_rng(0)
+    rows = [(t, round(7 + rng.normal() / 10 - 3 * (t >= at), 4), round(20 + rng.normal(), 3),
+             "SAFE" if t >= at else "NOMINAL") for t in idx]
+    return idx, at, rows
+
+
+def _check_store(path, at, n, names=("volt", "temp", "mode")):
+    from src.chronoscope.pilot.ranking import rank
+
+    st = Store(path)
+    kinds = {c: (st.load(c)[0], len(st.load(c)[1])) for c in st.channels}
+    say(kinds)
+    assert kinds[names[0]] == ("numeric", n) and kinds[names[2]] == ("status", n), kinds
+    top = [x.channel for x in rank(st, at).ranked[:2]]
+    say("top 2 at the anomaly:", top)
+    assert set(top) == {names[0], names[2]}, top
+
+
+def timescale():
+    import pg8000.native
+
+    os.environ["PGPW"] = "live-test-password"
+    conn = wait(lambda: pg8000.native.Connection("postgres", password="live-test-password", database="postgres"))
+    say("server:", conn.run("SELECT version()")[0][0][:80],
+        "timescaledb", conn.run("SELECT extversion FROM pg_extension WHERE extname = 'timescaledb'"))
+    conn.run("CREATE TABLE hk (time timestamptz NOT NULL, volt double precision, temp real, mode text)")
+    conn.run("SELECT create_hypertable('hk', 'time')")
+    conn.run("CREATE TABLE hk_long (time timestamptz NOT NULL, sat text, name text, value double precision)")
+    conn.run("SELECT create_hypertable('hk_long', 'time')")
+    idx, at, rows = _sample_data()
+    for t, v, temp, mode in rows:
+        conn.run("INSERT INTO hk VALUES (:t, :v, :p, :m)", t=t.tz_localize("UTC").to_pydatetime(), v=v, p=temp, m=mode)
+    for t, v, _, _ in rows[:500]:
+        for sat in ("SAT1", "SAT2"):
+            conn.run("INSERT INTO hk_long VALUES (:t, :s, 'volt', :v)", t=t.to_pydatetime(), s=sat, v=v)
+    cfg = TMP / "pg.yaml"
+    cfg.write_text("name: Live\nsource: {type: postgres, host: localhost, database: postgres, user: postgres, "
+                   f"password_env: PGPW, table: hk, time_column: time, start: '{idx[0].isoformat()}', chunk_days: 7}}\n")
+    assert main(["ingest", "--store", str(TMP / "pg"), "--config", str(cfg)]) == 0
+    _check_store(TMP / "pg", at, len(idx))
+    cfg.write_text("name: Long\nsource: {type: postgres, host: localhost, database: postgres, user: postgres, "
+                   "password_env: PGPW, table: public.hk_long, time_column: time, layout: long, "
+                   "channel_column: [sat, name], value_column: value, filter: {sat: SAT2}, "
+                   f"start: '{idx[0].isoformat()}'}}\n")
+    assert main(["ingest", "--store", str(TMP / "pgl"), "--config", str(cfg)]) == 0
+    st = Store(TMP / "pgl")
+    assert st.channels == ["SAT2.volt"] and len(st.load("SAT2.volt")[1]) == 500, st.channels
+    # the reader's session cannot write
+    from src.chronoscope.pilot.streams import _connect_postgres
+    ro = _connect_postgres({"host": "localhost", "database": "postgres", "user": "postgres", "password_env": "PGPW"})
+    try:
+        ro.run("INSERT INTO hk VALUES (now(), 1, 1, 'x')")
+        raise AssertionError("the read-only session could write")
+    except pg8000.exceptions.DatabaseError as e:
+        say("write refused as expected:", str(e)[:120])
+
+
+def _power_packet(coarse, volt_raw, seq):
+    """A 'Power' packet of tests/unit/data/testsat.xtce.xml (APID 100), without pytest's test helpers."""
+    bits = (f"{coarse:032b}{32768:016b}{volt_raw:012b}{(-5) & 0xFFF:012b}{150:08b}{1:04b}{1:04b}")
+    n = len(bits) // 8
+    head = f"{0:03b}{0:01b}{1:01b}{100:011b}{3:02b}{seq:014b}{n - 1:016b}"
+    return int(head + bits, 2).to_bytes(6 + n, "big")
+
+
+def kafka():
+    from kafka import KafkaProducer
+
+    prod = wait(lambda: KafkaProducer(bootstrap_servers="localhost:9092"), 120)
+    idx, at, rows = _sample_data()
+    for t, v, temp, mode in rows:
+        prod.send("sat1.hk", json.dumps({"time": t.isoformat() + "Z", "volt": v, "eps": {"temp": temp},
+                                         "mode": mode}).encode())
+    prod.flush()
+    cfg = TMP / "k.yaml"
+    cfg.write_text("name: Live\nsource: {type: kafka, servers: ['localhost:9092'], topics: [sat1.hk], "
+                   "idle_seconds: 10}\n")
+    assert main(["ingest", "--store", str(TMP / "k"), "--config", str(cfg)]) == 0
+    _check_store(TMP / "k", at, len(idx), ("volt", "eps.temp", "mode"))
+    # our place was committed: a second round reads nothing again, then only what is new
+    before = sum(len(Store(TMP / "k").load(c)[1]) for c in Store(TMP / "k").channels)
+    prod.send("sat1.hk", json.dumps({"time": (idx[-1] + pd.Timedelta(minutes=5)).isoformat() + "Z", "volt": 7}).encode())
+    prod.flush()
+    from src.chronoscope.pilot.config import load_config
+    from src.chronoscope.pilot.sources import ingest as run
+    out = run(load_config(cfg), Store(TMP / "k"), log=say)
+    assert out["new"] == 1, out
+    after = sum(len(Store(TMP / "k").load(c)[1]) for c in Store(TMP / "k").channels)
+    assert after == before + 1
+    # raw CCSDS packets as messages
+    xtce = Path(__file__).resolve().parents[1] / "unit" / "data" / "testsat.xtce.xml"
+    for i in range(20):
+        prod.send("sat1.packets", _power_packet(800_000_000 + i, 500 + i, i))
+    prod.flush()
+    cfg.write_text("name: Packets\nsource: {type: kafka, servers: ['localhost:9092'], topics: [sat1.packets], "
+                   f"group: packets, idle_seconds: 10, format: ccsds, xtce: '{xtce}', "
+                   "time: {epoch: '2000-01-01T12:00:00Z', parts: {COARSE: 1, FINE: 0.0000152587890625}}}\n")
+    assert main(["ingest", "--store", str(TMP / "kp"), "--config", str(cfg)]) == 0
+    assert len(Store(TMP / "kp").load("batt_v")[1]) == 20
+
+
+def mqtt():
+    import paho.mqtt.client as paho
+
+    pub = paho.Client(paho.CallbackAPIVersion.VERSION2, client_id="live-publisher")
+    wait(lambda: pub.connect("localhost", 1883) == 0 or True)
+    pub.loop_start()
+    cfg = TMP / "m.yaml"
+    cfg.write_text("name: Live\nsource: {type: mqtt, host: localhost, topics: ['sat1/#'], client_id: cs-live, "
+                   "listen_seconds: 60, topic_in_name: true}\n")
+    p = subprocess.Popen([sys.executable, "-m", "src.chronoscope.cli", "pilot", "ingest", "--store", str(TMP / "m"),
+                          "--config", str(cfg)])
+    time.sleep(8)  # ChronoScope connects and subscribes
+    idx, at, rows = _sample_data()
+    sent = []
+    for t, v, temp, mode in rows:
+        sent.append(pub.publish("sat1/eps", json.dumps({"time": t.isoformat() + "Z", "volt": v, "temp": temp}), qos=1))
+        sent.append(pub.publish("sat1/obc", json.dumps({"time": t.isoformat() + "Z", "mode": mode}), qos=1))
+    for m in sent:
+        m.wait_for_publish(30)
+    say("published", len(sent), "messages")
+    assert p.wait(180) == 0
+    _check_store(TMP / "m", at, len(idx), ("sat1/eps/volt", "sat1/eps/temp", "sat1/obc/mode"))
+    # persistent session: what is published while ChronoScope is away waits at the broker
+    for i in range(1, 101):
+        pub.publish("sat1/eps", json.dumps({"time": (idx[-1] + pd.Timedelta(minutes=i)).isoformat() + "Z",
+                                            "volt": 7}), qos=1).wait_for_publish(10)
+    cfg.write_text(cfg.read_text().replace("listen_seconds: 60", "listen_seconds: 5"))
+    assert main(["ingest", "--store", str(TMP / "m"), "--config", str(cfg)]) == 0
+    n = len(Store(TMP / "m").load("sat1/eps/volt")[1])
+    say("after the second round:", n)
+    assert n == len(idx) + 100, n
+
+
 if __name__ == "__main__":
     try:
-        {"influx": influx, "grafana": grafana, "yamcs": yamcs}[sys.argv[1]]()
+        {"influx": influx, "grafana": grafana, "yamcs": yamcs, "timescale": timescale, "kafka": kafka,
+         "mqtt": mqtt}[sys.argv[1]]()
         say("OK")
     except BaseException:
         say(traceback.format_exc(), level="error")

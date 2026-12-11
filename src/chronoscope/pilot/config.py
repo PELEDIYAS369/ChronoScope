@@ -14,6 +14,20 @@ class PilotError(Exception):
     """A problem the user can fix; the CLI prints it without a traceback."""
 
 
+_STREAM_KEYS = {
+    "postgres": {"host", "port", "database", "user", "user_env", "password_env", "tls", "ca_file", "table",
+                 "time_column", "layout", "columns", "channel_column", "value_column", "filter", "start",
+                 "chunk_days"},
+    "kafka": {"servers", "topics", "group", "from", "tls", "ca_file", "user_env", "password_env", "sasl",
+              "idle_seconds", "max_seconds"},
+    "mqtt": {"host", "port", "topics", "client_id", "tls", "ca_file", "user_env", "password_env",
+             "listen_seconds"},
+}
+_MESSAGE_KEYS = {"format", "time_key", "time_format", "timezone", "layout", "channel_key", "value_key",
+                 "topic_in_name", "xtce", "time", "root", "frame_prefix", "keep_header"}
+_STREAM_NEEDED = {"postgres": {"table", "time_column", "start"}, "kafka": {"servers", "topics"},
+                  "mqtt": {"host", "topics"}}  # Postgres, Kafka, MQTT: see pilot/streams.py
+
 _FILE = {"path", "layout", "time_column", "time_format", "timezone", "channel_column", "value_column",
          "delimiter", "skip_rows", "missing"}
 _SOURCE_KEYS = {
@@ -24,10 +38,13 @@ _SOURCE_KEYS = {
                  "user_env", "password_env", "start", "chunk_days"},
     "yamcs": {"url", "instance", "parameters", "token_env", "user_env", "password_env", "start", "alarms"},
     "ccsds": {"path", "xtce", "time", "root", "frame_prefix", "keep_header"},
+    "postgres": _STREAM_KEYS["postgres"],
+    "kafka": _STREAM_KEYS["kafka"] | _MESSAGE_KEYS,
+    "mqtt": _STREAM_KEYS["mqtt"] | _MESSAGE_KEYS,
 }
 _NEEDED = {"csv": {"path", "time_column"}, "parquet": {"path"}, "satnogs": {"decoder"},
            "influxdb": {"url", "measurements", "start"}, "yamcs": {"url", "instance", "parameters", "start"},
-           "ccsds": {"path", "xtce", "time"}}
+           "ccsds": {"path", "xtce", "time"}, **_STREAM_NEEDED}
 _CHANNEL_KEYS = {"include", "exclude", "units", "status", "numeric", "limits", "groups"}
 _COMMAND_KEYS = {"path", "time_column", "name_column", "time_format", "timezone", "delimiter"}
 
@@ -110,6 +127,10 @@ def load_config(path: str | Path) -> PilotConfig:
         from src.chronoscope.pilot.ccsds import check_config
 
         check_config(src)
+    if kind in _STREAM_NEEDED:
+        from src.chronoscope.pilot.streams import check_config as check_stream
+
+        check_stream(src)
     ch = raw.get("channels") or {}
     _only(ch, _CHANNEL_KEYS, "channels")
     for key in ("include", "exclude", "status", "numeric"):

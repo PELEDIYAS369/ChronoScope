@@ -11,6 +11,34 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-020: PostgreSQL/TimescaleDB, Kafka and MQTT readers against real servers
+
+**Date:** 2026-12-11
+**Status:** COMPLETE: PASS. A software check on real server software with invented data, not a test of
+ranking accuracy and not a team's own server. Run during development, then on every push in CI.
+
+**Setup:** `tests/live/check_servers.py timescale|kafka|mqtt` against TimescaleDB 2.17.2 (PostgreSQL 16.6),
+Apache Kafka 3.9.0 (single node, KRaft) and Mosquitto 2.0.20, in Docker. Data: 20 days every 5 minutes (5,761
+times), battery voltage drops by 3 V and the mode turns SAFE for the last 5 hours.
+
+**Checks and results (all passed locally on 2026-12-11; CI runs the same checks on every push):**
+- TimescaleDB hypertable, wide: all 5,761 samples of each channel stored; ranking at the anomaly put volt and
+  mode in the top 2. Long table with two name columns and a filter: only SAT2's 500 rows read. An INSERT on
+  ChronoScope's own session was refused (read-only transaction).
+- Kafka, JSON with a nested object: 5,761 messages, all samples; top 2 = mode, volt. A second round read only the
+  1 new message (offset committed). 20 raw CCSDS packets as messages decoded with the test XTCE file.
+- Mosquitto: 11,522 messages on two topics while ChronoScope listened; all stored; top 2 = volt, mode. 100
+  messages published while ChronoScope was not connected were waiting at the broker and stored next round.
+
+**Seen on the way:** in a first MQTT attempt ChronoScope stopped listening before the publisher had finished,
+and about 1,100 of 5,761 times were lost: the broker kept only what fit its queue for an absent client. This is
+the documented MQTT limit (DEC-027), and why `pilot watch` stays connected.
+
+**What it does not show:** speed at operator data rates; TLS or SASL logins (only tested with made-up
+settings); anything on a team's own server or data.
+
+---
+
 ## EXP-019: Does the CCSDS/XTCE reader decode real packets exactly as an independent decoder does?
 
 **Date:** 2026-12-11
