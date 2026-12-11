@@ -126,8 +126,27 @@ def cycle(cfg: PilotConfig, store: Store, out: Path, *, baseline_days: float = 3
             written[key] = {"window": [str(a), str(b)], "counts": _window_counts(store, a, b)}
             _save_written(store, written)
             log(f"report {why}: {page}")
+            _answered(cfg, store, res, page, why)
         except PilotError as e:
             log(f"anomaly {start} UTC: no report, {e}")
+    if cfg.notify:
+        from src.chronoscope.pilot.notify import deliver
+
+        try:
+            deliver(store, cfg.notify, None, log)
+        except Exception as e:  # sending must never stop the watching
+            log(f"notify: unexpected problem, will retry: {type(e).__name__}: {e}")
+
+
+def _answered(cfg: PilotConfig, store: Store, res, page: Path, why: str) -> None:
+    """Keep the answer for the API (answers.jsonl) and queue it for the notify targets."""
+    from src.chronoscope.pilot.notify import answer, enqueue
+
+    a = answer(store, res, page, why)
+    with open(store.root / "answers.jsonl", "a", encoding="utf-8") as fh:
+        fh.write(json.dumps(a) + "\n")
+    if cfg.notify:
+        enqueue(store, cfg.notify, a)
 
 
 def _written(store: Store) -> dict:

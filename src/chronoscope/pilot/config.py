@@ -83,6 +83,7 @@ class PilotConfig:
     groups: dict[str, str] = field(default_factory=dict)
     known_events: list[list[str]] = field(default_factory=list)
     commands: dict | None = None
+    notify: list[dict] = field(default_factory=list)
 
     def wants(self, channel: str) -> bool:
         return (any(fnmatchcase(channel, p) for p in self.include)
@@ -106,7 +107,10 @@ def load_config(path: str | Path) -> PilotConfig:
             raw = YAML(typ="safe").load(text)
     except Exception as e:
         raise PilotError(f"{path} is not valid: {e}") from e
-    _only(raw, {"name", "source", "channels", "known_events", "commands"}, str(path))
+    _only(raw, {"name", "source", "channels", "known_events", "commands", "notify"}, str(path))
+    from src.chronoscope.pilot.notify import check_config as check_notify
+
+    notify = check_notify(raw.get("notify"))
     src = raw.get("source") or {}
     kind = src.get("type") if isinstance(src, dict) else None
     if kind not in _SOURCE_KEYS:
@@ -156,4 +160,4 @@ def load_config(path: str | Path) -> PilotConfig:
             raise PilotError("each of known_events needs a start and an end")
     known = [[str(utc(e["start"])), str(utc(e["end"]))] for e in raw.get("known_events") or []]
     return PilotConfig(name=str(raw.get("name") or path.stem), source=dict(src), base=path.resolve().parent,
-                       known_events=known, commands=cmd, **{k: v for k, v in ch.items() if v is not None})
+                       known_events=known, commands=cmd, notify=notify, **{k: v for k, v in ch.items() if v is not None})

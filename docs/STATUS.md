@@ -24,7 +24,8 @@ Read this first in every session. Update it at the end. The detailed record is i
 | **Raw CCSDS packets + XTCE** | **New (DEC-026).** Matches an independent decoder on 1.49M NASA field values (EXP-019). Not run on a team's own XTCE file yet |
 | **PostgreSQL / TimescaleDB, Kafka, MQTT** | **New (DEC-027).** CI-tested against real TimescaleDB 2.17, Kafka 3.9, Mosquitto 2.0 (EXP-020). JSON or CCSDS messages. TLS/SASL logins not tested on a real server |
 | **Offline (air-gapped) bundle** | **New (DEC-028).** Installs and runs with networking off (CI, Linux). SBOM, pip-audit (clean, 2026-12-11), licence report, threat model. Not signed |
-| Grafana webhook, Yamcs alarms | Start a report automatically; tested with Grafana 11.2 and Yamcs 5.14 |
+| Grafana webhook, Yamcs alarms, `POST /alarm` | Start a report automatically; tested with Grafana 11.2 and Yamcs 5.14 |
+| **Answers out: Slack, e-mail, webhook, Grafana annotation, Yamcs event, `GET /answers`** | **New (DEC-029).** Alarm to answer in 8.5 s end to end with 10 s rounds (EXP-021). Grafana/Yamcs tested on real servers; Slack/e-mail with stand-ins only |
 | Docker | Image builds in CI |
 
 ## Operator gap list (ranked 2026-12-11)
@@ -32,7 +33,7 @@ Read this first in every session. Update it at the end. The detailed record is i
 1. ~~Raw CCSDS packets with XTCE~~ (done, DEC-026)
 2. ~~TimescaleDB/PostgreSQL and live streams (Kafka, MQTT)~~ (done, DEC-027)
 3. ~~Air-gapped install bundle + security pack~~ (done, DEC-028)
-4. Alarm-to-answer loop: ranked channels pushed back to the team's console, Slack or email
+4. ~~Alarm-to-answer loop~~ (done, DEC-029)
 5. Fleet view across several satellites
 6. OpenMCT or Grafana panel
 

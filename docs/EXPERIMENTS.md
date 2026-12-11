@@ -11,6 +11,28 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-021: Alarm to answer, end to end, on real Grafana and Yamcs
+
+**Date:** 2026-12-11
+**Status:** COMPLETE: PASS. A software check with invented telemetry, not an accuracy test and not a team's own
+systems. Run locally, then by CI on every push (`tests/live/check_servers.py grafana|yamcs`).
+
+**Setup:** Grafana 11.2.0 and Yamcs 5.14 (example simulation) in Docker. ChronoScope: `pilot ingest` of 20
+days of invented 5-minute telemetry (5 channels) in which c2 jumps by 30 and mode turns SAFE around "now";
+then `pilot listen` and `pilot watch --interval 10`, with notify targets: a signed webhook to a local receiver
+and a Grafana annotation (service-account token).
+
+**Steps and results:**
+- Grafana's contact-point test fired an alert into `pilot listen`. **8.5 s** later the webhook receiver had the
+  answer, top 2 = mode, c2 (the two changed channels), with a valid `X-ChronoScope-Signature` header; the
+  Grafana annotation with the same text was readable through Grafana's API; `GET /answers` returned it.
+- Yamcs: an answer sent with the yamcs target appeared in Yamcs's event archive with source ChronoScope.
+
+**What it does not show:** Slack and SMTP against real services (stand-ins only); timing under a team's
+data volumes or with `--interval 60`; anything about ranking accuracy beyond an obvious invented change.
+
+---
+
 ## EXP-020: PostgreSQL/TimescaleDB, Kafka and MQTT readers against real servers
 
 **Date:** 2026-12-11

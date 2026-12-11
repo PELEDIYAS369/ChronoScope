@@ -4,7 +4,10 @@ A team's own alarms start ChronoScope's report: Grafana (webhook) and Yamcs (pol
 An alarm only marks a time, as ``pilot mark`` does; a running ``pilot watch`` writes the report once the
 data have arrived. Alarms within 30 minutes of a marked time are taken as the same problem.
 
-    chronoscope pilot listen --store STORE      (POST /grafana, with the token in CHRONOSCOPE_HOOK_TOKEN)
+    chronoscope pilot listen --store STORE      (token in CHRONOSCOPE_HOOK_TOKEN, sent as "Bearer TOKEN")
+        POST /grafana   a Grafana or Alertmanager webhook
+        POST /alarm     any system: {"time": "...", "end": "..." optional}
+        GET  /answers   ranked channels of each report written by 'pilot watch' (?since=...)
 """
 
 from __future__ import annotations
@@ -72,21 +75,72 @@ def build_app(store: Store, token: str):
     from starlette.responses import JSONResponse
     from starlette.routing import Route
 
-    async def hook(request):
+    def check(request):
         given = request.headers.get("authorization", "")
         if not hmac.compare_digest(given.encode(), f"Bearer {token}".encode()):
             raise HTTPException(401, "wrong or missing token")
+
+    async def read(request):
+        check(request)
         body = b""
         async for part in request.stream():
             body += part
             if len(body) > MAX_BODY:
                 raise HTTPException(413, "message too large")
         try:
-            return JSONResponse(grafana(store, json.loads(body)))
-        except (ValueError, RecursionError, PilotError):
+            return json.loads(body)
+        except (ValueError, RecursionError):
+            raise HTTPException(400, "not JSON") from None
+
+    async def hook(request):
+        payload = await read(request)
+        try:
+            return JSONResponse(grafana(store, payload))
+        except PilotError:
             raise HTTPException(400, "not a Grafana alert message") from None
 
-    return Starlette(routes=[Route("/grafana", hook, methods=["POST"])])
+    async def alarm(request):
+        """Any system: {"time": "2026-03-01T12:00:00Z", "end": optional, "name": optional}."""
+        payload = await read(request)
+        if not isinstance(payload, dict) or "time" not in payload:
+            raise HTTPException(400, 'send {"time": "...", "end": "..." (optional)}')
+        try:
+            t = utc(payload["time"])
+            if payload.get("end") is not None:
+                e = utc(payload["end"])
+                if not t <= e <= t + pd.Timedelta(days=2):
+                    raise PilotError("end must be after time, and within 2 days of it")
+                if not now() - PAST <= t <= now() + pd.Timedelta(minutes=10):
+                    raise PilotError(f"alarm time {t} UTC is in the future or over {PAST.days} days old")
+                with _lock:
+                    new = not any(abs(t - a) <= SAME for a, _ in marked(store))
+                    if new:
+                        mark(store, t, e)
+            else:
+                new = mark_alarm(store, t)
+        except PilotError as err:
+            raise HTTPException(400, str(err)) from None
+        return JSONResponse({"marked": [str(t)] if new else [], "already_marked": not new})
+
+    async def answers(request):
+        """The answers written so far, newest last; ?since=2026-03-01T00:00:00Z for newer ones only."""
+        check(request)
+        path = store.root / "answers.jsonl"
+        rows = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()] \
+            if path.exists() else []
+        since = request.query_params.get("since")
+        if since:
+            try:
+                s = utc(since)
+            except PilotError as err:
+                raise HTTPException(400, str(err)) from None
+            rows = [r for r in rows if utc(r["sent_at"]) > s]
+        for r in rows:
+            r["report"] = r["report"].replace("\\", "/").rsplit("/", 1)[-1]  # the file's name, not where it is
+        return JSONResponse({"answers": rows[-200:]})
+
+    return Starlette(routes=[Route("/grafana", hook, methods=["POST"]), Route("/alarm", alarm, methods=["POST"]),
+                             Route("/answers", answers, methods=["GET"])])
 
 
 def listen(store: Store, host: str, port: int) -> None:

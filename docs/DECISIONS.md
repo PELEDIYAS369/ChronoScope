@@ -6,6 +6,41 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-029: Alarm-to-answer loop: send each report's answer to Slack, e-mail, webhooks, Grafana and Yamcs
+
+**Date:** 2026-12-11
+
+**Status:** Accepted
+
+**Context:** Fourth item on the operator gap list. Alarms could already start a report (Grafana webhook, Yamcs
+alarms), but the answer stayed in a file on the ChronoScope computer. An operator on shift looks at Slack,
+e-mail, Grafana or the mission control system, not a folder. Utsav agreed to this as the next step (2026-12-11).
+
+**Decision:**
+- A `notify` list in the mapping file. When `pilot watch` writes or rewrites a report, it queues an "answer"
+  (top channels, summary, caveat) for each target: Slack incoming webhook, e-mail (SMTP, report attached),
+  generic JSON webhook (optional HMAC-SHA256 signature over timestamp and body), Grafana annotation, Yamcs event.
+- Delivery is retried every round for a day from STORE/notify_queue.json; sending never stops the watching.
+- The listener gains `POST /alarm` (any system can mark an anomaly) and `GET /answers` (a console can fetch the
+  answers), both behind the existing bearer token.
+- Every message carries "channels that behaved unusually, not the cause" (DEC-024).
+
+**Alternatives considered:**
+- *Microsoft Teams, PagerDuty, Opsgenie as separate types:* the generic webhook reaches them through their own
+  incoming webhooks or a small adapter; add native types when a team asks.
+- *Push from the listener instead of the watcher:* the watcher is the one that knows when a report is ready.
+- *A full REST API with users and roles:* bigger than needed for a pilot; the token-protected endpoints cover
+  "an alarm comes in, an answer goes out".
+
+**Consequences:**
+- Answer time is dominated by the watch interval (EXP-021: 8.5 s with 10 s rounds).
+- Slack and e-mail are tested with stand-ins only, not real services; Grafana annotations and Yamcs events are
+  tested against real servers in CI.
+- Messages leave the ChronoScope computer for the first time, to targets the operator names. The threat model
+  is updated: they carry channel names and summaries, not telemetry values beyond the short details.
+
+---
+
 ## DEC-028: Air-gapped install bundle and a security pack built from it
 
 **Date:** 2026-12-11

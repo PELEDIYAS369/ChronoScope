@@ -338,6 +338,9 @@ but it has not been run on a team's own XTCE file yet.
 PostgreSQL/TimescaleDB tables and Kafka or MQTT streams (JSON or CCSDS messages) are read
 too, with optional extras; those readers are tested in CI against real TimescaleDB, Kafka
 and Mosquitto servers (EXP-020), not yet against a team's own.
+When a report is written, its answer (the top channels and a summary) can be sent to Slack,
+e-mail, a signed webhook, a Grafana annotation or a Yamcs event; end to end, a Grafana alert
+became an answer in 8.5 seconds in our test (EXP-021).
 The `/dashboard`, `/map` and `/globe` pages and their data endpoints (including
 `POST /dashboard/ingest/...`) are not behind the API key yet, so run the server
 only on a trusted network. Cross-origin browser access is off unless

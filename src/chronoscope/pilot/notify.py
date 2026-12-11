@@ -1,0 +1,295 @@
+"""
+Send each new report's answer to where the team already looks: Slack, e-mail, any webhook, a Grafana
+annotation, a Yamcs event. Set in the mapping file:
+
+    notify:
+      - {type: slack, url_env: SLACK_WEBHOOK_URL}
+      - {type: webhook, url: https://ops.example.org/hook, secret_env: HOOK_SECRET}
+      - {type: email, host: smtp.example.org, port: 587, from: chronoscope@example.org,
+         to: [ops@example.org], user_env: SMTP_USER, password_env: SMTP_PASSWORD}
+      - {type: grafana, url: https://grafana.example.org, token_env: GRAFANA_TOKEN}
+      - {type: yamcs, url: https://yamcs.example.org, instance: myproject, token_env: YAMCS_TOKEN}
+
+``pilot watch`` sends a message when it writes (or rewrites) a report. A message that cannot be delivered
+waits in STORE/notify_queue.json and is tried again every round, for up to a day.
+
+Every message says what the ranking is: channels that behaved unusually, not the cause. Webhook messages
+carry an HMAC-SHA256 signature of the body (header X-ChronoScope-Signature: sha256=...) when secret_env is set.
+URLs with a secret in them (Slack) come from environment variables; secrets are refused over plain http
+except to this computer, and redirects are not followed.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import os
+import smtplib
+import ssl
+import time
+from email.message import EmailMessage
+from pathlib import Path
+from urllib.parse import quote, urlparse
+
+import pandas as pd
+
+from src.chronoscope.pilot.config import PilotError
+from src.chronoscope.pilot.store import Store
+
+GIVE_UP = pd.Timedelta(days=1)
+CAVEAT = "These are the channels that behaved unusually, not the cause."
+LOCAL = ("localhost", "127.0.0.1", "::1")
+KEYS = {
+    "slack": {"url_env"},
+    "webhook": {"url", "url_env", "secret_env", "token_env"},
+    "email": {"host", "port", "from", "to", "user_env", "password_env", "tls", "attach_report"},
+    "grafana": {"url", "token_env", "dashboard_uid", "tags"},
+    "yamcs": {"url", "instance", "token_env", "user_env", "password_env", "severity"},
+}
+NEEDED = {"slack": {"url_env"}, "webhook": set(), "email": {"host", "from", "to"}, "grafana": {"url", "token_env"},
+          "yamcs": {"url", "instance"}}
+
+
+def check_config(targets) -> list[dict]:
+    if targets is None:
+        return []
+    if not isinstance(targets, list):
+        raise PilotError("notify must be a list, e.g. - {type: slack, url_env: SLACK_WEBHOOK_URL}")
+    for i, t in enumerate(targets):
+        where = f"notify[{i}]"
+        if not isinstance(t, dict) or t.get("type") not in KEYS:
+            raise PilotError(f"{where}.type must be one of {', '.join(KEYS)}")
+        extra = set(t) - KEYS[t["type"]] - {"type", "name"}
+        if extra:
+            raise PilotError(f"unknown setting in {where}: {', '.join(sorted(extra))}")
+        missing = NEEDED[t["type"]] - set(t)
+        if missing:
+            raise PilotError(f"{where} needs: {', '.join(sorted(missing))}")
+        if t["type"] == "webhook" and not ({"url", "url_env"} & set(t)):
+            raise PilotError(f"{where} needs url or url_env")
+        if t["type"] == "email":
+            if isinstance(t["to"], str):
+                t["to"] = [t["to"]]
+            if t.get("tls", "starttls") not in ("starttls", "ssl", "none"):
+                raise PilotError(f"{where}.tls must be starttls, ssl or none")
+        if t["type"] == "yamcs" and t.get("severity", "WARNING") not in ("INFO", "WATCH", "WARNING", "DISTRESS",
+                                                                         "CRITICAL", "SEVERE"):
+            raise PilotError(f"{where}.severity must be a Yamcs event severity, e.g. WARNING")
+    return targets
+
+
+# --------------------------------------------------------------------------- #
+# The answer
+# --------------------------------------------------------------------------- #
+
+
+def answer(store: Store, res, page: Path, why: str = "written") -> dict:
+    """What every message is made from; plain data, so it can wait in the queue."""
+    from src.chronoscope.pilot.report import summary
+
+    top = [{"rank": i + 1, "channel": x.channel, "score": round(float(x.score), 3), "unusual": bool(x.flagged),
+            "detail": x.detail, "unit": store.meta.get("units", {}).get(x.channel, "")}
+           for i, x in enumerate(res.ranked[:5])]
+    return {"satellite": store.meta.get("name", ""), "anomaly_start": f"{res.start:%Y-%m-%dT%H:%M:%S}Z",
+            "anomaly_end": f"{res.end:%Y-%m-%dT%H:%M:%S}Z", "summary": summary(res), "top": top,
+            "report": str(page), "status": why, "caveat": CAVEAT,
+            "sent_at": f"{pd.Timestamp.now('UTC'):%Y-%m-%dT%H:%M:%S}Z"}
+
+
+def headline(a: dict) -> str:
+    look = ", ".join(t["channel"] for t in a["top"][:3] if t["unusual"]) or "no channel stood out"
+    upd = " (updated with late data)" if a["status"] != "written" else ""
+    return f"ChronoScope{upd}: {a['satellite']} anomaly at {a['anomaly_start']}. Look first at: {look}"
+
+
+def text(a: dict) -> str:
+    lines = [headline(a), "", a["summary"], ""]
+    for t in a["top"][:3]:
+        lines.append(f"{t['rank']}. {t['channel']}{' (unusual)' if t['unusual'] else ''}: {t['detail']}")
+    return "\n".join(lines + ["", a["caveat"], f"Report: {a['report']}"])
+
+
+# --------------------------------------------------------------------------- #
+# Sending
+# --------------------------------------------------------------------------- #
+
+
+def _env(t: dict, key: str) -> str | None:
+    if key not in t:
+        return None
+    v = os.environ.get(t[key])
+    if not v:
+        raise PilotError(f"environment variable {t[key]} (notify {t['type']}.{key}) is not set")
+    return v
+
+
+def _url(t: dict) -> str:
+    url = _env(t, "url_env") or str(t.get("url", ""))
+    u = urlparse(url)
+    if u.scheme not in ("http", "https") or not u.hostname:
+        raise PilotError(f"notify {t['type']}: not a web address")
+    secret = any(k in t for k in ("url_env", "secret_env", "token_env", "password_env"))
+    if secret and u.scheme != "https" and u.hostname not in LOCAL:
+        raise PilotError(f"notify {t['type']}: a secret is used, so the address must start with https://")
+    return url
+
+
+def _post(session, url: str, body: bytes, headers: dict, auth=None) -> None:
+    import requests
+
+    host = urlparse(url).hostname
+    try:
+        r = session.post(url, data=body, headers={"Content-Type": "application/json", **headers}, timeout=30,
+                         allow_redirects=False, auth=auth)
+    except requests.RequestException as e:
+        raise PilotError(f"cannot reach {host}: {type(e).__name__}") from None
+    if not 200 <= r.status_code < 300:
+        raise PilotError(f"{host} answered {r.status_code}: {r.text[:200]}")
+
+
+def sign(secret: str, stamp: str, body: bytes) -> str:
+    """What a receiver recomputes: HMAC-SHA256 over 'timestamp.body'."""
+    return "sha256=" + hmac.new(secret.encode(), stamp.encode() + b"." + body, hashlib.sha256).hexdigest()
+
+
+def send_slack(t: dict, a: dict, session) -> None:
+    top = "\n".join(f"{x['rank']}. *{x['channel']}*{' (unusual)' if x['unusual'] else ''}: {x['detail']}"
+                    for x in a["top"][:3])
+    body = {"text": headline(a), "blocks": [
+        {"type": "section", "text": {"type": "mrkdwn", "text": f"*{headline(a)}*\n{a['summary']}"}},
+        {"type": "section", "text": {"type": "mrkdwn", "text": top or "_no channel stood out_"}},
+        {"type": "context", "elements": [{"type": "mrkdwn", "text": f"{a['caveat']} Report: `{a['report']}`"}]}]}
+    _post(session, _url(t), json.dumps(body).encode(), {})
+
+
+def send_webhook(t: dict, a: dict, session) -> None:
+    body = json.dumps(a, separators=(",", ":")).encode()
+    stamp = str(int(time.time()))
+    headers = {"X-ChronoScope-Timestamp": stamp}
+    secret = _env(t, "secret_env")
+    if secret:
+        headers["X-ChronoScope-Signature"] = sign(secret, stamp, body)
+    token = _env(t, "token_env")
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    _post(session, _url(t), body, headers)
+
+
+def send_grafana(t: dict, a: dict, session) -> None:
+    ms = lambda s: int(pd.Timestamp(s).value // 1_000_000)  # noqa: E731
+    body = {"time": ms(a["anomaly_start"]), "timeEnd": ms(a["anomaly_end"]),
+            "tags": list(t.get("tags", ["chronoscope", "anomaly"])), "text": text(a).replace("\n", "<br>")}
+    if t.get("dashboard_uid"):
+        body["dashboardUID"] = t["dashboard_uid"]
+    _post(session, _url(t).rstrip("/") + "/api/annotations", json.dumps(body).encode(),
+          {"Authorization": f"Bearer {_env(t, 'token_env')}"})
+
+
+def send_yamcs(t: dict, a: dict, session) -> None:
+    base = _url(t).rstrip("/")
+    body = {"message": headline(a), "type": "ChronoScope", "source": "ChronoScope",
+            "severity": t.get("severity", "WARNING"), "time": a["anomaly_start"],
+            "extra": {"top": ", ".join(x["channel"] for x in a["top"][:3]), "report": a["report"],
+                      "caveat": a["caveat"]}}
+    token = _env(t, "token_env")
+    user = _env(t, "user_env")
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    _post(session, f"{base}/api/archive/{quote(str(t['instance']), safe='')}/events", json.dumps(body).encode(),
+          headers, auth=(user, _env(t, "password_env") or "") if user else None)
+
+
+def send_email(t: dict, a: dict, session=None, smtp=None) -> None:
+    m = EmailMessage()
+    m["Subject"], m["From"], m["To"] = headline(a)[:200], t["from"], ", ".join(t["to"])
+    m.set_content(text(a))
+    page = Path(a["report"])
+    if t.get("attach_report", True) and page.exists():
+        m.add_attachment(page.read_bytes(), maintype="text", subtype="html", filename=page.name)
+    mode, host = t.get("tls", "starttls"), str(t["host"])
+    user, password = _env(t, "user_env"), _env(t, "password_env")
+    if password and mode == "none" and host not in LOCAL:
+        raise PilotError("notify email: a password is set, so tls must be starttls or ssl")
+    port = int(t.get("port", 465 if mode == "ssl" else 587 if mode == "starttls" else 25))
+    ctx = ssl.create_default_context()
+    try:
+        s = smtp or (smtplib.SMTP_SSL(host, port, context=ctx, timeout=30) if mode == "ssl"
+                     else smtplib.SMTP(host, port, timeout=30))
+        with s:
+            if mode == "starttls":
+                s.starttls(context=ctx)
+            if user:
+                s.login(user, password or "")
+            s.send_message(m)
+    except (smtplib.SMTPException, OSError) as e:
+        raise PilotError(f"cannot send e-mail through {host}: {type(e).__name__}: {str(e)[:200]}") from None
+
+
+SENDERS = {"slack": send_slack, "webhook": send_webhook, "email": send_email, "grafana": send_grafana,
+           "yamcs": send_yamcs}
+
+
+# --------------------------------------------------------------------------- #
+# Queue
+# --------------------------------------------------------------------------- #
+
+
+def _queue_path(store: Store) -> Path:
+    return store.root / "notify_queue.json"
+
+
+def _load(store: Store) -> list[dict]:
+    p = _queue_path(store)
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else []
+
+
+def _save(store: Store, q: list[dict]) -> None:
+    p = _queue_path(store)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(q, indent=1), encoding="utf-8")
+    os.replace(tmp, p)
+
+
+def enqueue(store: Store, targets: list[dict], a: dict) -> None:
+    q = _load(store)
+    for i, t in enumerate(targets):
+        q.append({"target": i, "type": t["type"], "answer": a, "queued": a["sent_at"], "tries": 0})
+    _save(store, q)
+
+
+def deliver(store: Store, targets: list[dict], session=None, log=print) -> int:
+    """Try everything waiting; returns how many were delivered."""
+    q = _load(store)
+    if not q:
+        return 0
+    if session is None:
+        import requests
+        session = requests.Session()
+    keep, sent = [], 0
+    with open(store.root / "notify.log", "a", encoding="utf-8") as logf:
+        for job in q:
+            t = targets[job["target"]] if job["target"] < len(targets) else None
+            if t is None or t["type"] != job["type"]:
+                log(f"notify: dropped a message for a target no longer in the mapping file ({job['type']})")
+                continue
+            name = t.get("name", t["type"])
+            try:
+                SENDERS[t["type"]](t, job["answer"], session)
+                sent += 1
+                lag = pd.Timestamp.now("UTC").tz_localize(None) - pd.Timestamp(job["queued"]).tz_localize(None)
+                logf.write(json.dumps({"sent": f"{pd.Timestamp.now('UTC'):%Y-%m-%dT%H:%M:%S}Z", "to": name,
+                                       "anomaly": job["answer"]["anomaly_start"],
+                                       "queued_seconds": round(lag.total_seconds(), 1)}) + "\n")
+                log(f"notify: sent to {name}")
+            except PilotError as e:
+                job["tries"] += 1
+                age = pd.Timestamp.now("UTC").tz_localize(None) - pd.Timestamp(job["queued"]).tz_localize(None)
+                if age > GIVE_UP:
+                    log(f"notify: gave up on {name} after {job['tries']} tries: {e}")
+                    logf.write(json.dumps({"failed": name, "anomaly": job["answer"]["anomaly_start"],
+                                           "error": str(e)}) + "\n")
+                else:
+                    log(f"notify: {name} failed, will retry: {e}")
+                    keep.append(job)
+    _save(store, keep)
+    return sent
