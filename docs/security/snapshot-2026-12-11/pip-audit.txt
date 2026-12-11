@@ -1,0 +1,4 @@
+pip-audit report, 2026-12-11 UTC, 34 packages (every package in the bundle except ChronoScope itself)
+Advisories: PyPI/OSV as of that date. Newer advisories are not in this report.
+
+No known vulnerabilities found.

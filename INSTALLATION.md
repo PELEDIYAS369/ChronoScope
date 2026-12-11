@@ -125,7 +125,10 @@ python scripts/causal_demo.py --root <corpus_path>
 pip-audit -r requirements.txt
 ```
 
-On 2026-12-07 this reported no known vulnerabilities.
+On 2026-12-07 this reported no known vulnerabilities. For the pilot kit as it is installed, see the offline
+bundle's security pack (`scripts/make_offline_bundle.py`, docs/PILOT_QUICKSTART.md): its pip-audit report of
+2026-12-11 found no known vulnerabilities in the 34 packages installed, and the CycloneDX bill of materials
+is in `docs/security/snapshot-2026-12-11/`.
 
 ## Troubleshooting
 

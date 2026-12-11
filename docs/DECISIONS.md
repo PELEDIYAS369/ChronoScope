@@ -6,6 +6,37 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-028: Air-gapped install bundle and a security pack built from it
+
+**Date:** 2026-12-11
+
+**Status:** Accepted
+
+**Context:** Third item on the operator gap list. Defence and many satellite operations networks have no
+internet, and evaluators ask what software they would be installing. Both also feed the iDEX application
+(defence ideas 2 and 3 in /mnt/project-files/india/idex-open-challenge-application-2026-12.md). Utsav agreed to
+this as the next step (2026-12-11).
+
+**Decision:** `scripts/make_offline_bundle.py` builds a folder (and zip) with every wheel needed (binary wheels
+only, so no compiler on the offline side), install scripts that never use the network (`pip --no-index`), the
+pilot example and quick start, SHA256SUMS over every file, and a security pack made from a test install of that
+very bundle: CycloneDX 1.6 SBOM, pip-audit report, licence report, and docs/security/THREAT_MODEL.md. GPL/AGPL
+extras are refused. CI builds the Linux bundle on every change and installs and runs it in a container with
+`--network none`; Windows and macOS bundles are built and installed with `--no-index`.
+
+**Alternatives considered:**
+- *Docker image only:* many operations computers do not run Docker; kept as `--docker`.
+- *A self-contained executable (PyInstaller):* no Python needed on the target, but larger, harder to audit, and
+  antivirus tools often flag such files. Possible later.
+- *Sign the bundle (GPG, Sigstore):* wanted, but needs a key management plan; checksums only for now, stated.
+
+**Consequences:**
+- The bundle is about 150 MB and tied to one OS, processor and Python version.
+- Not signed; the threat model says so.
+- Checked on 2026-12-11: 34 packages, pip-audit found no known vulnerabilities; no GPL/AGPL licence.
+
+---
+
 ## DEC-027: Read PostgreSQL/TimescaleDB, Kafka and MQTT, with pure-Python permissive clients as extras
 
 **Date:** 2026-12-11
