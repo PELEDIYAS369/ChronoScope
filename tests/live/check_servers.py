@@ -197,6 +197,14 @@ def timescale():
         say("write refused as expected:", str(e)[:120])
 
 
+def _power_packet(coarse, volt_raw, seq):
+    """A 'Power' packet of tests/unit/data/testsat.xtce.xml (APID 100), without pytest's test helpers."""
+    bits = (f"{coarse:032b}{32768:016b}{volt_raw:012b}{(-5) & 0xFFF:012b}{150:08b}{1:04b}{1:04b}")
+    n = len(bits) // 8
+    head = f"{0:03b}{0:01b}{1:01b}{100:011b}{3:02b}{seq:014b}{n - 1:016b}"
+    return int(head + bits, 2).to_bytes(6 + n, "big")
+
+
 def kafka():
     from kafka import KafkaProducer
 
@@ -222,12 +230,12 @@ def kafka():
     after = sum(len(Store(TMP / "k").load(c)[1]) for c in Store(TMP / "k").channels)
     assert after == before + 1
     # raw CCSDS packets as messages
-    from tests.unit.test_pilot_ccsds import XTCE, power
+    xtce = Path(__file__).resolve().parents[1] / "unit" / "data" / "testsat.xtce.xml"
     for i in range(20):
-        prod.send("sat1.packets", power(coarse=800_000_000 + i, volt_raw=500 + i, seq=i))
+        prod.send("sat1.packets", _power_packet(800_000_000 + i, 500 + i, i))
     prod.flush()
     cfg.write_text("name: Packets\nsource: {type: kafka, servers: ['localhost:9092'], topics: [sat1.packets], "
-                   f"group: packets, idle_seconds: 10, format: ccsds, xtce: '{XTCE}', "
+                   f"group: packets, idle_seconds: 10, format: ccsds, xtce: '{xtce}', "
                    "time: {epoch: '2000-01-01T12:00:00Z', parts: {COARSE: 1, FINE: 0.0000152587890625}}}\n")
     assert main(["ingest", "--store", str(TMP / "kp"), "--config", str(cfg)]) == 0
     assert len(Store(TMP / "kp").load("batt_v")[1]) == 20
