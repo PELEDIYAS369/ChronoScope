@@ -6,6 +6,44 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-030: Fleet view: rank each satellite against its own history, on one page
+
+**Date:** 2026-12-11
+
+**Status:** Accepted
+
+**Context:** Fifth item on the operator gap list. Indian operators run constellations (Pixxel, Digantara,
+Dhruva, GalaxEye), and an operator on shift wants one place that says which satellite needs a look, and
+whether an event touched one satellite or several. Utsav agreed to build it (2026-12-11).
+
+**Decision:**
+- `chronoscope pilot fleet --stores ...` ranks every store with the unchanged per-satellite method, at a given
+  time (`--time`) or over each satellite's latest hour (a health snapshot), and writes one self-contained page
+  (`fleet.html`, no scripts) and `fleet.json`. One bad store is listed with its reason; the rest still run.
+- A satellite **stands out** only when its number of unusual channels is unlikely by chance (binomial,
+  P < 0.01 at a 2% per-channel rate) or its top score is 10 or more. Reason: on invented pure-noise
+  telemetry, 46% of 31-channel satellites had at least one unusual channel in an hour (EXP-022), so "has an
+  unusual channel" would light up half a healthy fleet.
+- When two or more satellites stand out at once, the page says a shared factor (space weather, ground
+  station or ground software, a fleet-wide command) is worth checking, and lists channels unusual on more than
+  one. Worded as a hint, never as a cause (DEC-024).
+
+**Alternatives considered:**
+- *Pool all satellites into one ranking:* scores are relative to each satellite's own history; pooling would
+  let a noisy satellite crowd out the others.
+- *Calibrate "stands out" per satellite by ranking many past windows:* the right long-term answer, but about
+  1 s per window per satellite; left until a team's real data shows the 2% rate is wrong for them.
+- *Count any unusual channel:* rejected because of the 46% chance rate above.
+
+**Consequences:**
+- The 2% rate and the score-10 level come from invented data (the same 105 noise windows they are reported
+  on, EXP-022). They are not validated on a real fleet; a team's channels may be more or less noisy.
+- A small change in one channel among many can be in a satellite's top 3 without the satellite standing out
+  (EXP-022: an 8-sigma shift scored about 7).
+- `fleet.json` is the source for the dashboard panel (gap 6).
+
+---
+
 ## DEC-029: Alarm-to-answer loop: send each report's answer to Slack, e-mail, webhooks, Grafana and Yamcs
 
 **Date:** 2026-12-11
