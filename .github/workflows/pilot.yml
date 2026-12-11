@@ -23,6 +23,8 @@ jobs:
       - run: pip install .
       - name: No GPL or AGPL package in the default install (DEC-023)
         run: python scripts/check_licences.py
+      - name: Nor with the database and stream readers (DEC-027)
+        run: pip install ".[postgres,kafka,mqtt]" && python scripts/check_licences.py
       - name: The command works outside the repository
         shell: bash
         run: |
@@ -46,20 +48,23 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        server: [influx, grafana, yamcs]
+        server: [influx, grafana, yamcs, timescale, kafka, mqtt]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install .
+      - run: pip install ".[postgres,kafka,mqtt]"
       - name: Start the server
         run: |
           case ${{ matrix.server }} in
             influx) docker run -d --name srv --network host -e DOCKER_INFLUXDB_INIT_MODE=setup -e DOCKER_INFLUXDB_INIT_USERNAME=admin -e DOCKER_INFLUXDB_INIT_PASSWORD=live-test-password -e DOCKER_INFLUXDB_INIT_ORG=o -e DOCKER_INFLUXDB_INIT_BUCKET=b -e DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=live-test-token influxdb:2.7 ;;
             grafana) docker run -d --name srv --network host grafana/grafana:11.2.0 ;;
             yamcs) docker run -d --name srv --network host yamcs/example-simulation ;;
+            timescale) docker run -d --name srv --network host -e POSTGRES_PASSWORD=live-test-password timescale/timescaledb:2.17.2-pg16 ;;
+            kafka) docker run -d --name srv --network host apache/kafka:3.9.0 ;;
+            mqtt) docker run -d --name srv --network host eclipse-mosquitto:2.0.20 mosquitto -c /mosquitto-no-auth.conf ;;
           esac
       - name: Check
         run: PYTHONPATH=. python tests/live/check_servers.py ${{ matrix.server }}

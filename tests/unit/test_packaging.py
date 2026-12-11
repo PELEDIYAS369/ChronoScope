@@ -42,13 +42,15 @@ def test_default_install_has_no_copyleft_dependency():
     p = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     default = " ".join(p["dependencies"])
     assert "tigramite" not in default and "satnogs" not in default
-    assert set(p["optional-dependencies"]) == {"causal", "satnogs"}
+    assert set(p["optional-dependencies"]) == {"causal", "satnogs", "postgres", "kafka", "mqtt"}
 
 
 def test_everything_the_pilot_needs_loads_without_the_extras():
     code = ("import sys; sys.modules['tigramite'] = sys.modules['satnogsdecoders'] = None\n"
+            "sys.modules['pg8000'] = sys.modules['kafka'] = sys.modules['paho'] = None\n"
             "import src.chronoscope.cli, src.chronoscope.pilot.cli, src.chronoscope.pilot.sources, "
             "src.chronoscope.pilot.watch, src.chronoscope.pilot.storm, src.chronoscope.causal.discovery, "
+            "src.chronoscope.pilot.streams, src.chronoscope.pilot.ccsds, "
             "src.chronoscope.api.app\n"
             "import numpy as np\n"
             "try: src.chronoscope.causal.discovery.run_pcmci(np.zeros((9, 2)), ['a', 'b'])\n"

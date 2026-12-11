@@ -6,6 +6,41 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-027: Read PostgreSQL/TimescaleDB, Kafka and MQTT, with pure-Python permissive clients as extras
+
+**Date:** 2026-12-11
+
+**Status:** Accepted
+
+**Context:** Second item on the operator gap list (STATUS.md). Pixxel's public job post names InfluxDB/TimescaleDB
+and event-driven systems; Dhruva's names PostgreSQL. Live telemetry in such teams moves over message buses
+(Kafka, MQTT), not files. Utsav agreed to this as the next step (2026-12-11).
+
+**Decision:**
+- `postgres` source (TimescaleDB is PostgreSQL): wide or long tables, several name columns, equality filters,
+  read in day-sized chunks like InfluxDB. The session is set read-only; names are checked against a strict
+  pattern and quoted; values are always bound parameters.
+- `kafka` and `mqtt` sources: messages are JSON (wide or long) or raw CCSDS packets decoded with the XTCE file
+  (DEC-026). Kafka commits its offset only after the store is written (at-least-once; repeats are harmless
+  because samples are keyed by time). MQTT: QoS 1, persistent session, and under `pilot watch` the client stays
+  connected between rounds.
+- Clients: pg8000 (BSD-3), kafka-python (Apache-2.0), paho-mqtt (EPL-2.0 or BSD-3). All pure Python, so an
+  offline install needs no compiler or C library. Optional extras, so the default install does not grow.
+- Passwords over an unencrypted link are refused except to this computer, as for InfluxDB and Yamcs.
+
+**Alternatives considered:**
+- *psycopg:* the common PostgreSQL driver, but LGPL and, for speed, a C library; pg8000 is enough at pilot scale.
+- *confluent-kafka:* faster, but wraps librdkafka (a C library), harder to install offline on every platform.
+- *Acknowledge MQTT messages only after storing:* brokers stop sending after ~20 unacknowledged messages, which
+  would stall a live feed; the loss window is documented instead, and Kafka is recommended where it matters.
+
+**Consequences:**
+- MQTT can lose messages if ChronoScope is down longer than the broker's queue allows (Mosquitto: 1,000).
+- pg8000 and kafka-python are slower than C clients; not measured at operator scale.
+- Not used on a team's own server yet.
+
+---
+
 ## DEC-026: Read raw CCSDS packets with the team's own XTCE file, in our own small decoder
 
 **Date:** 2026-12-11

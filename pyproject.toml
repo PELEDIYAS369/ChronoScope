@@ -32,6 +32,10 @@ dependencies = [
 [project.optional-dependencies]
 causal = ["tigramite==5.2.10.1"]         # GPL-3.0
 satnogs = ["satnogs-decoders>=1.133"]    # AGPL-3.0
+# Permissive, pure Python (DEC-027): PostgreSQL/TimescaleDB, Kafka, MQTT readers
+postgres = ["pg8000>=1.31"]              # BSD-3
+kafka = ["kafka-python>=2.2"]            # Apache-2.0
+mqtt = ["paho-mqtt>=2.1"]                # EPL-2.0 or BSD-3
 
 [project.scripts]
 chronoscope = "src.chronoscope.cli:main"

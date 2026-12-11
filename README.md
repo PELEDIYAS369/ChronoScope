@@ -335,6 +335,9 @@ haven't been used on a team's own server yet. It also reads raw CCSDS space pack
 with the team's own XTCE file; on public NASA packets (the CTIM CubeSat and JPSS-1)
 every one of 1.49 million field values matched an independent decoder (EXP-019),
 but it has not been run on a team's own XTCE file yet.
+PostgreSQL/TimescaleDB tables and Kafka or MQTT streams (JSON or CCSDS messages) are read
+too, with optional extras; those readers are tested in CI against real TimescaleDB, Kafka
+and Mosquitto servers (EXP-020), not yet against a team's own.
 The `/dashboard`, `/map` and `/globe` pages and their data endpoints (including
 `POST /dashboard/ingest/...`) are not behind the API key yet, so run the server
 only on a trusted network. Cross-origin browser access is off unless
