@@ -167,7 +167,8 @@ chronoscope pilot watch --store mysat_store --config mysat.yaml --interval 60
 ```
 
 It re-reads changed files, or asks the server for new data, every 60 seconds. When something goes
-wrong, tell it in a second terminal, and it writes the report once the data have arrived:
+wrong, tell it in a second terminal, and it writes the report once the data have arrived. If more data
+for that time arrive later (another file, or stored telemetry from a later pass), it writes the report again:
 
 ```
 chronoscope pilot mark --store mysat_store --time 2026-03-01T12:00:00Z
@@ -214,6 +215,9 @@ chronoscope pilot storm --store mysat_store --kp kp/labels/geomagnetic/kp_ap.par
 ```
 
 Use `--uptime uptime_s` instead if the satellite reports time since its last reset.
+
+Storm time is Kp 5.0 or more, as in our EXP-011 study. Kp comes in thirds, so 5- (4.67), which NOAA
+already counts as a G1 storm, is quiet time here. Add `--storm-kp 4.67` to count it as storm time.
 
 ## Privacy
 

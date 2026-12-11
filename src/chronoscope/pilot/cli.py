@@ -44,7 +44,9 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--reset-counter", help="Channel that counts resets.")
     s.add_argument("--uptime", help="Channel that counts time since the last reset.")
     s.add_argument("--uptime-scale", type=float, default=1.0, help="Seconds per unit of --uptime.")
-    s.add_argument("--storm-kp", type=float, default=5.0)
+    s.add_argument("--storm-kp", type=float, default=5.0,
+                   help="Storm time is Kp at or above this (default 5.0, as in EXP-011; 5- = 4.67 then counts as "
+                        "quiet). Use 4.67 to match NOAA's G1, which includes 5-.")
     s = add("watch", "Live mode: keep importing, show unvalidated alerts, report marked anomalies.", config=True)
     s.add_argument("--interval", type=float, default=60, help="Seconds between rounds.")
     s.add_argument("--baseline-days", type=float, default=365)
@@ -134,6 +136,8 @@ def _run(args: argparse.Namespace) -> None:
         r = storm_check(store, load_kp(args.kp), reset_counter=args.reset_counter, uptime=args.uptime,
                         uptime_scale=args.uptime_scale, storm_kp=args.storm_kp)
         print(f"channel {r['channel']}, storm = Kp {r['storm_kp']:g} or more")
+        if 4.67 < r["storm_kp"] <= 5:
+            print("Kp 5- (4.67), which NOAA counts as a G1 storm, is quiet time here; --storm-kp 4.67 includes it.")
         print(f"storm: {r['resets_storm']} resets in {r['hours_storm']} h; quiet: {r['resets_quiet']} in {r['hours_quiet']} h")
         print(r["verdict"])
     else:

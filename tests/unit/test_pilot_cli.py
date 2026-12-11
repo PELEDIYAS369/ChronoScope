@@ -75,6 +75,32 @@ def test_watch_alerts_then_reports_a_marked_anomaly(sat):
     assert (sat / "out" / "anomaly_20260120T120000.html").exists()
 
 
+def test_watch_rewrites_a_report_when_late_data_arrive(tmp_path):
+    idx = pd.date_range(T0, periods=288 * 20, freq="5min")
+    rng = np.random.default_rng(2)
+    eps = pd.DataFrame({"volt": rng.normal(size=len(idx)).round(4)}, index=idx)
+    obc = pd.DataFrame({"obc_temp": rng.normal(size=len(idx)).round(4)}, index=idx)
+    obc.loc[AT:AT + pd.Timedelta("20min"), "obc_temp"] += 30
+    eps.loc[:AT + pd.Timedelta("1h")].to_csv(tmp_path / "eps.csv", index_label="time")
+    obc.loc[:AT - pd.Timedelta("1h")].to_csv(tmp_path / "obc.csv", index_label="time")  # downlinked later
+    (tmp_path / "sat.yaml").write_text("source: {type: csv, path: '*.csv', time_column: time}\n")
+    cfg, st, log = load_config(tmp_path / "sat.yaml"), Store(tmp_path / "s", create=True), []
+    w.watch(cfg, st, tmp_path / "out", cycles=1, log=log.append)
+    w.mark(st, AT)
+    w.watch(cfg, st, tmp_path / "out", cycles=1, log=log.append)
+    page = tmp_path / "out" / "anomaly_20260120T120000.html"
+    assert sum("report written" in x for x in log) == 1 and "obc_temp" in page.read_text()
+    first = page.read_text()
+    w.watch(cfg, st, tmp_path / "out", cycles=1, log=log.append)  # nothing new: left alone
+    assert not any("late" in x for x in log)
+    obc.loc[:AT + pd.Timedelta("1h")].to_csv(tmp_path / "obc.csv", index_label="time")
+    w.watch(cfg, st, tmp_path / "out", cycles=1, log=log.append)
+    assert sum("updated with data that arrived late" in x for x in log) == 1
+    assert page.read_text() != first
+    md = (tmp_path / "out" / "anomaly_20260120T120000.md").read_text()
+    assert md.index("obc_temp") < md.index("volt")  # the late spike now ranks first
+
+
 def test_watch_survives_a_bad_round(sat):
     cfg, log = load_config(sat / "sat.yaml"), []
     (sat / "t.csv").unlink()
@@ -130,6 +156,19 @@ def test_storm_check(tmp_path):
     for bad in ({"reset_counter": "mode"}, {"uptime": "nope"}):
         with pytest.raises(PilotError):
             storm_check(st, kp, **bad)
+
+
+def test_storm_output_says_how_kp_5_minus_counts(tmp_path, capsys):
+    idx = pd.date_range("2026-01-01", periods=24 * 60, freq="1h")
+    st = Store(tmp_path / "s", create=True)
+    st.append({"reset_count": pd.Series(np.cumsum(idx.hour == 3), index=idx)})
+    pd.DataFrame({"timestamp": idx.tz_localize("UTC"), "kp": np.where(idx.day % 5 == 0, 6.0, 1.0)}).to_parquet(
+        tmp_path / "kp.parquet")
+    base = ["pilot", "storm", "--store", str(tmp_path / "s"), "--kp", str(tmp_path / "kp.parquet")]
+    assert main(base) == 0
+    assert "5- (4.67)" in capsys.readouterr().out
+    assert main(base + ["--storm-kp", "4.67"]) == 0
+    assert "5- (4.67)" not in capsys.readouterr().out
 
 
 def test_storm_needs_a_counter(tmp_path):
