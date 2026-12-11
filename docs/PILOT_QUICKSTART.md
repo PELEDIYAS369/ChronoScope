@@ -11,7 +11,9 @@ behaved most unusually then, compared with their own history.
 
 You need Python 3.11 or newer. A separate environment (venv) keeps it apart from your other Python programs.
 
-> The [LICENSE](../LICENSE) allows viewing only. To run ChronoScope, ask Utsav for written permission.
+> Licence: universities, public research labs and government teams may run ChronoScope free for noncommercial
+> work (PolyForm Noncommercial 1.0.0). Companies may try it for up to 31 days (PolyForm Free Trial 1.0.0)
+> and need a licence from Utsav after that. See [LICENSE](../LICENSE).
 
 Windows (PowerShell):
 

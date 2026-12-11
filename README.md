@@ -3,7 +3,7 @@
 [![Tests](https://github.com/PELEDIYAS369/ChronoScope/actions/workflows/tests.yml/badge.svg)](https://github.com/PELEDIYAS369/ChronoScope/actions/workflows/tests.yml)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Data](https://img.shields.io/badge/data-10yr%20DSCOVR%20corpus-orange)
-![License](https://img.shields.io/badge/license-proprietary-red)
+![License](https://img.shields.io/badge/license-PolyForm%20Noncommercial%20%2B%20Free%20Trial-orange)
 
 **Ranks which telemetry channels a spacecraft anomaly affected, tested on real ESA mission data with each test plan fixed before the run.**
 
@@ -60,7 +60,8 @@ pip install https://github.com/PELEDIYAS369/ChronoScope/archive/refs/heads/main.
 chronoscope pilot --help
 ```
 
-The LICENSE allows viewing only; ask for written permission to run it.
+Free for noncommercial use (universities, public research labs, government teams, personal research), and any
+company can try it for up to 31 days. See [License](#license).
 
 ### 2. Causal diagnosis engine — validated on ten years of real data
 
@@ -162,10 +163,10 @@ What's **not validated**: finding the cause of a spacecraft anomaly; live automa
 detection (EXP-015 failed); any CubeSat team's own data; status-only telemetry
 (Mission 3 was a tie).
 
-**Licence.** ChronoScope is proprietary, not open source (see LICENSE). The default
+**Licence.** ChronoScope is source-available, not open source (see [License](#license)). The default
 install leaves out the GPL-3.0 (Tigramite) and AGPL-3.0 (satnogs-decoders) packages;
-they are optional extras, and `scripts/check_licences.py` checks this. How
-ChronoScope will be licensed for sale is still to be decided with a lawyer.
+they are optional extras, and `scripts/check_licences.py` checks this. Terms for
+paid commercial licences are still to be decided with a lawyer.
 
 **Next**: a nonlinear model for extreme storms (the current attribution is linear and
 over-predicts past the Kp ceiling); a REST API for causal queries.
@@ -340,8 +341,15 @@ only on a trusted network. Cross-origin browser access is off unless
 
 ## License
 
-Proprietary — © 2026 Utsav. All rights reserved.
-See [LICENSE](LICENSE) for details.
+© 2026 Utsav. You may use ChronoScope under either of two licences, at your choice:
+
+- [PolyForm Noncommercial License 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0):
+  free for any noncommercial purpose, including universities, public research organizations, charities
+  and government institutions.
+- [PolyForm Free Trial License 1.0.0](https://polyformproject.org/licenses/free-trial/1.0.0.txt):
+  anyone, companies included, may evaluate it for less than 32 consecutive days.
+
+Other commercial use needs a separate written licence from Utsav. See [LICENSE](LICENSE).
 
 ---
 

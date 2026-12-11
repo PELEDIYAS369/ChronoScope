@@ -4,7 +4,7 @@ Thank you for your interest in ChronoScope!
 
 ## Important Note
 
-**ChronoScope is a proprietary, closed-source project.** We are not accepting
+**ChronoScope is source-available, not open source.** We are not accepting
 public pull requests or community contributions at this time.
 
 This repository is available for:
@@ -48,7 +48,9 @@ The best way to learn ChronoScope:
 
 ## License
 
-ChronoScope is proprietary software. See [LICENSE](LICENSE) for details.
+ChronoScope is free for noncommercial use (PolyForm Noncommercial 1.0.0) and for a trial of
+less than 32 days (PolyForm Free Trial 1.0.0). Other commercial use needs a licence from Utsav.
+See [LICENSE](LICENSE) for details.
 
 ---
 

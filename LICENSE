@@ -1,25 +1,31 @@
-Copyright (c) 2026 Utsav. All rights reserved.
+ChronoScope
+Copyright (c) 2026 Utsav
 
-This software and associated documentation files (the "Software")
-are the proprietary and confidential information of Utsav
-("Owner"). The Software is protected by copyright law and
-international treaty provisions.
+Required Notice: Copyright (c) 2026 Utsav
 
-RESTRICTIONS:
-- You may not copy, modify, merge, publish, distribute, sublicense,
-  or sell copies of the Software or any portion thereof.
-- You may not reverse engineer, decompile, or disassemble the Software.
-- You may not use the Software for any commercial purpose without
-  explicit written permission from the Owner.
-- You may not create derivative works based on the Software.
+You may use ChronoScope under either of these two licences, at your choice.
 
-PERMITTED USE:
-- Viewing the source code for evaluation purposes only.
-- Forking the repository on GitHub for private reference only,
-  provided no use, deployment, or distribution occurs.
+1. PolyForm Noncommercial License 1.0.0
+   https://polyformproject.org/licenses/noncommercial/1.0.0
 
-Any unauthorized use of this Software constitutes copyright
-infringement and will be subject to legal action.
+   Free for any noncommercial purpose. This covers personal research and
+   testing, and use by educational institutions, public research
+   organizations, charities and government institutions, whatever their
+   funding.
+
+2. PolyForm Free Trial License 1.0.0
+   https://polyformproject.org/licenses/free-trial/1.0.0.txt
+
+   Lets anyone, companies included, evaluate ChronoScope for less than 32
+   consecutive calendar days. It does not allow sharing copies.
+
+The licence texts at those addresses are the terms. The summaries above are
+only a guide.
+
+Any other commercial use needs a separate written licence from Utsav.
+
+The optional extras [causal] and [satnogs] install third-party packages
+(Tigramite, GPL-3.0; satnogs-decoders, AGPL-3.0) that keep their own licences.
 
 For licensing inquiries:
 utsavcvsojitra@gmail.com
