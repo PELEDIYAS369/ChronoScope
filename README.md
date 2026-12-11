@@ -258,7 +258,7 @@ src/chronoscope/
 └── reporter.py      JSON + Markdown report generation
 
 scripts/             Corpus backfill + demo scripts (run on real data)
-docs/                STATUS / DECISIONS / EXPERIMENTS — full build + decision log
+docs/                DECISIONS / EXPERIMENTS — full build + decision log
 tests/               automated tests (unit + integration + benchmarks)
 ```
 

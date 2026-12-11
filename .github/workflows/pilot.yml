@@ -2,7 +2,7 @@ name: pilot kit
 
 on:
   push:
-    branches: [main, claude/project-thread-r11cte]
+    branches: [main]
   pull_request:
 
 permissions:
