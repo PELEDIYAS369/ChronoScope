@@ -52,7 +52,7 @@ import numpy as np
 import pandas as pd
 
 API_BASE = "https://db.satnogs.org/api/telemetry/"
-STORM_KP = 5.0  # NOAA G1 threshold
+STORM_KP = 5.0  # Kp 5o and above; 5- (4.667), which NOAA already calls G1, counts as quiet
 
 
 # --------------------------------------------------------------------------- #

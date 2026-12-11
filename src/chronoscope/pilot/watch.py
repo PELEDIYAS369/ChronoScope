@@ -101,17 +101,51 @@ def cycle(cfg: PilotConfig, store: Store, out: Path, *, baseline_days: float = 3
         except PilotError as e:  # never holds up the reports
             log(f"cannot read the alarms, will retry: {e}")
     latest = store.last_time()
+    written = _written(store)
     for start, end in marked(store):
-        if (out / f"anomaly_{start:%Y%m%dT%H%M%S}.html").exists():
-            continue
-        if latest is None or latest < end:
+        key = str(start)
+        page = out / f"anomaly_{start:%Y%m%dT%H%M%S}.html"
+        if page.exists():
+            # Data that arrive late (a second file, a stored-telemetry downlink) can still land
+            # inside the examined window after the report was written: then write it again.
+            if not got["new"] or key not in written:
+                continue
+            a, b = (pd.Timestamp(x) for x in written[key]["window"])
+            if _window_counts(store, a, b) == written[key]["counts"]:
+                continue
+            why = "updated with data that arrived late"
+        elif latest is None or latest < end:
             log(f"anomaly {start} UTC: waiting for data up to {end} UTC (latest: {latest})")
             continue
+        else:
+            why = "written"
         try:
-            _, page = write_report(store, rank(store, start, end, baseline_days=baseline_days), out)
-            log(f"report written: {page}")
+            res = rank(store, start, end, baseline_days=baseline_days)
+            _, page = write_report(store, res, out)
+            a, b = res.window
+            written[key] = {"window": [str(a), str(b)], "counts": _window_counts(store, a, b)}
+            _save_written(store, written)
+            log(f"report {why}: {page}")
         except PilotError as e:
             log(f"anomaly {start} UTC: no report, {e}")
+
+
+def _written(store: Store) -> dict:
+    """Reports written so far: the examined window and how many samples each channel had in it."""
+    path = store.root / "reports.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+def _save_written(store: Store, written: dict) -> None:
+    (store.root / "reports.json").write_text(json.dumps(written, indent=1), encoding="utf-8")
+
+
+def _window_counts(store: Store, a: pd.Timestamp, b: pd.Timestamp) -> dict[str, int]:
+    counts = {}
+    for c in store.channels:
+        ts = pd.DatetimeIndex(store.frame(c)["timestamp"])
+        counts[c] = int(((ts >= a) & (ts <= b)).sum())
+    return counts
 
 
 def watch(cfg: PilotConfig, store: Store, out: str | Path, *, interval: float = 60, baseline_days: float = 365,

@@ -695,6 +695,9 @@ geomagnetic storms? EXP-009 alone could not exclude an effect of up to ~3x.
   pool is also reported without it because its result is already known.
 - Primary: Kp >= 5, gaps <= 12 h, one counter per satellite, common rate ratio
   stratified by satellite x month, exact conditional 95% CI (DEC-017).
+  (Note added 2026-12-10, not part of the plan: GFZ gives Kp in thirds, and the
+  code compared the decimal value with 5.0, so Kp 5- (4.667), which NOAA counts
+  as G1, was quiet time. The results below use that reading.)
 - Secondary: Kp >= 6; one reset per 24 h; leave-one-satellite-out.
 - Reading: CI above 1 = storms raise resets; CI below 1 = fewer; otherwise no
   detectable effect, and the upper limit is the largest effect not ruled out.
