@@ -113,6 +113,8 @@ def source_files(cfg: PilotConfig) -> list[Path]:
     """The file, every file of the folder, or every match of the pattern."""
     p = cfg.path(cfg.source["path"])
     if p.is_dir():
+        if cfg.source["type"] == "ccsds":  # packet files often have no extension
+            return sorted(f for f in p.iterdir() if f.is_file() and not f.name.startswith("."))
         ext = {"csv": (".csv", ".tsv", ".txt"), "parquet": (".parquet", ".pq")}[cfg.source["type"]]
         return sorted(f for f in p.iterdir() if f.suffix.lower() in ext)
     if p.exists():

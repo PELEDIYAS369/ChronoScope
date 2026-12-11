@@ -3,7 +3,8 @@ Where telemetry comes from. ``fetch_*`` yield batches {channel: values indexed b
 
 CI tests the InfluxDB 2 and Yamcs readers on real servers (tests/live); InfluxDB 1 and Yamcs logins are
 tested with made-up responses only. OpenC3 COSMOS: export with its Data
-Extractor and use the csv source. Raw CCSDS packets are not supported.
+Extractor and use the csv source. Raw CCSDS packet files: the ccsds source, decoded with the team's
+XTCE file (pilot/ccsds.py).
 
 All readers only read. Passwords and tokens come from environment variables that the mapping file
 names (token_env, ...); they are never written to disk or printed.
@@ -294,13 +295,19 @@ def ingest(cfg: PilotConfig, store: Store, *, session=None, log=print) -> dict:
     ``since`` in the result is the latest sample time before this call (None the first time).
     """
     since, new, dropped, files = store.last_time(), 0, 0, 0
+    if cfg.source["type"] == "ccsds":
+        from src.chronoscope.pilot.ccsds import definition, units
+
+        cfg.units = {**units(cfg), **cfg.units}  # the mapping file wins over the XTCE file
+        for note in definition(cfg).notes:
+            log(f"note: {note}")
     store.configure(cfg)
     if cfg.commands:
         from src.chronoscope.pilot.hints import read_commands
 
         log(f"read {read_commands(cfg, store):,} commands")
     src = cfg.source
-    if src["type"] in ("csv", "parquet"):
+    if src["type"] in ("csv", "parquet", "ccsds"):
         paths = source_files(cfg)
         if not paths:
             raise PilotError(f"no files found at {cfg.path(src['path'])}")
@@ -309,12 +316,19 @@ def ingest(cfg: PilotConfig, store: Store, *, session=None, log=print) -> dict:
             mark = [st.st_size, st.st_mtime_ns]
             if store.meta["files"].get(str(p.resolve())) == mark:
                 continue
-            batch, bad = read_file(p, cfg)
+            if src["type"] == "ccsds":
+                from src.chronoscope.pilot.ccsds import read_packets
+
+                batch, bad, why = read_packets(p, cfg)
+                what = "packets skipped: " + "; ".join(f"{n} x {w}" for w, n in why.items())
+            else:
+                batch, bad = read_file(p, cfg)
+                what = "rows dropped (unreadable time)"
             new, dropped, files = new + store.append(batch), dropped + bad, files + 1
             store.meta["files"][str(p.resolve())] = mark
             store.save()
             log(f"read {p.name}: {sum(map(len, batch.values())):,} samples in {len(batch)} channels"
-                + (f", {bad} rows dropped (unreadable time)" if bad else ""))
+                + (f", {bad} {what}" if bad else ""))
     else:
         start = utc(src["start"]) if "start" in src else None
         stop = now()

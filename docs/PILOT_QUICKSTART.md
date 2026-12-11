@@ -160,7 +160,37 @@ source:
 ```
 
 - **OpenC3 COSMOS:** export CSV with its Data Extractor, then use `type: csv`. Not tried yet.
-- **Raw CCSDS packets:** not supported; they need each mission's packet definitions.
+- **Raw CCSDS packets:** see below.
+
+### Raw CCSDS packets with your XTCE file
+
+If your ground station saves the space packets themselves, ChronoScope can read them with your own XTCE
+packet definition (the file Yamcs and many other tools already use). Nothing is sent anywhere.
+
+```yaml
+source:
+  type: ccsds
+  path: packets/                   # a file, a folder (every file in it), or a pattern like passes/*.bin
+  xtce: mysat_xtce.xml
+  time:                            # packet time = epoch + sum(raw count x seconds per count) - leap_seconds
+    epoch: 2000-01-01T12:00:00Z
+    parts: {SHCOARSE: 1, SHFINE: 0.0000152587890625}   # CUC: seconds + 1/65536 s
+    leap_seconds: 0                # for a TAI clock, today 37
+  # root: CCSDSPacket              # only if ChronoScope cannot tell where a packet starts
+  # frame_prefix: 0                # bytes your ground station writes before each packet
+  # keep_header: false             # true also keeps APID, sequence counter, etc. as channels
+```
+
+For CCSDS day-segmented time (days since 1958, milliseconds, microseconds), use
+`epoch: 1958-01-01T00:00:00Z` and `parts: {DAYS: 86400, MSEC: 0.001, USEC: 0.000001}`. Units come from
+the XTCE file unless `channels.units` says otherwise.
+
+> **What was checked:** on public NASA packets (the CTIM CubeSat and JPSS-1), every one of 1.49 million
+> field values matched an independent decoder, LASP's space_packet_parser (EXP-019). Not yet run on a
+> team's own XTCE file. ChronoScope reads the common parts of XTCE: inherited containers with
+> restrictions, integer/float/enumerated/boolean/fixed string types, polynomial and spline calibrators.
+> Packets that need a part it does not read (repeated or conditional entries, sizes set by another
+> field) are **skipped and counted** in the `pilot ingest` output, never decoded by guess.
 
 ## 5. Live mode
 

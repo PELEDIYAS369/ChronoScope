@@ -11,6 +11,41 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-019: Does the CCSDS/XTCE reader decode real packets exactly as an independent decoder does?
+
+**Date:** 2026-12-11
+**Status:** COMPLETE: PASS (0 differences). A software correctness check, not an accuracy test of the ranking.
+The pass rule (every field equal) was set when the check was written, but the check was run during development,
+so it is **not** a frozen, run-once test like EXP-012.
+
+**Question:** does `pilot/ccsds.py` turn real CCSDS packets into the same numbers as a decoder written by
+someone else?
+
+**Data:** the public test files shipped with LASP's space_packet_parser, tag 6.2.0 (BSD-3): NASA/LASP CTIM, a
+6U CubeSat (`ccsds_2021_155_14_39_51`, 1,499 packets, XTCE with 9,493 parameters and 39 containers), and
+JPSS-1 attitude/ephemeris packets (7,200 packets, CDS time, IEEE floats, ContainerRefEntry).
+
+**Method:** `scripts/validate_ccsds.py`: decode every packet with both, compare every field's raw and engineering
+value exactly. A check of the check: flipping the lowest bit of every 16-bit integer made it report 50,400
+differences and fail.
+
+**Result:** CTIM 1,295,993 field values, JPSS-1 194,400 field values: **0 differences**. Through
+`pilot ingest`, the CTIM file became 1.28 million samples in 3,182 channels in 15 seconds (most of it writing the
+store; decoding took about 1 second).
+
+**Also checked, with invented packets (tests/unit/test_pilot_ccsds.py):** polynomial and spline calibrators,
+enumerations, booleans and signed integers agree with space_packet_parser; sign-magnitude, little-endian fields,
+fixed strings, LocationInContainerInBits, skipped and cut-short packets, entity expansion refused.
+
+**Differences found between the two decoders (by design):** space_packet_parser assumes spline order 0 when
+the attribute is missing, the XTCE schema says 1 (we follow the schema); it returns booleans as True/False, we
+keep the XTCE's own words (e.g. ON/OFF); it does not read sign-magnitude integers or LocationInContainerInBits.
+
+**What it does not show:** that ChronoScope reads *your* XTCE file (each team uses a different subset of XTCE);
+the CTIM epoch is not published, so its times are off by a constant; anything about ranking accuracy.
+
+---
+
 ## EXP-018: One-channel anomaly detection, tested on OPS-SAT
 
 **Date:** 2026-12-07

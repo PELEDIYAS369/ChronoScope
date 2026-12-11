@@ -23,9 +23,11 @@ _SOURCE_KEYS = {
     "influxdb": {"url", "version", "org", "bucket", "database", "measurements", "channel_tags", "token_env",
                  "user_env", "password_env", "start", "chunk_days"},
     "yamcs": {"url", "instance", "parameters", "token_env", "user_env", "password_env", "start", "alarms"},
+    "ccsds": {"path", "xtce", "time", "root", "frame_prefix", "keep_header"},
 }
 _NEEDED = {"csv": {"path", "time_column"}, "parquet": {"path"}, "satnogs": {"decoder"},
-           "influxdb": {"url", "measurements", "start"}, "yamcs": {"url", "instance", "parameters", "start"}}
+           "influxdb": {"url", "measurements", "start"}, "yamcs": {"url", "instance", "parameters", "start"},
+           "ccsds": {"path", "xtce", "time"}}
 _CHANNEL_KEYS = {"include", "exclude", "units", "status", "numeric", "limits", "groups"}
 _COMMAND_KEYS = {"path", "time_column", "name_column", "time_format", "timezone", "delimiter"}
 
@@ -104,6 +106,10 @@ def load_config(path: str | Path) -> PilotConfig:
             raise PilotError("source.layout must be wide or long")
         if layout == "long" and not {"channel_column", "value_column"} <= set(src):
             raise PilotError("a long layout needs source.channel_column and source.value_column")
+    if kind == "ccsds":
+        from src.chronoscope.pilot.ccsds import check_config
+
+        check_config(src)
     ch = raw.get("channels") or {}
     _only(ch, _CHANNEL_KEYS, "channels")
     for key in ("include", "exclude", "status", "numeric"):

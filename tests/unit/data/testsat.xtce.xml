@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Invented satellite for unit tests. Covers each XTCE feature the decoder claims to read. -->
+<xtce:SpaceSystem name="TestSat" xmlns:xtce="http://www.omg.org/spec/XTCE/20180204">
+  <xtce:TelemetryMetaData>
+    <xtce:ParameterTypeSet>
+      <xtce:IntegerParameterType name="U3"><xtce:IntegerDataEncoding sizeInBits="3"/></xtce:IntegerParameterType>
+      <xtce:IntegerParameterType name="U1"><xtce:IntegerDataEncoding sizeInBits="1"/></xtce:IntegerParameterType>
+      <xtce:IntegerParameterType name="U11"><xtce:IntegerDataEncoding sizeInBits="11"/></xtce:IntegerParameterType>
+      <xtce:IntegerParameterType name="U2"><xtce:IntegerDataEncoding sizeInBits="2"/></xtce:IntegerParameterType>
+      <xtce:IntegerParameterType name="U14"><xtce:IntegerDataEncoding sizeInBits="14"/></xtce:IntegerParameterType>
+      <xtce:IntegerParameterType name="U16"><xtce:IntegerDataEncoding sizeInBits="16"/></xtce:IntegerParameterType>
+      <xtce:IntegerParameterType name="U32"><xtce:IntegerDataEncoding sizeInBits="32"/></xtce:IntegerParameterType>
+      <xtce:IntegerParameterType name="U8"><xtce:IntegerDataEncoding sizeInBits="8"/></xtce:IntegerParameterType>
+      <xtce:IntegerParameterType name="S12" signed="true"><xtce:IntegerDataEncoding sizeInBits="12" encoding="twosComplement"/></xtce:IntegerParameterType>
+      <xtce:IntegerParameterType name="SM8" signed="true"><xtce:IntegerDataEncoding sizeInBits="8" encoding="signMagnitude"/></xtce:IntegerParameterType>
+      <xtce:IntegerParameterType name="U16LE"><xtce:IntegerDataEncoding sizeInBits="16" byteOrder="leastSignificantByteFirst"/></xtce:IntegerParameterType>
+      <xtce:FloatParameterType name="VoltType">
+        <xtce:UnitSet><xtce:Unit>V</xtce:Unit></xtce:UnitSet>
+        <xtce:IntegerDataEncoding sizeInBits="12">
+          <xtce:DefaultCalibrator><xtce:PolynomialCalibrator>
+            <xtce:Term coefficient="0.5" exponent="0"/><xtce:Term coefficient="0.01" exponent="1"/>
+          </xtce:PolynomialCalibrator></xtce:DefaultCalibrator>
+        </xtce:IntegerDataEncoding>
+      </xtce:FloatParameterType>
+      <xtce:FloatParameterType name="TempType">
+        <xtce:UnitSet><xtce:Unit>degC</xtce:Unit></xtce:UnitSet>
+        <xtce:IntegerDataEncoding sizeInBits="8">
+          <xtce:DefaultCalibrator><xtce:SplineCalibrator order="1">
+            <xtce:SplinePoint raw="0" calibrated="-40"/><xtce:SplinePoint raw="100" calibrated="10"/>
+            <xtce:SplinePoint raw="200" calibrated="60"/>
+          </xtce:SplineCalibrator></xtce:DefaultCalibrator>
+        </xtce:IntegerDataEncoding>
+      </xtce:FloatParameterType>
+      <xtce:FloatParameterType name="F32"><xtce:FloatDataEncoding sizeInBits="32"/></xtce:FloatParameterType>
+      <xtce:FloatParameterType name="F64LE"><xtce:FloatDataEncoding sizeInBits="64" byteOrder="leastSignificantByteFirst"/></xtce:FloatParameterType>
+      <xtce:EnumeratedParameterType name="ModeType">
+        <xtce:IntegerDataEncoding sizeInBits="4"/>
+        <xtce:EnumerationList>
+          <xtce:Enumeration value="0" label="SAFE"/><xtce:Enumeration value="1" label="NOMINAL"/>
+          <xtce:Enumeration value="2" maxValue="3" label="SCIENCE"/>
+        </xtce:EnumerationList>
+      </xtce:EnumeratedParameterType>
+      <xtce:BooleanParameterType name="OnOff" oneStringValue="ON" zeroStringValue="OFF">
+        <xtce:IntegerDataEncoding sizeInBits="4"/>
+      </xtce:BooleanParameterType>
+      <xtce:StringParameterType name="Name4">
+        <xtce:StringDataEncoding><xtce:SizeInBits><xtce:Fixed><xtce:FixedValue>32</xtce:FixedValue></xtce:Fixed></xtce:SizeInBits></xtce:StringDataEncoding>
+      </xtce:StringParameterType>
+      <xtce:BinaryParameterType name="Blob16">
+        <xtce:BinaryDataEncoding><xtce:SizeInBits><xtce:FixedValue>16</xtce:FixedValue></xtce:SizeInBits></xtce:BinaryDataEncoding>
+      </xtce:BinaryParameterType>
+      <xtce:IntegerParameterType name="Len8"><xtce:IntegerDataEncoding sizeInBits="8"/></xtce:IntegerParameterType>
+    </xtce:ParameterTypeSet>
+    <xtce:ParameterSet>
+      <xtce:Parameter name="VERSION" parameterTypeRef="U3"/>
+      <xtce:Parameter name="TYPE" parameterTypeRef="U1"/>
+      <xtce:Parameter name="SEC_HDR_FLG" parameterTypeRef="U1"/>
+      <xtce:Parameter name="APID" parameterTypeRef="U11"/>
+      <xtce:Parameter name="SEQ_FLGS" parameterTypeRef="U2"/>
+      <xtce:Parameter name="SEQ_CTR" parameterTypeRef="U14"/>
+      <xtce:Parameter name="PKT_LEN" parameterTypeRef="U16"/>
+      <xtce:Parameter name="COARSE" parameterTypeRef="U32"/>
+      <xtce:Parameter name="FINE" parameterTypeRef="U16"/>
+      <xtce:Parameter name="batt_v" parameterTypeRef="VoltType"/>
+      <xtce:Parameter name="gyro_x" parameterTypeRef="S12"/>
+      <xtce:Parameter name="batt_t" parameterTypeRef="TempType"/>
+      <xtce:Parameter name="mode" parameterTypeRef="ModeType"/>
+      <xtce:Parameter name="heater" parameterTypeRef="OnOff"/>
+      <xtce:Parameter name="sun_angle" parameterTypeRef="F32"/>
+      <xtce:Parameter name="offset_sm" parameterTypeRef="SM8"/>
+      <xtce:Parameter name="counter_le" parameterTypeRef="U16LE"/>
+      <xtce:Parameter name="pos_x" parameterTypeRef="F64LE"/>
+      <xtce:Parameter name="sw_name" parameterTypeRef="Name4"/>
+      <xtce:Parameter name="spare" parameterTypeRef="Blob16"/>
+      <xtce:Parameter name="late_byte" parameterTypeRef="U8"/>
+      <xtce:Parameter name="n_items" parameterTypeRef="Len8"/>
+      <xtce:Parameter name="item" parameterTypeRef="U8"/>
+    </xtce:ParameterSet>
+    <xtce:ContainerSet>
+      <xtce:SequenceContainer name="Primary" abstract="true">
+        <xtce:EntryList>
+          <xtce:ParameterRefEntry parameterRef="VERSION"/><xtce:ParameterRefEntry parameterRef="TYPE"/>
+          <xtce:ParameterRefEntry parameterRef="SEC_HDR_FLG"/><xtce:ParameterRefEntry parameterRef="APID"/>
+          <xtce:ParameterRefEntry parameterRef="SEQ_FLGS"/><xtce:ParameterRefEntry parameterRef="SEQ_CTR"/>
+          <xtce:ParameterRefEntry parameterRef="PKT_LEN"/>
+        </xtce:EntryList>
+      </xtce:SequenceContainer>
+      <xtce:SequenceContainer name="TimeHeader">
+        <xtce:EntryList>
+          <xtce:ParameterRefEntry parameterRef="COARSE"/><xtce:ParameterRefEntry parameterRef="FINE"/>
+        </xtce:EntryList>
+      </xtce:SequenceContainer>
+      <xtce:SequenceContainer name="WithTime" abstract="true">
+        <xtce:EntryList><xtce:ContainerRefEntry containerRef="TimeHeader"/></xtce:EntryList>
+        <xtce:BaseContainer containerRef="Primary">
+          <xtce:RestrictionCriteria><xtce:Comparison parameterRef="SEC_HDR_FLG" value="1"/></xtce:RestrictionCriteria>
+        </xtce:BaseContainer>
+      </xtce:SequenceContainer>
+      <xtce:SequenceContainer name="Power">
+        <xtce:EntryList>
+          <xtce:ParameterRefEntry parameterRef="batt_v"/><xtce:ParameterRefEntry parameterRef="gyro_x"/>
+          <xtce:ParameterRefEntry parameterRef="batt_t"/><xtce:ParameterRefEntry parameterRef="mode"/>
+          <xtce:ParameterRefEntry parameterRef="heater"/>
+        </xtce:EntryList>
+        <xtce:BaseContainer containerRef="WithTime">
+          <xtce:RestrictionCriteria><xtce:ComparisonList>
+            <xtce:Comparison parameterRef="APID" value="100"/>
+            <xtce:Comparison parameterRef="TYPE" value="0"/>
+          </xtce:ComparisonList></xtce:RestrictionCriteria>
+        </xtce:BaseContainer>
+      </xtce:SequenceContainer>
+      <xtce:SequenceContainer name="Adcs">
+        <xtce:EntryList>
+          <xtce:ParameterRefEntry parameterRef="sun_angle"/><xtce:ParameterRefEntry parameterRef="offset_sm"/>
+          <xtce:ParameterRefEntry parameterRef="counter_le"/><xtce:ParameterRefEntry parameterRef="pos_x"/>
+          <xtce:ParameterRefEntry parameterRef="sw_name"/><xtce:ParameterRefEntry parameterRef="spare"/>
+          <xtce:ParameterRefEntry parameterRef="late_byte">
+            <xtce:LocationInContainerInBits referenceLocation="previousEntry"><xtce:FixedValue>16</xtce:FixedValue></xtce:LocationInContainerInBits>
+          </xtce:ParameterRefEntry>
+        </xtce:EntryList>
+        <xtce:BaseContainer containerRef="WithTime">
+          <xtce:RestrictionCriteria><xtce:Comparison parameterRef="APID" value="200"/></xtce:RestrictionCriteria>
+        </xtce:BaseContainer>
+      </xtce:SequenceContainer>
+      <xtce:SequenceContainer name="Repeating">
+        <xtce:EntryList>
+          <xtce:ParameterRefEntry parameterRef="n_items"/>
+          <xtce:ParameterRefEntry parameterRef="item"><xtce:RepeatEntry><xtce:Count><xtce:DynamicValue><xtce:ParameterInstanceRef parameterRef="n_items"/></xtce:DynamicValue></xtce:Count></xtce:RepeatEntry></xtce:ParameterRefEntry>
+        </xtce:EntryList>
+        <xtce:BaseContainer containerRef="WithTime">
+          <xtce:RestrictionCriteria><xtce:Comparison parameterRef="APID" value="300"/></xtce:RestrictionCriteria>
+        </xtce:BaseContainer>
+      </xtce:SequenceContainer>
+    </xtce:ContainerSet>
+  </xtce:TelemetryMetaData>
+</xtce:SpaceSystem>

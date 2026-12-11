@@ -331,7 +331,10 @@ Runs fully on-premise. No cloud dependency. No API keys required for NOAA DSCOVR
 data. Python 3.11 or newer. The pilot kit reads CSV,
 Parquet, InfluxDB and Yamcs, and can be started by Grafana or Yamcs alarms. Its
 readers pass tests against real InfluxDB, Grafana and Yamcs servers in CI, but
-haven't been used on a team's own server yet.
+haven't been used on a team's own server yet. It also reads raw CCSDS space packets
+with the team's own XTCE file; on public NASA packets (the CTIM CubeSat and JPSS-1)
+every one of 1.49 million field values matched an independent decoder (EXP-019),
+but it has not been run on a team's own XTCE file yet.
 The `/dashboard`, `/map` and `/globe` pages and their data endpoints (including
 `POST /dashboard/ingest/...`) are not behind the API key yet, so run the server
 only on a trusted network. Cross-origin browser access is off unless
