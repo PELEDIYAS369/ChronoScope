@@ -23,3 +23,15 @@ jobs:
           pip install -r requirements.txt
       - name: Run tests
         run: python -m pytest tests/ -q
+
+  ccsds:
+    # EXP-019: the CCSDS/XTCE reader must agree with LASP's space_packet_parser on real NASA packets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install . space_packet_parser==6.2.0
+      - run: git clone --depth 1 --branch 6.2.0 https://github.com/lasp/space_packet_parser "$RUNNER_TEMP/spp"
+      - run: python scripts/validate_ccsds.py "$RUNNER_TEMP/spp/tests/test_data"

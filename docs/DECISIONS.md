@@ -6,6 +6,41 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-026: Read raw CCSDS packets with the team's own XTCE file, in our own small decoder
+
+**Date:** 2026-12-11
+
+**Status:** Accepted
+
+**Context:** Operators (Pixxel, Digantara, Dhruva, GalaxEye, defence users) hold their telemetry as raw CCSDS
+space packets described by a packet database, often XTCE. ChronoScope could read CSV, Parquet, InfluxDB, Yamcs
+and SatNOGS, but not the packets themselves, so a team without Yamcs had to convert first. Utsav chose this as
+the first operator-integration gap to close (2026-12-11, out of: CCSDS/XTCE, TimescaleDB + Kafka/MQTT,
+air-gapped bundle + security pack, alarm-to-answer loop).
+
+**Decision:** a `ccsds` source type (`src/chronoscope/pilot/ccsds.py`) that splits files into packets by the
+primary header and decodes them with the team's XTCE file. Written in-house on lxml (already a dependency),
+about 500 lines. Anything it does not read is refused per packet and counted, never guessed. Packet time is
+`epoch + sum(raw count x seconds per count) - leap_seconds`, which covers CUC and CDS time codes. Fields of
+abstract containers (the CCSDS header) are not channels by default, because counters would always look "rare".
+
+**Alternatives considered:**
+- *Use LASP's space_packet_parser (BSD-3) as the decoder:* broader XTCE coverage, but three more dependencies
+  (click, rich, lxml), a spline default that differs from the XTCE schema (order 0 vs the schema's 1), and less
+  control for an air-gapped install. Used instead as the independent check (EXP-019).
+- *Require teams to run Yamcs:* Yamcs is already supported, but many small teams do not run it.
+- *Write a per-mission decoder:* does not scale; XTCE is the standard way teams describe packets.
+
+**Consequences:**
+- Not read yet: repeated/array entries, include conditions, sizes set by another field, containerEnd/nextEntry
+  locations, containerStart inside an inherited container (tools disagree on its meaning), MIL-STD-1750A floats,
+  math-operation calibrators, context calibrators (default calibrator used, with a note), names repeated across
+  nested space systems.
+- A CI job checks every field against space_packet_parser on NASA's CTIM and JPSS-1 packets on each push.
+- Not yet run on a team's own XTCE file. That is the next proof needed.
+
+---
+
 ## DEC-025: Licence: PolyForm Noncommercial or PolyForm Free Trial
 
 **Date:** 2026-12-11

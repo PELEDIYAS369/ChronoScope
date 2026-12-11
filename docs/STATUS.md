@@ -1,0 +1,42 @@
+# ChronoScope status
+
+Read this first in every session. Update it at the end. The detailed record is in
+[DECISIONS.md](DECISIONS.md) and [EXPERIMENTS.md](EXPERIMENTS.md).
+
+**Last updated:** 2026-12-11
+
+## Where we are
+
+- **Proven:** ranking which channels an anomaly affected. ESA Mission 1: an affected channel in the top 3 for
+  51 of 55 anomalies never tuned on (EXP-012), vs 32 for ESA's GlobalSTD; Mission 2: 5 of 6 (EXP-013).
+- **Failed or not shown:** live automatic detection (EXP-015 failed); cause of an anomaly; any result on a
+  team's own data. Mission 3 was a tie (EXP-016).
+- **Users:** none yet. No pilot, no operator data.
+
+## Integrations (what an operator can plug in today)
+
+| Source | State |
+|---|---|
+| CSV, Parquet | Works; CI runs it on 3 operating systems |
+| InfluxDB 2, Yamcs 5.14 | CI-tested against real servers (not a real team's) |
+| InfluxDB 1, Yamcs login | Tested with made-up answers only |
+| SatNOGS frames | Works; needs the AGPL extra |
+| **Raw CCSDS packets + XTCE** | **New (DEC-026).** Matches an independent decoder on 1.49M NASA field values (EXP-019). Not run on a team's own XTCE file yet |
+| Grafana webhook, Yamcs alarms | Start a report automatically; tested with Grafana 11.2 and Yamcs 5.14 |
+| Docker | Image builds in CI |
+
+## Operator gap list (ranked 2026-12-11)
+
+1. ~~Raw CCSDS packets with XTCE~~ (done, DEC-026)
+2. TimescaleDB/PostgreSQL and live streams (Kafka, MQTT)
+3. Air-gapped install bundle + security pack (SBOM, dependency audit, threat model); also feeds iDEX
+4. Alarm-to-answer loop: ranked channels pushed back to the team's console, Slack or email
+5. Fleet view across several satellites
+6. OpenMCT or Grafana panel
+
+Live detection stays research (DEC-020): do not promise it.
+
+## Next
+
+- Pick the next gap with Utsav.
+- Get one team to run `pilot ingest` on their own packets and XTCE file; report what breaks.
