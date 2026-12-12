@@ -15,7 +15,7 @@ Read this first in every session. Update it at the end. The detailed record is i
 - **Failed or not shown:** live automatic detection (EXP-015 failed; EXP-025's heads-up feed tied a tuned threshold
   on fresh Mission3, 32 of 32 events each, after a tuned development gain of 35 vs 17 anomalies); cause of an anomaly;
   any result on a team's own data. Mission 3 was a tie (EXP-016).
-- **Users:** none yet. No pilot, no operator data. Outreach to four Indian operators sent 2026-12-11.
+- **Users:** none yet. No pilot, no operator data. Storm-study reports went to six CubeSat teams on 2026-12-07, with no offer; who and when is in E:\ChronoScope-outreach\OUTREACH_LOG.md (not in git). Outreach to four Indian operators sent 2026-12-11.
 
 ## Integrations (what an operator can plug in today)
 
