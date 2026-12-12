@@ -153,7 +153,7 @@ third with very few false alerts (well inside the budget), and the pointer to an
 the alert. The development gain (35 vs 17 anomalies on Mission1) is tuned and is NOT confirmed.
 
 **Not claimed:** that the heads-up feed finds more than a tuned threshold. The decisive test is still a team's own
-labelled archive with numeric channels. Files: `exp024/` (named before the renumbering) in the project files (development search and test result),
+labelled archive with numeric channels. Files: `chronoscope/exp025/` in the project files (development search and test result),
 not in git.
 
 ---
