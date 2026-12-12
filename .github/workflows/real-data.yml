@@ -1,0 +1,83 @@
+name: real data (EXP-024)
+
+# The operator pipeline on real ESA spacecraft telemetry. Downloads ESA's public dataset (several GB), so it
+# runs only when its own files change, or by hand.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - scripts/real_esa_pilot.py
+      - .github/workflows/real-data.yml
+
+permissions:
+  contents: read
+
+jobs:
+  esa:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mission: ESA-Mission1
+            split: "2007-01-01"
+          - mission: ESA-Mission2
+            split: "2001-10-01"
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install .
+      - name: Download from ESA's Zenodo record (md5-checked)
+        run: python scripts/real_esa_pilot.py --download ${{ matrix.mission }} --to /tmp/esa
+      - name: Run the pilot pipeline on every test-half anomaly
+        run: |
+          root=$(dirname $(find /tmp/esa -name labels.csv -path "*${{ matrix.mission }}*" | head -1))
+          python scripts/real_esa_pilot.py --mission "$root" --split ${{ matrix.split }} --days 60 --loop 3 \
+            --json ${{ matrix.mission }}.json | grep -v '^exported\|^read '
+      - name: Summary
+        if: always()
+        run: |
+          python - <<'PY' >> $GITHUB_STEP_SUMMARY
+          import json, pathlib
+          p = pathlib.Path("${{ matrix.mission }}.json")
+          if p.exists():
+              d = json.loads(p.read_text())
+              print(f"### {d['mission']}: {d['top3_hits']} of {d['ranked']} anomalies had a labelled channel in the top 3"
+                    f" (chance {d['expected_by_chance']}), {d['events'] - d['ranked']} not ranked, {d['minutes']} min")
+              print("| event | labelled | top 3 | hit | loop |\n|---|---|---|---|---|")
+              for r in d["rows"]:
+                  print(f"| {r['event']} | {', '.join(r['labelled'])} | {', '.join(r.get('top3', [])) or r.get('error', '')} "
+                        f"| {r.get('hit', '-')} | {r.get('loop', {}).get('seconds', '')} |")
+          PY
+      - name: Results as annotations (readable without signing in)
+        if: always()
+        run: |
+          python - <<'PY'
+          import json, pathlib
+          p = pathlib.Path("${{ matrix.mission }}.json")
+          if not p.exists():
+              raise SystemExit
+          d = json.loads(p.read_text())
+          head = {k: v for k, v in d.items() if k != "rows"}
+          print("::notice::" + json.dumps(head))
+          short = [{k: r.get(k) for k in ("event", "labelled", "top3", "hit", "best_label_rank", "channels", "flagged",
+                                          "seconds", "loop", "error") if r.get(k) is not None} for r in d["rows"]]
+          chunk = []
+          for r in short:
+              chunk.append(r)
+              if len(json.dumps(chunk)) > 3000:
+                  print("::notice::" + json.dumps(chunk[:-1]).replace("%", "%25"))
+                  chunk = [r]
+          if chunk:
+              print("::notice::" + json.dumps(chunk).replace("%", "%25"))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.mission }}
+          path: ${{ matrix.mission }}.json

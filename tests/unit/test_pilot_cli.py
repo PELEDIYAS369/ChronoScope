@@ -198,3 +198,14 @@ def test_watch_survives_the_unexpected(sat, monkeypatch):
     log = []
     w.watch(load_config(sat / "sat.yaml"), Store(sat / "s", create=True), sat / "out", cycles=2, sleep=lambda s: None, log=log.append)
     assert len(log) == 2 and "will retry" in log[0]
+
+
+def test_ingest_warns_when_samples_share_a_time(tmp_path, capsys):
+    # a coarse 1-second clock with several packets per second (as in NASA's CTIM packets, EXP-024)
+    idx = pd.DatetimeIndex(["2026-01-01 00:00:00", "2026-01-01 00:00:00", "2026-01-01 00:00:01"])
+    pd.DataFrame({"time": idx, "volt": [1.0, 2.0, 3.0]}).to_csv(tmp_path / "t.csv", index=False)
+    (tmp_path / "sat.yaml").write_text("name: S\nsource: {type: csv, path: t.csv, time_column: time}\n")
+    assert main(["pilot", "ingest", "--config", str(tmp_path / "sat.yaml"), "--store", str(tmp_path / "s")]) == 0
+    out = capsys.readouterr().out
+    assert "2 new samples" in out and "Warning: 1 samples had the same time" in out
+    assert Store(tmp_path / "s").load("volt")[1].tolist() == [2.0, 3.0]  # the last one is kept

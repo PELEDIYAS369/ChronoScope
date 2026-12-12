@@ -13,7 +13,7 @@ Format: most recent decisions at the top.
 **Status:** Accepted
 
 **Context:** EXP-015 tied a tuned threshold on F0.5. Ut chose to try a heads-up feed with a rolling reference and a
-shape score (EXP-024). On development data the feed found 35 of 53 Mission1 anomalies against 17 for the same limit
+shape score (EXP-025). On development data the feed found 35 of 53 Mission1 anomalies against 17 for the same limit
 alarm alone, at 1.3 extra false alerts a month (tuned, optimistic). On fresh Mission3 both found all 32 events: a tie.
 
 **Decision:**

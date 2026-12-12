@@ -134,7 +134,8 @@ Words such as ON/OFF are recognised as status channels by themselves. Then run t
 step 2 with your own file. `--end` is optional (default: 30 minutes after `--time`); at most the first
 24 hours are examined, plus the 2 hours before.
 
-**How much data:** about 5 days is the minimum, months are better. `pilot check` tells you.
+**How much data:** about 5 days is the minimum, months are better. `pilot check` tells you. On real ESA
+telemetry, 60 days of history ranked about as well as years (EXP-024); shorter histories are not tested.
 
 ## 4. Straight from a ground system
 

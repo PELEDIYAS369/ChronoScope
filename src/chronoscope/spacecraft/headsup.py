@@ -1,5 +1,5 @@
 """
-EXP-024: a "heads-up" feed. Live alerts that try to catch what a tuned limit alarm misses, within an alert budget.
+EXP-025: a "heads-up" feed. Live alerts that try to catch what a tuned limit alarm misses, within an alert budget.
 
 Three changes to EXP-015's detector (``detect.py``):
 
@@ -438,7 +438,7 @@ def first_alerts(truth: Truth, trigger: np.ndarray, merge: int) -> dict:
 
 
 def evaluate(m: Cached, ref: int, shape: int, t: tuple, zref, k: float, budget: float) -> dict:
-    """The frozen detector and B1r on one mission, with the EXP-024 checks."""
+    """The frozen detector and B1r on one mission, with the EXP-025 checks."""
     top, who = m.tops(ref, shape)
     zt = m.zmax(zref) >= k
     trig = zt | alerts(top, t)
@@ -486,7 +486,7 @@ def _f_ci(x: dict, y: dict, n: int = 10_000, seed: int = SEED) -> list[float]:
 
 
 def main(argv: list[str] | None = None) -> None:
-    ap = argparse.ArgumentParser(description="EXP-024 heads-up feed")
+    ap = argparse.ArgumentParser(description="EXP-025 heads-up feed")
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("cache")
     c.add_argument("--root", required=True)
