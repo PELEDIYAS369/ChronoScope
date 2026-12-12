@@ -12,8 +12,9 @@ Read this first in every session. Update it at the end. The detailed record is i
 - **Operator pipeline on real data (EXP-024):** files -> `pilot ingest` -> `pilot rank` with only 60 days of
   history: 52 of 55 (Mission 1) and 4 of 6 (Mission 2) ESA anomalies had a labelled channel in the top 3; the
   signed answer loop worked on 6 real events. Same events as EXP-012/013, so a software check, not a new score.
-- **Failed or not shown:** live automatic detection (EXP-015 failed); cause of an anomaly; any result on a
-  team's own data. Mission 3 was a tie (EXP-016).
+- **Failed or not shown:** live automatic detection (EXP-015 failed; EXP-025's heads-up feed tied a tuned threshold
+  on fresh Mission3, 32 of 32 events each, after a tuned development gain of 35 vs 17 anomalies); cause of an anomaly;
+  any result on a team's own data. Mission 3 was a tie (EXP-016).
 - **Users:** none yet. No pilot, no operator data. Outreach to four Indian operators sent 2026-12-11.
 
 ## Integrations (what an operator can plug in today)
@@ -42,7 +43,7 @@ Read this first in every session. Update it at the end. The detailed record is i
 5. ~~Fleet view across several satellites~~ (done, DEC-030)
 6. ~~OpenMCT or Grafana panel~~ (done, DEC-031)
 
-Live detection stays research (DEC-020): do not promise it.
+Live detection stays research (DEC-020, DEC-032): do not promise it. Missions 1, 2 and 3 are used up for detection.
 
 ## Next
 
@@ -51,3 +52,4 @@ Live detection stays research (DEC-020): do not promise it.
   If one replies: the free pilot is longer than the 32-day Free Trial licence allows for a company, so agree a
   short written pilot licence first (LICENSE: other commercial use needs one).
 - Get one team to run `pilot ingest` on their own packets, database or stream; report what breaks.
+- If a team shares a labelled archive with numeric channels: plan the next heads-up feed test on it (DEC-032) before reading it.

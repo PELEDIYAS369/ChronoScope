@@ -6,6 +6,37 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-032: Live detection as a "heads-up feed" on top of the operator's limit alarm; still research
+
+**Date:** 2026-12-12
+
+**Status:** Accepted
+
+**Context:** EXP-015 tied a tuned threshold on F0.5. Ut chose to try a heads-up feed with a rolling reference and a
+shape score (EXP-025). On development data the feed found 35 of 53 Mission1 anomalies against 17 for the same limit
+alarm alone, at 1.3 extra false alerts a month (tuned, optimistic). On fresh Mission3 both found all 32 events: a tie.
+
+**Decision:**
+- Frame live detection as **the operator's own limit alarm plus ChronoScope's agreement alerts** (3 channels rare at
+  the same time), judged by events found within an alert budget (false alerts and alert time), with the channel to
+  look at attached to each alert. `src/chronoscope/spacecraft/headsup.py` keeps the frozen settings.
+- DEC-020 still holds: detection is research, not a claim. We may say "frozen settings moved to a third spacecraft with
+  0.09 false alerts a month"; we may NOT say "detects more than a threshold".
+- Mission3 is now used up for detection, like the test halves of Missions 1 and 2.
+- The next detection test is a pilot team's own labelled archive with numeric channels, planned before it is read.
+- The shape score is kept but not trusted: it added 7 development anomalies and all of the development false alerts,
+  and nothing on Mission3.
+
+**Alternatives considered:**
+- *ChronoScope's alerts alone, without the limit alarm:* rejected on development data; the limit alarm catches large
+  excursions (141 of 150 Mission2 rare events) that a rarity rule cannot reach within budget.
+- *Retune on Mission3 and claim the development gain:* rejected, that is tuning on the test.
+
+**Consequences:** no public claim changes. The pilot kit can offer the feed as an optional, clearly labelled
+experiment once a team shares an archive.
+
+---
+
 ## DEC-031: Grafana dashboard and Open MCT plugin read the listener; dashboards get a read-only token
 
 **Date:** 2026-12-11
