@@ -11,6 +11,31 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-024: The operator pipeline on real ESA spacecraft telemetry
+
+**Date:** 2026-12-12
+**Status:** PLANNED. Plan written before the run; results are added below it, the plan is not changed.
+
+**Question:** Does the pilot kit an operator would use (files -> `pilot ingest` -> `pilot rank`, and
+`pilot mark` -> `pilot watch` -> signed webhook answer) work on real spacecraft telemetry, and does it still
+point at the affected channels when it is given only **60 days** of history, as a new team might have?
+EXP-012/013 called the research code directly with all earlier history.
+
+**Data:** ESA Anomalies Dataset (Zenodo 12528696, md5-checked), Missions 1 and 2, target channels only. Events:
+every "Anomaly" in ESA-ADB's test half with a labelled target channel (Mission 1: 55 expected; Mission 2: 6),
+the same events as EXP-012/013. Rare nominal events are left out.
+
+**Method:** unchanged (DEC-021 pilot ranking, flag 3.29). Per event: the target channels from 60 days before
+the start to 1 day after the end, written as long-layout Parquet files, ingested into a fresh store, ranked
+with `baseline_days=60` over [start, min(end, start + 24 h)]. The first 3 events per mission also run the
+full mark -> watch -> webhook loop. Script: `scripts/real_esa_pilot.py`; run by `.github/workflows/real-data.yml`.
+
+**Reported:** top-3 hits (a labelled channel among the first three), chance expectation, events that could not
+be ranked and why, minutes, and whether each loop answer arrived signed with the same top 3. No new pass bar:
+it is a software check on real data plus a reading of how much 60 days of history costs against EXP-012.
+
+---
+
 ## EXP-023: Grafana dashboard and Open MCT plugin against real Grafana and Open MCT
 
 **Date:** 2026-12-11
