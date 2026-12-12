@@ -14,7 +14,7 @@ Read this first in every session. Update it at the end. The detailed record is i
   signed answer loop worked on 6 real events. Same events as EXP-012/013, so a software check, not a new score.
 - **Failed or not shown:** live automatic detection (EXP-015 failed); cause of an anomaly; any result on a
   team's own data. Mission 3 was a tie (EXP-016).
-- **Users:** none yet. No pilot, no operator data. Outreach to four Indian operators sent 2026-12-11.
+- **Users:** none yet. No pilot, no operator data. Storm-study reports went to six CubeSat teams on 2026-12-07, with no offer; who and when is in E:\ChronoScope-outreach\OUTREACH_LOG.md (not in git). Outreach to four Indian operators sent 2026-12-11.
 
 ## Integrations (what an operator can plug in today)
 
