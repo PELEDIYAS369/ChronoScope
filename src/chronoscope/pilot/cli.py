@@ -138,6 +138,10 @@ def _run(args: argparse.Namespace) -> None:
         store = Store(args.store, create=True)
         got = ingest(cfg, store)
         print(f"{got['new']:,} new samples; the store has {len(store.channels)} channels")
+        if got.get("same_time"):
+            print(f"Warning: {got['same_time']:,} samples had the same time as another sample of the same channel; "
+                  "only the last of each was kept. If your clock has a finer part (sub-seconds), add it to the "
+                  "time settings in the mapping file.")
         if not store.channels:
             raise PilotError("nothing was imported: check the time range and the channel list in the mapping file")
         return
