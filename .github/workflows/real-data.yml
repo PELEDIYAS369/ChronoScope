@@ -54,6 +54,28 @@ jobs:
                   print(f"| {r['event']} | {', '.join(r['labelled'])} | {', '.join(r.get('top3', [])) or r.get('error', '')} "
                         f"| {r.get('hit', '-')} | {r.get('loop', {}).get('seconds', '')} |")
           PY
+      - name: Results as annotations (readable without signing in)
+        if: always()
+        run: |
+          python - <<'PY'
+          import json, pathlib
+          p = pathlib.Path("${{ matrix.mission }}.json")
+          if not p.exists():
+              raise SystemExit
+          d = json.loads(p.read_text())
+          head = {k: v for k, v in d.items() if k != "rows"}
+          print("::notice::" + json.dumps(head))
+          short = [{k: r.get(k) for k in ("event", "labelled", "top3", "hit", "best_label_rank", "channels", "flagged",
+                                          "seconds", "loop", "error") if r.get(k) is not None} for r in d["rows"]]
+          chunk = []
+          for r in short:
+              chunk.append(r)
+              if len(json.dumps(chunk)) > 3000:
+                  print("::notice::" + json.dumps(chunk[:-1]).replace("%", "%25"))
+                  chunk = [r]
+          if chunk:
+              print("::notice::" + json.dumps(chunk).replace("%", "%25"))
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
