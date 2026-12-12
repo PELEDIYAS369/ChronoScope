@@ -48,7 +48,7 @@ Live detection stays research (DEC-020, DEC-032): do not promise it. Missions 1,
 ## Next
 
 - All six operator gaps are merged (PRs #34 to #39).
-- Pilot emails went to Pixxel, Digantara, Dhruva Space and GalaxEye on 2026-12-11 (from the project's Gmail).
+- Pilot emails went to four Indian space companies on 2026-12-11 (from the project's Gmail; who is in E:\ChronoScope-outreach\OUTREACH_LOG.md, not in git).
   If one replies: the free pilot is longer than the 32-day Free Trial licence allows for a company, so agree a
   short written pilot licence first (LICENSE: other commercial use needs one).
 - Get one team to run `pilot ingest` on their own packets, database or stream; report what breaks.
