@@ -11,6 +11,78 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-024: A "heads-up" feed: does a rolling, shape-aware detector find events a tuned threshold misses, within an alert budget?
+
+**Date:** 2026-12-12
+**Status:** PLANNED. Written before any EXP-024 code. Ut chose this approach on 2026-12-12 (options 1+2+3 of the
+live-detection review). Nothing on Mission3 is scored for detection until the freeze record below is pushed.
+
+**Question:** run live, with settings frozen on other missions, does ChronoScope raise heads-up alerts for events
+(anomalies and rare events) that an equally tuned simple threshold misses, while staying within an alert budget an
+operator would accept?
+
+**Why it is framed this way (said openly: the framing was chosen after EXP-015 failed).** Operators already have limit
+alarms. A second feed is only useful if it catches what those limits miss, with few enough extra alerts to read. EXP-015's
+F0.5 weights one false alarm against one found event; here the false alarms are capped by a budget and the score is
+events found. EXP-015's F0.5 is still reported for comparison, with no effect on the verdict.
+
+**Three changes to EXP-015's detector (`src/chronoscope/spacecraft/headsup.py`):**
+1. **Rolling reference.** Each calendar month, each channel's reference is rebuilt from its own previous R months,
+   leaving out bins within 2 h of the detector's own alerts. **No labels are used at any point**, not even past ones,
+   so it runs the same way on a team's archive with no labels. A warm-up of 6 months gives no alerts.
+2. **Shape score.** Every 15 minutes, a causal window of the last S bins (5-minute bin means) is summarised by EXP-018's
+   eleven shape features, turned into normal scores against reference windows of the same channel, and scored by the
+   mean distance to its 5 nearest reference windows (a random sample of reference windows, fixed seed). This targets
+   EXP-015's weak spot: events touching 1 to 3 channels (5 of 23 found).
+3. **Alert budget.** A channel's rarity per bin is the largest of its jump, envelope and shape rarities, each against
+   its rolling reference. Alerts use EXP-015's agreement rule (3 channels at T3, 2 at T2, or 1 at T1), alerts up to
+   1 h apart are one. The thresholds are set to keep false alerts within budget on development data.
+
+**Alert budget (fixed now):** at most one false alert a week (4.35 a month) on the test. Settings are chosen for at most
+2 a month on development data, to leave room for the move to a new spacecraft.
+
+**Baseline B1r, tuned the same way:** GlobalSTD with the same rolling reference (mean and SD of the reference bin
+means, own-alert bins left out), alert when a bin's min or max leaves mean +/- k SD on any channel. k is tuned on the
+same development data, by the same objective and the same 2-a-month cap. Also reported, no effect on the verdict:
+EXP-015's frozen detector with its fixed development reference (B1t at 25 SD, and the method), and the new detector
+without the shape score (to show what the shape score adds).
+
+**Development (tuning) data, already used before:** ESA-Mission1 before 2007-01-01 and ESA-Mission2 before
+2001-10-01 (their development halves), each run online from its first day. Objective: largest sum, over both missions,
+of recall on anomalies plus recall on rare events, with at most 2 false alerts a month on each. Settings tried: S in
+{12, 24, 72} bins, R in {6, 12} months, thresholds on a grid; every setting tried is counted in the freeze record.
+Test halves of Missions 1 and 2 are not touched (DEC-020).
+
+**Test data, fresh for detection:** ESA-Mission3, whole mission after the 6-month warm-up, run once. It has never been
+used for detection. Its 24 target channels hold status words, so each state becomes a 0/1 series as in EXP-016, and a
+channel's rarity is the largest over its states. Communication gaps and invalid segments count as labelled, non-event
+time (an alert there is neither found nor false), as in EXP-015's scoring.
+
+**Pass rule (all three on Mission3):**
+1. Finds more events (anomalies plus rare events) than B1r: the 95% CI of the difference in events found, resampling
+   calendar months 10,000 times (seed 24), lies above 0.
+2. At most 4.35 false alerts a month (one a week).
+3. Finds at least half of the anomalies that start after the warm-up.
+
+**Always reported:** anomalies and rare events found by each; events found by the method and not by B1r, and the
+reverse; false alerts per month; lead time (first alert minus labelled start) for found events; how often the
+channel with the highest rarity at the first alert is one of the event's labelled channels; EXP-015's F0.5 with its CI.
+
+**Said in advance:**
+- Mission3 is a weak test. It has 8 anomalies and 25 rare events; ESA left it out of its benchmark for its gaps,
+  corrupted data, long constant signals and few, simple anomalies. On 0/1 data, jump, envelope and shape all mostly mean
+  "it flipped, and it rarely flips", which a threshold also sees (EXP-016: 33 of 33 events for both in ranking). **A
+  tie is the most likely result**, and a FAIL with a tie will be reported as "could not separate them".
+- Mission3's events were seen in EXP-014/016 (ranking, with event times given). Their times were not used to design this.
+- The decisive test is a team's own labelled archive, the first one a pilot provides. A PASS here would not show
+  that ChronoScope detects better than a tuned threshold in general.
+- Development results are tuned on, so optimistic, and will be labelled as such.
+
+**Procedure:** push this plan; build and tune on the development halves; push the freeze record; then copy Mission3 to
+the work machine and run once.
+
+---
+
 ## EXP-023: Grafana dashboard and Open MCT plugin against real Grafana and Open MCT
 
 **Date:** 2026-12-11
