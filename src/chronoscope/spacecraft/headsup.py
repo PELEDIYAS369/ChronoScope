@@ -494,6 +494,8 @@ def main(argv: list[str] | None = None) -> None:
     c.add_argument("--until", type=pd.Timestamp)
     c.add_argument("--status", action="store_true", help="channels hold status words (Mission3)")
     c.add_argument("--workers", type=int, default=4)
+    c.add_argument("--only", type=int, nargs=2, metavar=("REF", "SHAPE"),
+                   help="compute only these settings (the frozen ones), to save time")
     zc = sub.add_parser("zcache")
     zc.add_argument("--out", required=True)
     t = sub.add_parser("tune")
@@ -511,6 +513,9 @@ def main(argv: list[str] | None = None) -> None:
     e.add_argument("--once", action="store_true", help="refuse to overwrite the output (the test is run once)")
     a = ap.parse_args(argv)
     if a.cmd == "cache":
+        if a.only:
+            global REFS, SHAPES
+            REFS, SHAPES = (a.only[0],), (a.only[1],)
         cache(a.root, a.out, a.until, a.status, a.workers)
     elif a.cmd == "zcache":
         zcache(a.out)
