@@ -14,7 +14,7 @@ Format: most recent experiments at the top. Number them sequentially
 ## EXP-024: A "heads-up" feed: does a rolling, shape-aware detector find events a tuned threshold misses, within an alert budget?
 
 **Date:** 2026-12-12
-**Status:** PLANNED. Written before any EXP-024 code. Ut chose this approach on 2026-12-12 (options 1+2+3 of the
+**Status:** FROZEN, test not run. Plan written before any EXP-024 code. Ut chose this approach on 2026-12-12 (options 1+2+3 of the
 live-detection review). Nothing on Mission3 is scored for detection until the freeze record below is pushed.
 
 **Question:** run live, with settings frozen on other missions, does ChronoScope raise heads-up alerts for events
@@ -80,6 +80,53 @@ channel with the highest rarity at the first alert is one of the event's labelle
 
 **Procedure:** push this plan; build and tune on the development halves; push the freeze record; then copy Mission3 to
 the work machine and run once.
+
+**FREEZE RECORD, 2026-12-12 (Mission3 not copied or read for this experiment yet):**
+`src/chronoscope/spacecraft/headsup.py`. Frozen settings: rolling reference **R = 12 months**, shape window
+**S = 12 bins (1 h)**, agreement rule **3 channels at rarity 6 or more** (the 1- and 2-channel rules came out
+switched off), merged when up to 1 h apart, **together with B1r at 80 SD on an all-past reference**. B1r alone uses
+the same 80 SD.
+
+**Changes made during development, before anything on Mission3 was scored (each is a change to the plan above):**
+1. **The heads-up feed is the tuned limit alarm plus ChronoScope's alerts**, not ChronoScope alone. On Mission2's
+   development half, B1r alone found 141 of 150 rare events (large excursions) and the rarity rule could not reach
+   them within budget. So pass rule 1 now reads: the feed (B1r + ChronoScope) finds more events than B1r alone, at the
+   same B1r level. That is the same question as "do ChronoScope's extra alerts catch events the limit alarm misses?"
+2. **Budget loophole closed.** The first search picked settings that kept one alert open for most of the mission:
+   zero "false alerts", every event "found". The budget now also requires alerts to cover at most 0.1% of unlabelled
+   time (TNR at least 0.999, about 45 minutes a month), on development and test.
+3. **B1r may use an all-past reference** (ESA's GlobalSTD learns from all past data). With a 6- or 12-month rolling
+   reference it raised 170+ false alerts a month on Mission1 at any level. The all-past reference was chosen; it is
+   the stronger opponent.
+4. **References are cleaned per score, not by the final alerts:** a bin with rarity 4 or more (B1r: 5 SD or more)
+   is kept out of later references, +/- 2 h. This makes the cleaning independent of the thresholds being tuned.
+5. **Shape rarity has a fitted tail:** with 10,000 reference windows the empirical rarity stops near 4; above the 99th
+   percentile an exponential tail is fitted.
+6. **The threshold grid was widened** when the first best setting sat at its edge (rarity 6). It stayed at 6.
+
+**Settings evaluated:** 9,223 in the final search (2 rolling lengths x 4 shape options x 288 rule combinations x the
+B1r levels within budget, plus 39 B1r settings), about 5,200 in earlier searches. Within the budget on both missions
+only 20 settings with the shape score qualified, so the choice is narrow.
+
+**Development results (tuned on these, so optimistic; online from each mission's first day, 6-month warm-up):**
+
+| Development half | Anomalies | Rare events | False alerts/month | TNR | EXP-015 F0.5 |
+|---|---|---|---|---|---|
+| Mission1 2000-06: **feed (B1r + ChronoScope)** | **35/53** | **26/37** | 1.27 | 0.9993 | 0.418 |
+| Mission1: feed without the shape score | 28/53 | 21/37 | 0.00 | 1.0000 | 0.857 |
+| Mission1: B1r alone (80 SD) | 17/53 | 13/37 | 0.00 | 1.0000 | 0.714 |
+| Mission2 2000-01 to 2001-09: **feed** | **2/11** | **136/150** | 0.00 | 1.0000 | 0.968 |
+| Mission2: feed without the shape score | 1/11 | 133/150 | 0.00 | 1.0000 | 0.961 |
+| Mission2: B1r alone | 1/11 | 133/150 | 0.00 | 1.0000 | 0.961 |
+
+Reading it before the test: on development data the feed found twice the anomalies of the limit alarm on Mission1, at
+about one extra false alert every three weeks. The shape score added 7 anomalies and 5 rare events and all of the
+false alerts. The 1- to 3-channel weak spot is not addressed: the chosen rule needs 3 channels. EXP-015's F0.5 falls
+for the feed (0.418 vs 0.714), because that score punishes the false alerts the budget allows.
+
+**Test command (run once):**
+`python -m src.chronoscope.spacecraft.headsup cache --root <ESA-Mission3> --status --out <cache>` then
+`python -m src.chronoscope.spacecraft.headsup evaluate --mission <cache> --ref 12 --shape 12 --t 99 99 6 --zref all --k 80 --once --json exp024_test.json`
 
 ---
 
