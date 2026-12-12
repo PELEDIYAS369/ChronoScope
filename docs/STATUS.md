@@ -3,12 +3,15 @@
 Read this first in every session. Update it at the end. The detailed record is in
 [DECISIONS.md](DECISIONS.md) and [EXPERIMENTS.md](EXPERIMENTS.md).
 
-**Last updated:** 2026-12-11
+**Last updated:** 2026-12-12
 
 ## Where we are
 
 - **Proven:** ranking which channels an anomaly affected. ESA Mission 1: an affected channel in the top 3 for
   51 of 55 anomalies never tuned on (EXP-012), vs 32 for ESA's GlobalSTD; Mission 2: 5 of 6 (EXP-013).
+- **Operator pipeline on real data (EXP-024):** files -> `pilot ingest` -> `pilot rank` with only 60 days of
+  history: 52 of 55 (Mission 1) and 4 of 6 (Mission 2) ESA anomalies had a labelled channel in the top 3; the
+  signed answer loop worked on 6 real events. Same events as EXP-012/013, so a software check, not a new score.
 - **Failed or not shown:** live automatic detection (EXP-015 failed); cause of an anomaly; any result on a
   team's own data. Mission 3 was a tie (EXP-016).
 - **Users:** none yet. No pilot, no operator data. Outreach to four Indian operators sent 2026-12-11.

@@ -41,6 +41,7 @@ def split_values(s: pd.Series) -> pd.DataFrame:
 class Store:
     def __init__(self, root: str | Path, create: bool = False) -> None:
         self.root = Path(root)
+        self.same_time = 0  # samples dropped by append() because their channel already had that timestamp
         self._meta_path = self.root / "meta.json"
         if self._meta_path.exists():
             self.meta = json.loads(self._meta_path.read_text(encoding="utf-8"))
@@ -67,6 +68,8 @@ class Store:
         """Add samples; returns how many timestamps are new."""
         new = 0
         for name, s in batch.items():
+            # samples of one channel that share a timestamp: only the last is kept, so count them
+            self.same_time += int(pd.Index(s.index[~pd.isna(s.to_numpy())]).duplicated().sum())
             df = split_values(s)
             if df.empty:
                 continue

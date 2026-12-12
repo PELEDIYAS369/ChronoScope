@@ -14,7 +14,7 @@ Format: most recent experiments at the top. Number them sequentially
 ## EXP-024: The operator pipeline on real ESA spacecraft telemetry
 
 **Date:** 2026-12-12
-**Status:** PLANNED. Plan written before the run; results are added below it, the plan is not changed.
+**Status:** COMPLETE (2026-12-12). Plan written and pushed before the run (commit 1e806de); results below it.
 
 **Question:** Does the pilot kit an operator would use (files -> `pilot ingest` -> `pilot rank`, and
 `pilot mark` -> `pilot watch` -> signed webhook answer) work on real spacecraft telemetry, and does it still
@@ -33,6 +33,33 @@ full mark -> watch -> webhook loop. Script: `scripts/real_esa_pilot.py`; run by 
 **Reported:** top-3 hits (a labelled channel among the first three), chance expectation, events that could not
 be ranked and why, minutes, and whether each loop answer arrived signed with the same top 3. No new pass bar:
 it is a software check on real data plus a reading of how much 60 days of history costs against EXP-012.
+
+**Results** (GitHub Actions run 48922490738, commit 531ecdd; md5 of both zips matched ESA's):
+
+| | Anomalies | Ranked | Top-3 hits | By chance | EXP-012/013 (all history) | Time |
+|---|---|---|---|---|---|---|
+| Mission 1 (58 target channels) | 55 | 55 | **52** | 18.9 | 51 | 10.6 min, about 3 s per event |
+| Mission 2 (47 target channels) | 6 | 6 | **4** | 1.4 | 5 | 3.2 min, about 11 s per event |
+
+- Every event went through `pilot ingest` from Parquet files without an error.
+- Misses: Mission 1 id_179, id_156, id_43 (best labelled channel ranked 13, 16 and 49 of 58). Mission 2 id_615
+  (5th) and id_635 (28th of 47; 16 labelled channels, none in the top 3).
+- Alarm-to-answer loop on 6 real events (3 per mission): every webhook answer arrived signed, with exactly the
+  same top 3 as `pilot rank`, 1.9 to 7.2 s after the round started.
+- Real CCSDS packets (NASA CTIM, the file shipped with space_packet_parser 6.2.0): ingest worked, but the file
+  holds **4 minutes** of data, far too little to rank (the method needs days). It also showed that 1,231,911
+  of 1,282,502 decoded values shared a 1-second timestamp with another value of the same channel, and only the
+  last was kept, without a word. `pilot ingest` now prints a warning when that happens.
+
+**What it means:** on real ESA telemetry the operator pipeline works end to end, and 60 days of history gave
+about the same top-3 rate as all history (52 vs 51 of 55; 4 vs 5 of 6). This is **not** a new or better
+accuracy result: these test events were already used once in EXP-012/013 (the method was not tuned on them),
+and Mission 1's events repeat: 21 of the 55 label the same three channels and 15 more a block of channels
+41 to 52.
+
+**What it does not show:** a team's own satellite; SatNOGS or NOAA data (blocked from the build machine; SatNOGS
+telemetry also needs an account token); a fleet with a shared real event (no public data found); ESA's
+timelines are anonymised, so nothing can be joined with real space weather.
 
 ---
 
