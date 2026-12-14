@@ -3,7 +3,7 @@
 Read this first in every session. Update it at the end. The detailed record is in
 [DECISIONS.md](DECISIONS.md) and [EXPERIMENTS.md](EXPERIMENTS.md).
 
-**Last updated:** 2026-12-12
+**Last updated:** 2026-12-14
 
 ## Where we are
 
@@ -15,7 +15,8 @@ Read this first in every session. Update it at the end. The detailed record is i
 - **Failed or not shown:** live automatic detection (EXP-015 failed; EXP-025's heads-up feed tied a tuned threshold
   on fresh Mission3, 32 of 32 events each, after a tuned development gain of 35 vs 17 anomalies); cause of an anomaly;
   any result on a team's own data. Mission 3 was a tie (EXP-016).
-- **Users:** none yet. No pilot, no operator data. Storm-study reports went to six CubeSat teams on 2026-12-07, with no offer; who and when is in E:\ChronoScope-outreach\OUTREACH_LOG.md (not in git). Outreach to four Indian operators sent 2026-12-11.
+- **Users:** none yet. No pilot, no operator data. Storm-study reports went to six CubeSat teams on 2026-12-07, with no offer; who and when is in E:\ChronoScope-outreach\OUTREACH_LOG.md (not in git). Outreach to four Indian operators sent 2026-12-11. Requests for criticism of the method went to nine university
+  researchers on 2026-12-14, with no offer; who is in the same private log.
 
 ## Integrations (what an operator can plug in today)
 
@@ -53,3 +54,5 @@ Live detection stays research (DEC-020, DEC-032): do not promise it. Missions 1,
   short written pilot licence first (LICENSE: other commercial use needs one).
 - Get one team to run `pilot ingest` on their own packets, database or stream; report what breaks.
 - If a team shares a labelled archive with numeric channels: plan the next heads-up feed test on it (DEC-032) before reading it.
+- Researcher feedback (sent 2026-12-14): record any criticism, and any change it leads to, in DECISIONS.md or
+  EXPERIMENTS.md. One follow-up around 2027-01-11 if there's no reply, approved by Ut first.
