@@ -6,6 +6,35 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-033: Call the data ESA-AD and OPSSAT-AD, and cite the dataset papers
+
+**Date:** 2026-12-14
+
+**Status:** Accepted
+
+**Context:** Researcher feedback (2026-12-14) pointed out that the data collection is named ESA-AD. The DMLR paper names
+the data "ESA Anomalies Dataset (ESA-AD)" and the benchmark built on it "ESA Anomaly Detection Benchmark (ESA-ADB)":
+its split, metrics and baselines. Two docstrings here called the data ESA-ADB. The OPS-SAT paper and its Zenodo record
+name that dataset OPSSAT-AD; we wrote OPS-SAT-AD. The README cited neither paper, although both datasets' licences
+(CC BY 3.0 IGO and CC BY 4.0) ask for attribution.
+
+**Decision:**
+- Say ESA-AD for the data (missions, channels, labels) and ESA-ADB only for the benchmark's parts (its split, its
+  corrected event-wise F0.5, its channel rule, GlobalSTD and the other baselines). Say OPSSAT-AD for the OPS-SAT data.
+- Cite both papers and both data DOIs in the README (Data Sources).
+- Keep the file name `esa_adb.py`: imports and tests use it, and the name changes no result.
+- Older EXPERIMENTS.md entries stay as written. Most of their ESA-ADB mentions name the benchmark's split or metrics,
+  which is correct.
+
+**Alternatives considered:**
+- *Rename the module to `esa_ad.py`:* more exact, but it breaks imports for anyone who uses it, for a file name only.
+- *Rewrite older entries:* it would change the record after the fact; the README and new text carry the right names.
+
+**Consequences:** README "Data Sources" lists both datasets with their papers and DOIs. EXP-018's comparison with the
+published methods gets a dated clarification in the same change.
+
+---
+
 ## DEC-032: Live detection as a "heads-up feed" on top of the operator's limit alarm; still research
 
 **Date:** 2026-12-12

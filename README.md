@@ -46,7 +46,7 @@ check them.
 | ESA Mission 3: status channels turned into 0/1 (EXP-016) | 4 of 4, but the simple baseline also got 4 of 4. **FAIL** (a tie) |
 | Hint: was an unusual command sent just before? (EXP-017) | Balanced accuracy 0.91 on Mission 1's later years; about 0.79 on a fair split of Mission 2. **PASS**, as a hint, not a cause |
 | Automatic detection on Mission 1's later years (EXP-015) | F0.5 0.707 vs 0.700 for a tuned GlobalSTD threshold. **FAIL** |
-| Detection on pre-cut segments of ESA's OPS-SAT CubeSat (EXP-018) | AUC-PR 0.89 (95% CI 0.84 to 0.93) vs a 0.78 bar. **PASS** when given normal examples; 0.54 without them |
+| Detection on pre-cut segments of ESA's OPS-SAT CubeSat (EXP-018) | AUC-PR 0.89 (95% CI 0.84 to 0.93) when trained on normal segments only, vs 0.76 for the benchmark's OCSVM trained the same way. **PASS** on its planned 0.78 bar, but that bar came from a method trained on unsorted segments; trained on unsorted segments, ours drops to 0.54 |
 | Do geomagnetic storms make CubeSats reset more? 8 CubeSats, public SatNOGS data (EXP-009, EXP-011) | No detectable effect: rate ratio 0.96 (95% CI 0.83 to 1.11) |
 | Which channel moved first, as a guide to the labelled channel (EXP-008, EXP-010) | No better than chance. **FAIL** |
 
@@ -278,6 +278,17 @@ yourself: `docs/CHECK_IT_YOURSELF.md`.
 | NOAA ACE | Solar wind backup source | ✅ Ready |
 | CelesTrak | Satellite TLE orbital data | ✅ Ready |
 | OpenSky Network | Aircraft ADS-B telemetry | ✅ Ready |
+| ESA Anomalies Dataset (ESA-AD), Missions 1 to 3 | Real spacecraft telemetry with annotated anomalies | ✅ EXP-008, EXP-010, EXP-012 to EXP-017, EXP-024, EXP-025 |
+| OPSSAT-AD | Labelled telemetry segments from ESA's OPS-SAT CubeSat | ✅ EXP-018 |
+
+### Citing the spacecraft datasets
+
+The spacecraft results above rest on two public datasets. Please cite them if you use them or these results:
+
+- **ESA-AD:** Kotowski et al., "European Space Agency Dataset and Benchmark for Real-World Anomaly Detection in Spacecraft Time Series", *Journal of Data-centric Machine Learning Research*, 2026 ([paper](https://data.mlr.press/assets/pdf/v03-23.pdf)). Data: [doi:10.5281/zenodo.12528695](https://doi.org/10.5281/zenodo.12528695), CC BY 3.0 IGO.
+- **OPSSAT-AD:** Ruszczak et al., "The OPS-SAT benchmark for detecting anomalies in satellite telemetry", *Scientific Data* 12, 710 (2025), [doi:10.1038/s41597-025-05035-3](https://doi.org/10.1038/s41597-025-05035-3). Data: [doi:10.5281/zenodo.12588359](https://doi.org/10.5281/zenodo.12588359), CC BY 4.0.
+
+ESA-AD is the data. ESA-ADB is the benchmark built on it (its train/test split, its metrics and baselines such as GlobalSTD), so this repository says ESA-ADB only for those parts (DEC-033).
 
 ---
 

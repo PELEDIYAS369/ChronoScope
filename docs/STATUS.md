@@ -55,4 +55,7 @@ Live detection stays research (DEC-020, DEC-032): do not promise it. Missions 1,
 - Get one team to run `pilot ingest` on their own packets, database or stream; report what breaks.
 - If a team shares a labelled archive with numeric channels: plan the next heads-up feed test on it (DEC-032) before reading it.
 - Researcher feedback (sent 2026-12-14): record any criticism, and any change it leads to, in DECISIONS.md or
-  EXPERIMENTS.md. One follow-up around 2027-01-11 if there's no reply, approved by Ut first.
+  EXPERIMENTS.md. The first reply came the same day: the data is now called ESA-AD and both dataset papers are
+  cited (DEC-033), and EXP-018's comparison has a dated clarification. One point about ESA-AD's channel labels
+  waits for the researcher's clarification before anything changes. One follow-up to the others around
+  2027-01-11 if there's no reply, approved by Ut first.

@@ -1,5 +1,5 @@
 """
-EXP-015: automatic anomaly alarms on ESA-ADB missions.
+EXP-015: automatic anomaly alarms on ESA-AD missions, scored with ESA-ADB's metric.
 
 Per channel, on 5-minute bins, EXP-012's two errors (2 h jump, 3-day envelope; past data only)
 are turned into rarities: -log10 of how often an error that large occurred in NOMINAL

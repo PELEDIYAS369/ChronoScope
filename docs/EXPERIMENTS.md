@@ -356,7 +356,8 @@ the CTIM epoch is not published, so its times are off by a constant; anything ab
 ## EXP-018: One-channel anomaly detection, tested on OPS-SAT
 
 **Date:** 2026-12-07
-**Status:** COMPLETE: PASS, with an advantage over the published methods (see "The catch"). Plan written before any
+**Status:** COMPLETE: PASS on its planned bar, but ours was given normal-only training data and the bar's method was
+not (see "The catch" and the 2026-12-14 clarification). Plan written before any
 EXP-018 code, when the test data were not on this PC.
 
 **Question:** can a method that learns each channel's normal *shapes* tell abnormal stretches of a single
@@ -417,7 +418,7 @@ Two channels have almost no normal training segments (CADC0886 5, CADC0890 3; 6 
 |---|---|---|---|
 | **ChronoScope** | **0.890** (95% CI 0.843 to 0.931) | 0.959 | segments known to be normal |
 | GlobalSTD idea | 0.246 (guessing: 0.214) | - | segments known to be normal |
-| Paper: MO-GAAL, its best unsupervised (our bar) | 0.779 | 0.865 | apparently all training segments, unsorted |
+| Paper: MO-GAAL, its best unsupervised (our bar) | 0.779 | 0.865 | all training segments, unsorted (confirmed 2026-12-14) |
 | Paper: OCSVM / the same, normal segments only | 0.659 / 0.762 | 0.787 / 0.815 | all, unsorted / normal only |
 | Paper: FCNN, its best supervised | 0.979 | 0.989 | normal and anomalous examples |
 
@@ -435,6 +436,19 @@ operator can supply. The closest like-for-like number in the paper is OCSVM on n
 
 **Other limits:** supervised methods do better; the segments are cut out in advance and split at random, so similar
 moments may be in training and test; nothing here measures false alarms on a live stream (EXP-015 still stands).
+
+**Clarification, 2026-12-14 (after the results; verdict unchanged).** The published paper settles what "Said in
+advance" left open (Ruszczak et al., *Scientific Data* 12, 710, 2025, doi:10.1038/s41597-025-05035-3; it names the
+dataset OPSSAT-AD, written OPS-SAT-AD above). All its baselines were trained on the whole training split, anomalous
+segments included. The benchmark's public code (github.com/kplabs-pl/OPS-SAT-AD, `modeling_examples.ipynb`) fits
+the feature scaler on the normal training segments only and then applies it to every segment. So:
+- The PASS is against a bar set by a method trained on unsorted segments (only its scaler used the labels), while
+  ours learned from normal segments only. It does not show that ours is the better algorithm.
+- The closest like-for-like number stays the paper's OCSVM trained on normal segments only, 0.762. Ours, 0.890 (CI
+  0.843 to 0.931), is above it: one method, one dataset.
+- Our unsorted run (0.541) learned from all training segments without their labels, while the paper's unsorted
+  runs still used the labels to fit the scaler. That comparison leans slightly towards the paper's methods, and
+  ours stays below them. We have not measured how much the normal-only scaler helps each method.
 
 Files: `E:/ESA-AD/exp018/` (not in git).
 

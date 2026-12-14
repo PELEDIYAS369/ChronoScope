@@ -150,14 +150,14 @@ def run(seg: pd.DataFrame, n_boot: int = 10_000) -> dict:
 
 
 def main(argv: list[str] | None = None) -> None:
-    ap = argparse.ArgumentParser(description="EXP-018: one-channel anomaly detection on OPS-SAT-AD.")
+    ap = argparse.ArgumentParser(description="EXP-018: one-channel anomaly detection on OPSSAT-AD.")
     ap.add_argument("--segments", type=Path, required=True)
     ap.add_argument("--json", type=Path, required=True)
     args = ap.parse_args(argv)
     if args.json.exists():
         ap.error(f"{args.json} exists: this is run once")
     if hashlib.md5(args.segments.read_bytes()).hexdigest() != MD5:
-        ap.error("the file is not OPS-SAT-AD v1's segments.csv (wrong md5)")
+        ap.error("the file is not OPSSAT-AD v1's segments.csv (wrong md5)")
     r = run(flags(pd.read_csv(args.segments)))
     args.json.write_text(json.dumps(r, indent=1), encoding="utf-8")
     print(json.dumps(r, indent=1))
