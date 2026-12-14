@@ -1,5 +1,8 @@
 """
-ESA Anomalies Dataset (ESA-AD / ESA-ADB) loader and per-event root-cause diagnosis.
+ESA Anomalies Dataset (ESA-AD) loader and per-event channel diagnosis.
+
+Naming (DEC-033): ESA-AD is the data; ESA-ADB is the benchmark built on it (its split,
+metrics and baselines). The module keeps its old file name so imports do not break.
 
 This is ChronoScope's first path onto REAL spacecraft housekeeping telemetry
 (DEC-014). The ESA Anomalies Dataset holds telemetry from ESA missions with
