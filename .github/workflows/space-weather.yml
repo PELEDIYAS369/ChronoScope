@@ -1,46 +1,33 @@
 name: space weather data
 
-# Public space-weather sources that the development sandbox cannot reach (CDAWeb HAPI, NOAA's DSCOVR files,
-# GFZ Kp). Results are printed as annotations, readable on the check run without signing in.
+# Public space-weather sources that the development sandbox cannot reach: NOAA's daily DSCOVR files on the
+# NASA SDB mirrors, and GFZ Kp. Results are printed as annotations, readable on the check run without
+# signing in (EXP-026).
 on:
   workflow_dispatch:
-  push:
-    branches: [feat/space-weather-data]
   pull_request:
     paths:
-      - scripts/space_weather_probe.py
+      - src/chronoscope/ingestion/ncei_dscovr.py
+      - scripts/space_weather_check.py
       - .github/workflows/space-weather.yml
 
 permissions:
   contents: read
 
 jobs:
-  probe:
+  noaa-files:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install . h5py
-      - name: DSCOVR 1-minute files
-        timeout-minutes: 8
-        run: python scripts/space_weather_probe.py files
-      - name: DSCOVR files per month since 2019-06
-        if: always()
+      - run: pip install .
+      - name: Days with NOAA DSCOVR files, July 2016 to now
         timeout-minutes: 10
-        run: python scripts/space_weather_probe.py coverage
-      - name: NOAA archive location
+        run: python scripts/space_weather_check.py coverage
+      - name: Two days a month through the corpus writer, and a check against GFZ Kp
         if: always()
-        timeout-minutes: 3
-        run: python scripts/space_weather_probe.py archive
-      - name: CDAWeb reachability (IPv4 and IPv6)
-        if: always()
-        timeout-minutes: 3
-        run: |
-          for fam in -4 -6; do
-            out=$(curl $fam -sS -m 25 -o /dev/null -w "%{http_code} %{remote_ip} %{time_total}s" "https://cdaweb.gsfc.nasa.gov/hapi/capabilities" 2>&1 | tr '\n' ' ')
-            echo "::notice title=CDAWeb curl $fam::$out"
-          done
-          echo "::notice title=CDAWeb DNS::$(getent ahosts cdaweb.gsfc.nasa.gov | head -4 | tr '\n' ' ')"
+        timeout-minutes: 30
+        run: python scripts/space_weather_check.py sample --cache "$RUNNER_TEMP/ncei" --work "$RUNNER_TEMP/exp026"
