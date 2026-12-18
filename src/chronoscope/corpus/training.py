@@ -22,13 +22,21 @@ Output columns (one row per cadence step):
   density_mean     - proton density mean (cm^-3)
   temp_mean        - ion temperature mean (K)
   plasma_n         - plasma samples in the bucket (0 = gap / post-2019)
-  kp, g_scale      - prevailing 3-hourly Kp / derived G-scale (ASOF join)
+  kp, g_scale      - the latest 3-hourly Kp / derived G-scale known by the end of the bucket
+                     (kp_stamp="end", the default; see below)
   in_icme          - bucket falls inside a Richardson-Cane ICME passage
   icme_mc_flag     - structure of the covering ICME (2=MC, 1=partial, 0=ejecta)
   icme_dst_min     - min Dst of the covering ICME (nT)
 
 Both label sets (kp and icme) must exist under the corpus before building;
 run the geomagnetic and icme label builders first.
+
+Kp timing (DEC-035). GFZ stamps each Kp with the START of its 3-hour interval, but the value sums up
+the whole interval. Joining it from its start (kp_stamp="start", how EXP-005/006 were built) gives
+the bucket at 00:00 a Kp that already contains 01:00 and 02:00, so Kp "leads" the solar wind by up to
+two hours, which is how PCMCI found weak reverse edges kp -> bz_min. The default kp_stamp="end"
+gives a bucket only the Kp of intervals that had ended by the end of the bucket. Use "start" only to
+reproduce the old matrices.
 """
 
 from __future__ import annotations
@@ -45,6 +53,10 @@ logger = structlog.get_logger(__name__)
 # Canonical output path for the default (hourly) labeled feature matrix.
 HOURLY_FEATURES_RELPATH = Path("derived") / "hourly_features.parquet"
 
+# Kp intervals are 3 hours long; kp_stamp="end" makes a value usable once its interval has ended.
+KP_STAMPS = ("end", "start")
+KP_INTERVAL_SQL = "INTERVAL '3 hours'"
+
 # cadence name -> (date_trunc unit, generate_series interval literal, default output)
 _CADENCE = {
     "hour": ("hour", "INTERVAL '1 hour'", HOURLY_FEATURES_RELPATH),
@@ -52,13 +64,18 @@ _CADENCE = {
 }
 
 
-def _features_sql(trunc: str, step: str) -> str:
+def _features_sql(trunc: str, step: str, kp_stamp: str = "end") -> str:
     """
     Build the resample + label-alignment query for a given cadence.
 
-    `trunc` and `step` come from the fixed _CADENCE map (never user input),
-    so the f-string interpolation is safe.
+    `trunc` and `step` come from the fixed _CADENCE map and `kp_stamp` from
+    KP_STAMPS (never user input), so the f-string interpolation is safe.
     """
+    if kp_stamp not in KP_STAMPS:
+        raise ValueError(f"kp_stamp must be one of {KP_STAMPS}; got {kp_stamp!r}")
+    # "end": a bucket [ts, ts + step) sees a Kp once its interval [t, t + 3 h) has ended, t + 3 h <= ts + step.
+    kp_usable_from = ("k.timestamp" if kp_stamp == "start"
+                      else f"k.timestamp + {KP_INTERVAL_SQL} - {step}")
     return f"""
     WITH bounds AS (
         SELECT date_trunc('{trunc}', min(timestamp)) AS t0,
@@ -102,10 +119,14 @@ def _features_sql(trunc: str, step: str) -> str:
         LEFT JOIN mag_b m ON s.ts = m.ts
         LEFT JOIN plasma_b p ON s.ts = p.ts
     ),
+    kp_usable AS (
+        SELECT {kp_usable_from} AS usable_from, k.kp, k.g_scale
+        FROM kp k
+    ),
     with_kp AS (
         SELECT b.*, k.kp, k.g_scale
         FROM base b
-        ASOF LEFT JOIN kp k ON b.ts >= k.timestamp
+        ASOF LEFT JOIN kp_usable k ON b.ts >= k.usable_from
     )
     SELECT w.ts AS timestamp,
            w.bz_mean, w.bz_min, w.bt_mean, w.bt_max, w.mag_n,
@@ -128,9 +149,13 @@ def build_hourly_features(
     *,
     cadence: str = "hour",
     out_relpath: str | Path | None = None,
+    kp_stamp: str = "end",
 ) -> Path:
     """
     Materialize the labeled feature matrix under <root>/<out_relpath>.
+
+    kp_stamp="end" (default) joins each Kp from the end of its 3-hour interval, so no bucket holds
+    activity from after the bucket; "start" reproduces the matrices of EXP-005/006 (DEC-035).
 
     Requires both the `kp` and `icme` label views (raises if missing). Writes
     zstd Parquet via a single DuckDB COPY (streams; safe at minute cadence).
@@ -154,11 +179,25 @@ def build_hourly_features(
                 "`icme` labels not found. Run the icme label builder before "
                 "building the training dataset."
             )
-        logger.info("training_build_start", cadence=cadence, out=str(out))
-        sql = _features_sql(trunc, step)
-        reader.query(f"COPY ({sql}) TO '{out_str}' (FORMAT parquet, COMPRESSION zstd)")
+        logger.info("training_build_start", cadence=cadence, out=str(out), kp_stamp=kp_stamp)
+        sql = _features_sql(trunc, step, kp_stamp)
+        # How the matrix was built travels with it (read back by causal discovery and its audit record)
+        meta = f"KV_METADATA {{chronoscope_kp_stamp: '{kp_stamp}', chronoscope_cadence: '{cadence}'}}"
+        reader.query(f"COPY ({sql}) TO '{out_str}' (FORMAT parquet, COMPRESSION zstd, {meta})")
         logger.info("training_build_written", path=str(out))
 
+    return out
+
+
+def matrix_build_info(path: str | Path) -> dict:
+    """How a feature matrix was built, from its Parquet metadata ({} for matrices built before DEC-035)."""
+    import pyarrow.parquet as pq
+
+    kv = pq.read_metadata(str(path)).metadata or {}
+    out = {}
+    for key in (b"chronoscope_kp_stamp", b"chronoscope_cadence"):
+        if key in kv:
+            out[key.decode().removeprefix("chronoscope_")] = kv[key].decode()
     return out
 
 
@@ -188,9 +227,13 @@ def main() -> None:
     parser.add_argument("--root", required=True, help="Corpus root (contains telemetry + labels/).")
     parser.add_argument("--cadence", default="hour", choices=sorted(_CADENCE), help="Resample cadence.")
     parser.add_argument("--out", default=None, help="Output relpath under root (optional).")
+    parser.add_argument("--kp-stamp", default="end", choices=KP_STAMPS,
+                        help="end (default): a bucket sees a Kp once its 3-hour interval has ended. "
+                             "start: join from the interval start, as EXP-005/006 did (looks ahead).")
     args = parser.parse_args()
 
-    out = build_hourly_features(args.root, cadence=args.cadence, out_relpath=args.out)
+    out = build_hourly_features(args.root, cadence=args.cadence, out_relpath=args.out,
+                                kp_stamp=args.kp_stamp)
     s = _summary(args.root, out)
 
     pct = (100.0 * s["with_mag"] / s["rows"]) if s["rows"] else 0.0
@@ -200,7 +243,7 @@ def main() -> None:
     print("Labeled training feature matrix written")
     print("=" * 60)
     print(f"path         : {out}")
-    print(f"cadence      : {args.cadence}")
+    print(f"cadence      : {args.cadence}   Kp joined from interval {args.kp_stamp}")
     print(f"rows (grid)  : {s['rows']:,}")
     print(f"range        : {s['t0']} -> {s['t1']}")
     print(f"with MAG     : {s['with_mag']:,} ({pct:.1f}% of grid)")

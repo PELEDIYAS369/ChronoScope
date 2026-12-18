@@ -7,7 +7,7 @@ import pyarrow.parquet as pq
 import pytest
 
 from src.chronoscope.corpus.storage import write_partitioned_parquet
-from src.chronoscope.corpus.training import build_hourly_features, _summary
+from src.chronoscope.corpus.training import build_hourly_features, matrix_build_info, _summary
 from src.chronoscope.domain.models import PacketType, TelemetryPacket
 from src.chronoscope.labels.icme import parse_icme_rows, write_icme_labels
 
@@ -101,13 +101,41 @@ class TestBuildHourlyFeatures:
         assert gap["mag_n"] == 0
         assert gap["bz_min"] != gap["bz_min"]  # NaN
 
-    def test_asof_kp_fills_every_hour(self, tmp_path):
+    def test_kp_is_joined_from_the_end_of_its_interval(self, tmp_path):
+        # DEC-035: the 00:00-03:00 Kp is known once the 02:00 bucket ends, the 03:00-06:00 Kp once 05:00 ends
         _build_labeled_corpus(tmp_path)
         df = _load(build_hourly_features(tmp_path))
+        kp = {int(t.hour): v for t, v in zip(df["timestamp"], df["kp"])}
+        assert kp[0] != kp[0] and kp[1] != kp[1]  # NaN: no interval has ended yet
+        assert kp[2] == 8.0 and kp[3] == 8.0
+        assert kp[4] == 8.0  # gap hour still labeled via ASOF
+        assert kp[5] == 2.0
+
+    def test_kp_stamp_start_reproduces_the_old_matrix(self, tmp_path):
+        _build_labeled_corpus(tmp_path)
+        df = _load(build_hourly_features(tmp_path, kp_stamp="start"))
         by_hour = {int(t.hour): r for t, r in zip(df["timestamp"], df.to_dict("records"))}
         assert by_hour[0]["kp"] == 8.0 and by_hour[2]["kp"] == 8.0
         assert by_hour[3]["kp"] == 2.0
         assert by_hour[4]["kp"] == 2.0  # gap hour still labeled via ASOF
+
+    def test_minute_cadence_sees_kp_from_the_last_minute_of_its_interval(self, tmp_path):
+        _build_labeled_corpus(tmp_path)
+        df = _load(build_hourly_features(tmp_path, cadence="minute"))
+        kp = {t.strftime("%H:%M"): v for t, v in zip(df["timestamp"], df["kp"])}
+        assert kp["02:58"] != kp["02:58"] and kp["02:59"] == 8.0
+        assert kp["04:59"] == 8.0 and kp["05:00"] == 8.0  # the 03:00 interval ends at 06:00, after the data
+
+    def test_the_matrix_records_how_it_was_built(self, tmp_path):
+        _build_labeled_corpus(tmp_path)
+        assert matrix_build_info(build_hourly_features(tmp_path)) == {"kp_stamp": "end", "cadence": "hour"}
+        old = build_hourly_features(tmp_path, kp_stamp="start", out_relpath="derived/old.parquet")
+        assert matrix_build_info(old)["kp_stamp"] == "start"
+
+    def test_unknown_kp_stamp_is_refused(self, tmp_path):
+        _build_labeled_corpus(tmp_path)
+        with pytest.raises(ValueError, match="kp_stamp"):
+            build_hourly_features(tmp_path, kp_stamp="middle")
 
     def test_in_icme_flag_and_attributes(self, tmp_path):
         _build_labeled_corpus(tmp_path)
@@ -130,7 +158,7 @@ class TestBuildHourlyFeatures:
 
     def test_southward_bz_correlates_negatively_with_kp(self, tmp_path):
         _build_labeled_corpus(tmp_path)
-        out = build_hourly_features(tmp_path)
+        out = build_hourly_features(tmp_path, kp_stamp="start")  # same-interval pairing, as designed
         s = _summary(tmp_path, out)
         assert s["corr_bzmin_kp"] < -0.8
 
