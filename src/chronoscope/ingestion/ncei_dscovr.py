@@ -279,6 +279,8 @@ class NCEIDscovrIngester(BaseIngester):
         self.products = tuple(products)
         self.bases = tuple(bases)
         self.timeout = timeout_seconds
+        # (connect, read): a mirror that does not answer at all is skipped after 10 s, not a full timeout
+        self._timeouts = (min(10, timeout_seconds), timeout_seconds)
         self.session = session or requests.Session()
         self.session.headers.setdefault("User-Agent", USER_AGENT)
         self.cache_dir = Path(cache_dir) if cache_dir is not None else None
@@ -323,7 +325,7 @@ class NCEIDscovrIngester(BaseIngester):
         for tmpl in self.bases:
             url = tmpl.format(y=year, m=month)
             try:
-                r = self.session.get(url, timeout=self.timeout)
+                r = self.session.get(url, timeout=self._timeouts)
             except requests.RequestException as e:
                 errors.append(f"{url}: {e}")
                 continue
@@ -337,6 +339,11 @@ class NCEIDscovrIngester(BaseIngester):
             if files:
                 self._listings[key] = files
                 return files
+            if _is_directory_index(r.text):
+                # A mirror's own folder listing with no DSCOVR files: the month has none (the mirrors are copies,
+                # so asking the others only costs time). A page that is not a listing falls through instead.
+                self._listings[key] = []
+                return []
             errors.append(f"{url}: no DSCOVR files listed")
         if errors and all("no DSCOVR files" in e or "404" in e for e in errors):
             self._listings[key] = []
@@ -358,7 +365,7 @@ class NCEIDscovrIngester(BaseIngester):
         if cached is not None and cached.exists():
             return cached.read_bytes()
         try:
-            r = self.session.get(f.url, timeout=self.timeout)
+            r = self.session.get(f.url, timeout=self._timeouts)
             r.raise_for_status()
         except requests.RequestException as e:
             raise DataSourceUnavailableError(f.url, str(e))
@@ -390,6 +397,11 @@ class NCEIDscovrIngester(BaseIngester):
         return TelemetryPacket.create(spacecraft_id=SPACECRAFT_DSCOVR, packet_type=PacketType.TELEMETRY, apid=apid,
                                       sequence_count=sequence % 16384, raw_bytes=raw, parameters=params,
                                       source=self.source_name, timestamp=row["timestamp"])
+
+
+def _is_directory_index(html: str) -> bool:
+    """A web server's folder listing ("Index of ..."), as the SDB mirrors serve."""
+    return bool(re.search(r"<title>\s*Index of\b", html or "", re.I)) or "Parent Directory" in (html or "")
 
 
 def _finite(v: float) -> float:

@@ -207,6 +207,15 @@ class TestIngester:
         files = NCEIDscovrIngester(bases=(BASE, other), session=session).month_files(2022, 2)
         assert len(files) == 4 and all(f.url.startswith("https://mirror2.example/") for f in files)
 
+    def test_an_empty_folder_listing_ends_the_search(self):
+        # A mirror's own "Index of" page without files means the month has none; the other mirrors are not asked.
+        other = "https://mirror2.example/dscovr/{y:04d}/{m:02d}/"
+        session = fake_session({}, {BASE.format(y=2026, m=5): "<html><title>Index of /sdb/dscovr/2026/05</title>"
+                                                              "<a href='../'>Parent Directory</a></html>",
+                                    other.format(y=2026, m=5): LISTING})
+        assert NCEIDscovrIngester(bases=(BASE, other), session=session).month_files(2026, 5) == []
+        assert [c.args[0] for c in session.get.call_args_list] == [BASE.format(y=2026, m=5)]
+
     def test_default_mirrors_are_the_nasa_sdb_hosts(self):
         from src.chronoscope.ingestion.ncei_dscovr import DEFAULT_BASES
 
