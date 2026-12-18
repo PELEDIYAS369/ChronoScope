@@ -1,0 +1,32 @@
+name: space weather data
+
+# Public space-weather sources that the development sandbox cannot reach (CDAWeb HAPI, NOAA's DSCOVR files,
+# GFZ Kp). Results are printed as annotations, readable on the check run without signing in.
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/space-weather-data]
+  pull_request:
+    paths:
+      - scripts/space_weather_probe.py
+      - .github/workflows/space-weather.yml
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install . h5py
+      - name: HAPI no-data responses
+        run: python scripts/space_weather_probe.py hapi
+      - name: DSCOVR 1-minute files
+        run: python scripts/space_weather_probe.py files
+      - name: GFZ Kp
+        run: python scripts/space_weather_probe.py gfz
