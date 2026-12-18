@@ -4,8 +4,12 @@
 
 """
 ChronoScope AI — ACE Spacecraft Ingester
-Advanced Composition Explorer — solar wind backup to DSCOVR.
-Public data from NOAA SWPC. No API key required.
+Advanced Composition Explorer — SWPC's backup L1 solar wind monitor.
+Public data from NOAA SWPC's real-time files (json/rtsw/, see swpc_rtsw.py). No API key required.
+
+The rows are ACE's own (``source`` == "ACE"), whether or not SWPC is using ACE at the moment. Before
+2026-12 this ingester read SWPC's blended 7-day product, which was whatever spacecraft SWPC was using,
+not necessarily ACE; that product now answers 404.
 """
 
 from __future__ import annotations
@@ -16,12 +20,13 @@ import structlog
 
 from src.chronoscope.domain.models import TelemetryPacket, PacketType
 from src.chronoscope.domain.exceptions import DataSourceUnavailableError, PacketParseError
+from src.chronoscope.ingestion import swpc_rtsw
 from src.chronoscope.ingestion.base import BaseIngester
 
 logger = structlog.get_logger(__name__)
 
-ACE_SWEPAM_URL = "https://services.swpc.noaa.gov/products/solar-wind/plasma-7-day.json"
-ACE_MAG_URL = "https://services.swpc.noaa.gov/products/solar-wind/mag-7-day.json"
+ACE_SWEPAM_URL = swpc_rtsw.RTSW_WIND_URL
+ACE_MAG_URL = swpc_rtsw.RTSW_MAG_URL
 SPACECRAFT_ACE = "ACE"
 APID_ACE_PLASMA = 0x70
 APID_ACE_MAG = 0x71
@@ -66,13 +71,10 @@ class ACEIngester(BaseIngester):
         except requests.RequestException as e:
             raise DataSourceUnavailableError(ACE_SWEPAM_URL, str(e))
 
-        if len(data) < 2:
-            return
-
         seq = 0
-        for record in data[1:]:
+        for record in swpc_rtsw.records(data, swpc_rtsw.PLASMA_FIELDS, source=SPACECRAFT_ACE):
             try:
-                ts = datetime.strptime(record[0], "%Y-%m-%d %H:%M:%S.%f").replace(tzinfo=timezone.utc)
+                ts = swpc_rtsw.parse_time_tag(record[0])
                 if ts < start_time or ts > end_time:
                     continue
                 density = self._safe_float(record[1])
@@ -107,13 +109,10 @@ class ACEIngester(BaseIngester):
         except requests.RequestException as e:
             raise DataSourceUnavailableError(ACE_MAG_URL, str(e))
 
-        if len(data) < 2:
-            return
-
         seq = 0
-        for record in data[1:]:
+        for record in swpc_rtsw.records(data, swpc_rtsw.MAG_FIELDS, source=SPACECRAFT_ACE):
             try:
-                ts = datetime.strptime(record[0], "%Y-%m-%d %H:%M:%S.%f").replace(tzinfo=timezone.utc)
+                ts = swpc_rtsw.parse_time_tag(record[0])
                 if ts < start_time or ts > end_time:
                     continue
                 bx = self._safe_float(record[1])

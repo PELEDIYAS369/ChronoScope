@@ -3,12 +3,17 @@
 # See LICENSE. Commercial use beyond the free trial needs a separate licence from Utsav.
 
 """
-ChronoScope AI — NOAA DSCOVR Solar Wind Ingester
-Pulls real solar wind telemetry from NOAA's public API.
-DSCOVR (Deep Space Climate Observatory) is a real NASA/NOAA spacecraft
-at the L1 Lagrange point measuring solar wind in real time.
+ChronoScope AI — live L1 solar wind from NOAA SWPC (the "dscovr" live feed)
+Pulls real solar wind telemetry from NOAA's public real-time files.
+
+What the feed is now (checked 2026-12-18): SWPC stopped processing DSCOVR on 2026-06-30 and its old
+7-day products answer 404. Real-time solar wind comes from json/rtsw/ (see swpc_rtsw.py), one row per
+minute per spacecraft; this ingester keeps the rows SWPC marks active (SOLAR-1 today, ACE when SOLAR-1 is
+out) and names the spacecraft in each packet's ``source_spacecraft`` parameter. The class name and the
+DSCOVR spacecraft id stay as they were, so stored sessions, dashboards and the corpus keep working; read
+``source_spacecraft`` for the instrument that actually measured a value. The files hold about 24 hours.
+
 This is live, real, public data — no synthetic data anywhere here.
-Data source: https://services.swpc.noaa.gov/products/solar-wind/
 """
 
 from __future__ import annotations
@@ -29,14 +34,15 @@ from src.chronoscope.domain.exceptions import (
     DataSourceUnavailableError,
     PacketParseError,
 )
+from src.chronoscope.ingestion import swpc_rtsw
 from src.chronoscope.ingestion.base import BaseIngester
 
 logger = structlog.get_logger(__name__)
 
-# NOAA DSCOVR public endpoints — no API key required
-DSCOVR_PLASMA_URL = "https://services.swpc.noaa.gov/products/solar-wind/plasma-7-day.json"
-DSCOVR_MAG_URL = "https://services.swpc.noaa.gov/products/solar-wind/mag-7-day.json"
-DSCOVR_HEALTH_URL = "https://services.swpc.noaa.gov/products/solar-wind/plasma-2-hour.json"
+# NOAA SWPC public real-time files — no API key required (the old products/solar-wind/* answer 404)
+DSCOVR_PLASMA_URL = swpc_rtsw.RTSW_WIND_URL
+DSCOVR_MAG_URL = swpc_rtsw.RTSW_MAG_URL
+DSCOVR_HEALTH_URL = swpc_rtsw.SUMMARY_SPEED_URL
 
 # APID assignments for DSCOVR parameters
 APID_PLASMA = 0x64        # 100 decimal — plasma measurements
@@ -118,13 +124,12 @@ class NOAADscovrIngester(BaseIngester):
         except requests.RequestException as e:
             raise DataSourceUnavailableError(DSCOVR_PLASMA_URL, str(e))
 
-        # First row is headers: time_tag, density, speed, temperature
-        if len(raw_data) < 2:
+        # Rows as [time_tag, density, speed, temperature, source]; SWPC's active spacecraft only
+        records = swpc_rtsw.records(raw_data, swpc_rtsw.PLASMA_FIELDS, active_only=True)
+        if not records:
             self.logger.warning("plasma_data_empty")
             return
-
-        headers = raw_data[0]
-        records = raw_data[1:]
+        headers = ["time_tag", *swpc_rtsw.PLASMA_FIELDS, "source"]
 
         sequence = 0
         for record in records:
@@ -152,12 +157,12 @@ class NOAADscovrIngester(BaseIngester):
         except requests.RequestException as e:
             raise DataSourceUnavailableError(DSCOVR_MAG_URL, str(e))
 
-        if len(raw_data) < 2:
+        # Rows as [time_tag, bx_gsm, by_gsm, bz_gsm, bt, source]; SWPC's active spacecraft only
+        records = swpc_rtsw.records(raw_data, swpc_rtsw.MAG_FIELDS, active_only=True)
+        if not records:
             self.logger.warning("magnetic_data_empty")
             return
-
-        headers = raw_data[0]
-        records = raw_data[1:]
+        headers = ["time_tag", *swpc_rtsw.MAG_FIELDS, "source"]
 
         sequence = 0
         for record in records:
@@ -204,6 +209,8 @@ class NOAADscovrIngester(BaseIngester):
             "ion_temperature_k": temperature,
             "data_type": "plasma",
         }
+        if len(record) > 4 and record[4]:
+            parameters["source_spacecraft"] = str(record[4])
 
         raw = self._encode_plasma_raw(density, speed, temperature)
 
@@ -251,6 +258,8 @@ class NOAADscovrIngester(BaseIngester):
             "bt_nt": bt,
             "data_type": "magnetic",
         }
+        if len(record) > 5 and record[5]:
+            parameters["source_spacecraft"] = str(record[5])
 
         raw = self._encode_magnetic_raw(bx, by, bz, bt)
 
@@ -266,10 +275,8 @@ class NOAADscovrIngester(BaseIngester):
         )
 
     def _parse_timestamp(self, time_tag: str) -> datetime:
-        """Parse NOAA time tag string to UTC datetime."""
-        # NOAA format: "2024-01-15 12:00:00.000"
-        ts = datetime.strptime(time_tag, "%Y-%m-%d %H:%M:%S.%f")
-        return ts.replace(tzinfo=timezone.utc)
+        """Parse an SWPC time tag ("2026-12-18T04:24:00" now, "2024-01-15 12:00:00.000" before) as UTC."""
+        return swpc_rtsw.parse_time_tag(time_tag)
 
     def _safe_float(self, value: object) -> float:
         """Convert value to float, returning 0.0 for None or invalid."""

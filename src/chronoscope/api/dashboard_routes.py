@@ -53,7 +53,7 @@ def dashboard_ingest(source: str, request: Request):
     start_time = end_time - timedelta(days=7)
 
     source_map = {
-        "dscovr": (NOAADscovrIngester(), SPACECRAFT_DSCOVR, "DSCOVR Solar Wind"),
+        "dscovr": (NOAADscovrIngester(), SPACECRAFT_DSCOVR, "L1 Solar Wind (NOAA)"),
         "ace":    (ACEIngester(),        "ACE",             "ACE Solar Wind"),
         "opensky":(OpenSkyIngester(),    "OPENSKY_LIVE",    "Live Aircraft"),
         "celestrak":(CelesTrakIngester(group="ISS"), "SAT_ISS", "ISS Orbital"),
@@ -228,7 +228,8 @@ async def map_data():
                                 "timestamp": pkt.timestamp.strftime("%H:%M:%S"),
                             })
             elif source in ("dscovr", "ace"):
-                label = "DSCOVR" if source == "dscovr" else "ACE"
+                # The "dscovr" feed is SWPC's active L1 monitor (SOLAR-1 since 2026); ACE is ACE.
+                label = "L1 monitor" if source == "dscovr" else "ACE"
                 spacecraft.append({
                     "id": label,
                     "name": f"{label} — L1 Lagrange Point",
@@ -782,8 +783,8 @@ footer {
     <div class="source-card">
       <div class="source-icon">🛸</div>
       <div class="source-info">
-        <div class="source-name">DSCOVR</div>
-        <div class="source-detail">L1 Solar Wind • NOAA SWPC</div>
+        <div class="source-name">L1 monitor</div>
+        <div class="source-detail">NOAA's active solar wind spacecraft (SOLAR-1 since 2026)</div>
         <div class="source-pkts" id="src-dscovr">— pkts</div>
       </div>
     </div>
@@ -943,7 +944,7 @@ async function refresh() {
     // Mark buttons green based on source_stats returned
     for (const s of d.source_stats) {
       const btnMap = {
-        'DSCOVR Solar Wind': 'btn-dscovr',
+        'L1 Solar Wind (NOAA)': 'btn-dscovr',
         'ACE Solar Wind':    'btn-ace',
         'Live Aircraft':     'btn-opensky',
         'ISS Orbital':       'btn-celestrak',
@@ -992,9 +993,9 @@ function render(d) {
   document.getElementById('s-chain').className = 'stat-val ' + (d.audit_intact ? 'g' : 'r');
 
   // Source stats
-  const srcMap = { dscovr:'DSCOVR Solar Wind', ace:'ACE Solar Wind',
+  const srcMap = { dscovr:'L1 Solar Wind (NOAA)', ace:'ACE Solar Wind',
                    opensky:'Live Aircraft', celestrak:'ISS Orbital' };
-  const srcId = { 'DSCOVR Solar Wind':'src-dscovr', 'ACE Solar Wind':'src-ace',
+  const srcId = { 'L1 Solar Wind (NOAA)':'src-dscovr', 'ACE Solar Wind':'src-ace',
                   'Live Aircraft':'src-opensky', 'ISS Orbital':'src-celestrak' };
   for (const s of d.source_stats) {
     const id = srcId[s.label];
