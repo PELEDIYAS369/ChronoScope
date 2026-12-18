@@ -88,6 +88,7 @@ from src.chronoscope.ingestion.noaa_dscovr_archive import (  # noqa: E402
     DSCOVR_OPERATIONAL_DATE,
     NOAADscovrArchiveIngester,
 )
+from src.chronoscope.ingestion.ncei_dscovr import NCEIDscovrIngester  # noqa: E402
 
 logger = structlog.get_logger("build_dscovr_corpus")
 
@@ -158,9 +159,9 @@ def _parse_date_arg(value: str) -> datetime:
     )
 
 
-def _expects_plasma(day_start: datetime) -> bool:
-    """Whether a given day is inside the DSCOVR_H1_FC plasma coverage window."""
-    return day_start < DSCOVR_H1_FC_END_DATE
+def _expects_plasma(day_start: datetime, post_2019: bool = False) -> bool:
+    """Whether a day should have plasma: inside DSCOVR_H1_FC's window, or any day when NOAA's f1m files fill in."""
+    return post_2019 or day_start < DSCOVR_H1_FC_END_DATE
 
 
 # ---------------------------------------------------------------------------
@@ -331,9 +332,9 @@ def _log_day_result(day_key: str, reports: dict[str, WriteReport]) -> None:
     )
 
 
-def _emit_dry_run(days: list[tuple[datetime, datetime]]) -> None:
+def _emit_dry_run(days: list[tuple[datetime, datetime]], post_2019: bool = False) -> None:
     """Summarize what a real run would do, without fetching anything."""
-    plasma_days = sum(1 for s, _ in days if _expects_plasma(s))
+    plasma_days = sum(1 for s, _ in days if _expects_plasma(s, post_2019))
     logger.info(
         "dry_run_summary",
         total_days=len(days),
@@ -341,7 +342,7 @@ def _emit_dry_run(days: list[tuple[datetime, datetime]]) -> None:
         last_day=_day_key(days[-1][0]),
         days_with_plasma=plasma_days,
         days_mag_only=len(days) - plasma_days,
-        plasma_cutoff=_day_key(DSCOVR_H1_FC_END_DATE),
+        plasma_cutoff=None if post_2019 else _day_key(DSCOVR_H1_FC_END_DATE),
     )
     if len(days) <= _DRY_RUN_SAMPLE:
         sample = days
@@ -350,16 +351,28 @@ def _emit_dry_run(days: list[tuple[datetime, datetime]]) -> None:
                 "dry_run_day",
                 day=_day_key(s),
                 window=f"{s.isoformat()} -> {e.isoformat()}",
-                expect_plasma=_expects_plasma(s),
+                expect_plasma=_expects_plasma(s, post_2019),
             )
     else:
         half = _DRY_RUN_SAMPLE // 2
         for s, e in days[:half]:
-            logger.info("dry_run_day", day=_day_key(s), expect_plasma=_expects_plasma(s))
+            logger.info("dry_run_day", day=_day_key(s), expect_plasma=_expects_plasma(s, post_2019))
         logger.info("dry_run_elided", omitted_days=len(days) - 2 * half)
         for s, e in days[-half:]:
-            logger.info("dry_run_day", day=_day_key(s), expect_plasma=_expects_plasma(s))
+            logger.info("dry_run_day", day=_day_key(s), expect_plasma=_expects_plasma(s, post_2019))
     logger.info("dry_run_complete", would_process=len(days))
+
+
+def make_ingester(source: str, post_2019_plasma: str, timeout_seconds: int,
+                  ncei_cache: Path | None = None):
+    """The ingester for a backfill: CDAWeb (optionally with NOAA f1m plasma after 2019), or NOAA files only."""
+    if source == "ncei":
+        return NCEIDscovrIngester(("f1m", "m1m"), timeout_seconds=timeout_seconds, cache_dir=ncei_cache)
+    if source != "cdaweb":
+        raise ValueError(f"unknown source {source!r}")
+    fallback = (NCEIDscovrIngester(("f1m",), timeout_seconds=timeout_seconds, cache_dir=ncei_cache)
+                if post_2019_plasma == "ncei" else None)
+    return NOAADscovrArchiveIngester(timeout_seconds=timeout_seconds, plasma_after_h1_fc=fallback)
 
 
 def run_backfill(
@@ -372,10 +385,18 @@ def run_backfill(
     retry_failed: bool,
     dry_run: bool,
     timeout_seconds: int,
+    source: str = "cdaweb",
+    post_2019_plasma: str = "none",
+    ncei_cache: Path | None = None,
 ) -> int:
     """
     Execute the backfill. Returns a process exit code: 0 if every attempted
     day succeeded, 1 if any day ended up in the failed list.
+
+    source="cdaweb": MAG (1 s) and plasma from CDAWeb HAPI, as before; with
+    post_2019_plasma="ncei", plasma after 2019-06-27 comes from NOAA's daily
+    f1m files (DEC-034). source="ncei": MAG and plasma both from NOAA's daily
+    1-minute files (m1m + f1m), the whole window.
     """
     checkpoint_path = root / CHECKPOINT_NAME
     cp = Checkpoint.load(checkpoint_path)
@@ -409,10 +430,10 @@ def run_backfill(
     )
 
     if dry_run:
-        _emit_dry_run(todo if todo else days)
+        _emit_dry_run(todo if todo else days, post_2019=source == "ncei" or post_2019_plasma == "ncei")
         return 0
 
-    ingester = NOAADscovrArchiveIngester(timeout_seconds=timeout_seconds)
+    ingester = make_ingester(source, post_2019_plasma, timeout_seconds, ncei_cache)
 
     succeeded = 0
     failed = 0
@@ -529,6 +550,29 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help=f"Per-request HAPI timeout in seconds (default: "
         f"{DEFAULT_TIMEOUT_SECONDS}).",
     )
+    p.add_argument(
+        "--source",
+        choices=("cdaweb", "ncei"),
+        default="cdaweb",
+        help="cdaweb (default): 1-second MAG and plasma from CDAWeb HAPI. ncei: "
+        "MAG and plasma from NOAA's daily 1-minute files (m1m + f1m) on the NASA "
+        "SDB mirrors, July 2016 to January 2026 (DEC-034).",
+    )
+    p.add_argument(
+        "--post-2019-plasma",
+        choices=("none", "ncei"),
+        default="none",
+        help="With --source cdaweb: where plasma after "
+        f"{_day_key(DSCOVR_H1_FC_END_DATE)} comes from. none (default) keeps the "
+        "old behaviour (MAG only); ncei reads NOAA's daily f1m files.",
+    )
+    p.add_argument(
+        "--ncei-cache",
+        type=Path,
+        default=None,
+        help="Folder to keep downloaded NOAA files in, so a rerun reads them "
+        "from disk.",
+    )
     return p
 
 
@@ -553,6 +597,9 @@ def main(argv: list[str] | None = None) -> int:
         retry_failed=args.retry_failed,
         dry_run=args.dry_run,
         timeout_seconds=args.timeout,
+        source=args.source,
+        post_2019_plasma=args.post_2019_plasma,
+        ncei_cache=args.ncei_cache,
     )
 
 
