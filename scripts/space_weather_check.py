@@ -12,9 +12,12 @@ Each finding is printed as a GitHub annotation, so it can be read on the check r
   sample     two days a month through the corpus writer and the hourly feature matrix:
              rows kept and dropped per year by each gate, and a physics check against GFZ Kp
              before and after 2019-06-27 (the end of CDAWeb's plasma), which should look alike
+  fields     one f1m day a year: per plasma variable, fill, NOAA's published valid range, and how many
+             minutes that range blanks as written and in ChronoScope's reader
 
     python scripts/space_weather_check.py coverage
     python scripts/space_weather_check.py sample --cache .cache/ncei --work /tmp/exp026
+    python scripts/space_weather_check.py fields --cache .cache/ncei 2017-06-15 2022-06-15
 """
 
 from __future__ import annotations

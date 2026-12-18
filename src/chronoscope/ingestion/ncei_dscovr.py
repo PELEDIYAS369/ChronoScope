@@ -376,22 +376,34 @@ class NCEIDscovrIngester(BaseIngester):
         return out
 
     def download(self, f: DayFile) -> bytes:
-        """The file's bytes, from the cache folder if it holds them (files are named by processing time)."""
-        cached = self.cache_dir / f.url.rsplit("/", 1)[-1] if self.cache_dir is not None else None
+        """The file's bytes, from the cache folder if it holds them (files are named by processing time).
+
+        Otherwise from the mirror that listed it, then the same file on the other mirrors: they are copies
+        with the same folders, and one mirror dropping a download (EXP-026: 4 of 460) should not cost
+        the day."""
+        name = f.url.rsplit("/", 1)[-1]
+        cached = self.cache_dir / name if self.cache_dir is not None else None
         if cached is not None and cached.exists():
             return cached.read_bytes()
-        try:
-            r = self.session.get(f.url, timeout=self._timeouts)
-            r.raise_for_status()
-        except requests.RequestException as e:
-            raise DataSourceUnavailableError(f.url, str(e))
-        raw = r.content
-        if cached is not None:
-            cached.parent.mkdir(parents=True, exist_ok=True)
-            tmp = cached.with_suffix(cached.suffix + ".part")
-            tmp.write_bytes(raw)
-            tmp.replace(cached)
-        return raw
+        others = (tmpl.format(y=f.day.year, m=f.day.month) + name for tmpl in self.bases)
+        errors = []
+        for url in dict.fromkeys([f.url, *others]):
+            try:
+                r = self.session.get(url, timeout=self._timeouts)
+            except requests.RequestException as e:
+                errors.append(f"{url}: {e}")
+                continue
+            if r.status_code != 200:
+                errors.append(f"{url}: HTTP {r.status_code}")
+                continue
+            raw = r.content
+            if cached is not None:
+                cached.parent.mkdir(parents=True, exist_ok=True)
+                tmp = cached.with_suffix(cached.suffix + ".part")
+                tmp.write_bytes(raw)
+                tmp.replace(cached)
+            return raw
+        raise DataSourceUnavailableError(f.url, "; ".join(errors))
 
     def read_day(self, f: DayFile) -> list[dict]:
         variables = read_netcdf(self.download(f))

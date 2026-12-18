@@ -7,6 +7,7 @@ from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
+import requests
 from scipy.io import netcdf_file
 
 from src.chronoscope.corpus.storage import write_partitioned_parquet
@@ -213,6 +214,39 @@ class TestIngester:
         report = write_partitioned_parquet(packets, tmp_path)["plasma"]
         assert report.rows_written == 2  # 1 fill (density) and 1 suspect minute dropped, as in a 2022 file
         assert report.rows_dropped_fill == 1
+
+    def test_a_failed_download_tries_the_same_file_on_the_other_mirrors(self):
+        first, second = "https://a.example/dscovr/{y:04d}/{m:02d}/", "https://b.example/dscovr/{y:04d}/{m:02d}/"
+        name = "oe_f1m_dscovr_s20220203000000_e20220203235959_p20220210010101_pub.nc"
+        listing = f'<html><head><title>Index of /dscovr/2022/02</title></head><a href="{name}">f</a></html>'
+        served = {second.format(y=2022, m=2) + name: f1m_bytes(date(2022, 2, 3))}
+        calls = []
+
+        def get(url, timeout=None):
+            calls.append(url)
+            if url == first.format(y=2022, m=2) + name:
+                raise requests.ConnectionError("connection reset by peer")
+            r = MagicMock()
+            r.url = url
+            if url == first.format(y=2022, m=2):
+                r.status_code, r.text = 200, listing
+            elif url in served:
+                r.status_code, r.content = 200, served[url]
+            else:
+                r.status_code, r.text = 404, "not found"
+            return r
+
+        session = MagicMock()
+        session.headers = {}
+        session.get.side_effect = get
+        ing = NCEIDscovrIngester(("f1m",), bases=(first, second), session=session)
+        start = datetime(2022, 2, 3, tzinfo=timezone.utc)
+        assert len(list(ing.fetch_packets(SPACECRAFT_DSCOVR, start, start + timedelta(days=1)))) == 4
+        assert calls[-1] == second.format(y=2022, m=2) + name
+        served.clear()  # now no mirror has it: one error naming every mirror tried
+        ing._listings.clear()
+        with pytest.raises(DataSourceUnavailableError, match="b.example"):
+            list(ing.fetch_packets(SPACECRAFT_DSCOVR, start, start + timedelta(days=1)))
 
     def test_listing_is_fetched_once_per_month(self):
         ing, session = self._ingester(("f1m",))
