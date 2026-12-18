@@ -6,6 +6,49 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-036: A sealed incident package per anomaly, and a one-file checker anyone can run
+
+**Date:** 2026-12-18
+
+**Status:** Accepted (board task p09, "sealed incident export plus a free tool to verify it"). The checker's licence is
+Ut's call (below).
+
+**Context:**
+- A team that shows ChronoScope's answer to someone outside (a customer, an insurer, an investigation board) has to
+  show it was not edited afterwards, and the reader may not have ChronoScope or want to install it.
+- The audit log (DEC-018) proves the team's own history to the team; it is not something to send out.
+
+**Decision:**
+- `pilot package --store S --time T [--key K]` writes `incident_<start>.zip`: the report (HTML and Markdown), the
+  ranking as JSON, `inputs.json` (fingerprints of the store's data), evidence CSVs (the top 10 channels from 3 days
+  before to 1 day after, at most 200,000 rows), `manifest.json` (format `chronoscope-incident/1`, SHA-256 and size of
+  every file, the signer's public key) and `manifest.sig` (Ed25519 over manifest.json). With `--audit-log` the export
+  is also written to the audit log.
+- `pilot key --out FILE` makes a signing key (file readable by its owner only, never overwritten); `--key` or
+  `CHRONOSCOPE_PACKAGE_KEY` names it. Without a key the package is unsigned and every message says so.
+- The checker, `pilot/incident_verify.py`, is one file with only the Python standard library (Ed25519 after RFC 8032's
+  reference code, checked against the RFC's test vectors and the `cryptography` library). `python incident_verify.py
+  PACKAGE --expect-key HEX` passes only if every file matches, nothing was added or removed, no path leaves the folder,
+  and the signature is by that key. Exit 0 = passes, 1 = fails, 2 = unreadable. `pilot verify` runs the same code.
+  The writer signs with `cryptography` when installed, else with the same pure-Python code.
+
+**Alternatives considered:**
+- *GPG, minisign or Sigstore:* the reader needs another tool, and Sigstore needs an online identity; an offline,
+  one-file check suits air-gapped teams (DEC-028).
+- *Hashes only:* catch accidents, but anyone can recompute them after an edit.
+- *A signed PDF:* heavy tooling, and the evidence data would not be machine-checkable.
+- *A trusted timestamp (RFC 3161):* would prove when, but needs an online timestamp service. Left for later.
+
+**Consequences:**
+- A valid package shows who sealed it and that nothing changed since. It does not show when it was made, or that the
+  data in the store was right. The reader must get the public key by another channel, or a re-sealed package
+  passes; the checker says this whenever `--expect-key` is not given.
+- **For Ut to decide:** the checker carries the repository's PolyForm Noncommercial licence like everything else, so
+  a company receiving a package may need a licence just to check it. Releasing `incident_verify.py` alone under a
+  permissive licence (MIT or Apache-2.0) would make "free tool" literally true. Not changed here.
+
+---
+
 ## DEC-035: Join Kp only after its 3-hour interval ends; record cause-engine runs in the audit chain; serve them over REST
 
 **Date:** 2026-12-18

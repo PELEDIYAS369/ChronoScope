@@ -33,6 +33,7 @@ Read this first in every session. Update it at the end. The detailed record is i
 | **Answers out: Slack, e-mail, webhook, Grafana annotation, Yamcs event, `GET /answers`** | **New (DEC-029).** Alarm to answer in 8.5 s end to end with 10 s rounds (EXP-021). Grafana/Yamcs tested on real servers; Slack/e-mail with stand-ins only |
 | **Fleet view (`pilot fleet`)** | **New (DEC-030).** One page and JSON for several satellites; shared-factor hint when 2+ stand out. "Stands out" levels set on invented data (EXP-022), not on a real fleet |
 | **Grafana dashboard, Open MCT plugin** | **New (DEC-031).** Latest answers + fleet table; read-only token. CI-checked on Grafana 12.3.0 + Infinity 4.1.9 and Open MCT 4.3.1 in Chromium (EXP-023). Not in a team's own Grafana/Open MCT yet |
+| **Sealed incident package, free checker** | **New (DEC-036).** One zip per anomaly (report, ranking, evidence, input fingerprints), manifest signed with Ed25519; the checker is one file, standard library only (tested on Python 3.11 to 3.13). No trusted timestamp; not used by a team yet |
 | Docker | Image builds in CI |
 
 ## Space weather and cause engine (research side)
@@ -61,6 +62,8 @@ Live detection stays research (DEC-020, DEC-032): do not promise it. Missions 1,
 
 ## Next
 
+- Ut to decide: release the incident checker (`incident_verify.py`) alone under a permissive licence, so a company
+  receiving a package may check it without a ChronoScope licence (DEC-036).
 - Ut to decide: keep the live feed's "dscovr" id (it now carries SOLAR-1's data, named in each packet) or rename it,
   which breaks stored sessions and dashboards (DEC-034). Find where SOLAR-1's definitive data will be archived.
 - All six operator gaps are merged (PRs #34 to #39).
