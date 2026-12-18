@@ -39,6 +39,8 @@ VARIABLES = ["bz_min", "bt_max", "kp"]
 def note(title: str, payload) -> None:
     text = payload if isinstance(payload, str) else json.dumps(payload, default=str, separators=(",", ":"))
     text = text.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+    # GitHub cuts a title at an unescaped comma or colon (EXP-027's first run lost half of each title)
+    title = title.replace("%", "%25").replace(",", "%2C").replace(":", "%3A")
     print(f"::notice title={title}::{text[:4000]}", flush=True)
 
 
