@@ -1,0 +1,37 @@
+name: causal experiments
+
+# EXP-027: PCMCI on real field data and Kp, with Kp joined from the start vs the end of its 3-hour interval.
+# Reads NOAA's daily DSCOVR magnetometer files (NASA SDB mirrors) and GFZ Kp, which the development sandbox
+# cannot reach. Results are printed as annotations, readable on the check run without signing in.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - scripts/kp_timing_experiment.py
+      - .github/workflows/causal-experiments.yml
+
+permissions:
+  contents: read
+
+jobs:
+  kp-timing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Keep downloaded NOAA files between runs
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/ncei
+          key: ncei-m1m-2016-07-27-2026-02-01-v1
+      - name: Field data, Kp and PCMCI with both Kp timings
+        timeout-minutes: 60
+        run: python scripts/kp_timing_experiment.py --cache "$RUNNER_TEMP/ncei" --root "$RUNNER_TEMP/exp027"
