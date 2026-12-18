@@ -24,14 +24,16 @@ after its interval ends, and does removing a 27-day trailing mean (common mode) 
 **Checked first on synthetic data** (`tests/unit/test_kp_timing.py`): an AR(1) Bz driving a 3-hour block Kp.
 Start-stamping alone makes a reverse edge (lag 1, |r| > 0.3) and a scorecard FAIL; end-stamping removes it (seeds 0-2).
 
-**Data:** NOAA's daily m1m magnetometer files from NASA's SDB mirrors (3,355 days, 2016-07-26 to 2026-01-30; 7
-downloads failed), through the corpus writer (4,297,579 of 4,831,200 minutes kept). GFZ definitive Kp (28,017
+**Data:** NOAA's daily m1m magnetometer files from NASA's SDB mirrors (all 3,355 days, 2016-07-26 to 2026-01-30; 7
+downloads failed on the first try and were fetched again when read), through the corpus writer (4,297,579 of
+4,831,200 minutes kept). GFZ definitive Kp (28,017
 intervals, 2016-07-01 to 2026-02-01). Hourly matrix: 83,400 rows, 73,003 hours with field data. Field-only variables
 (bz_min, bt_max, kp), as in EXP-006. EXP-006 used CDAWeb's 1-second field data; these are NOAA's 1-minute averages.
 
 **Method:** PCMCI (ParCorr), tau_max 6, alpha 0.01 (EXP-006's settings), raw and with the 0.1 floor, four runs: Kp
 joined from interval start or end, detrend 0 or 27 days. GitHub Actions run 50227143405
-(`scripts/kp_timing_experiment.py`, `.github/workflows/causal-experiments.yml`), about 20 s per PCMCI run.
+(`scripts/kp_timing_experiment.py`, `.github/workflows/causal-experiments.yml`), about 20 s per PCMCI run. Run again
+on PR #46 after rebasing onto DEC-034's reader (run 50230703113): the same numbers, with no failed downloads.
 
 **Results:**
 
