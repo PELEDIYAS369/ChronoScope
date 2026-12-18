@@ -128,29 +128,63 @@ def describe(raw: bytes, name: str) -> dict:
     return out
 
 
+KEY_VARS = ("time", "proton_density", "proton_speed", "proton_temperature", "proton_vx_gse", "overall_quality",
+            "fill_flag", "bx_gse", "by_gse", "bz_gse", "bt", "bz_gsm", "sample_count")
+
+
 def files_probe() -> None:
-    for y, m in ((2022, 2), (2018, 3), (2026, 11)):
-        base, files = listing(y, m)
-        if not files:
+    base, files = listing(2022, 2)
+    if not files:
+        return
+    for product in ("f1m", "m1m"):
+        pick = sorted(f for f in files if f[1] == product)
+        if not pick:
             continue
-        for product in ("f1m", "m1m"):
-            pick = sorted(f for f in files if f[1] == product)
-            if not pick:
-                continue
-            href = pick[0][0]
-            url = href if href.startswith("http") else base + href.split("/")[-1]
-            try:
-                r = requests.get(url, headers=UA, timeout=(15, 90))
-                r.raise_for_status()
-                d = describe(r.content, url)
-                vars_ = d.pop("vars", {})
-                note(f"{product} {y}-{m:02d} file", d)
-                items = list(vars_.items())
-                for i in range(0, len(items), 8):
-                    note(f"{product} {y}-{m:02d} variables {i // 8 + 1}", dict(items[i:i + 8]))
-            except Exception as e:  # noqa: BLE001
-                note(f"{product} {y}-{m:02d} download failed", {"url": url, "error": repr(e)[:300]})
-        break
+        url = base + pick[0][0].split("/")[-1]
+        try:
+            r = requests.get(url, headers=UA, timeout=(15, 90))
+            r.raise_for_status()
+            d = describe(r.content, url)
+            vars_ = d.pop("vars", {})
+            d["all_variables"] = list(vars_)
+            note(f"{product} file and variable names", d)
+            note(f"{product} key variables", {k: v for k, v in vars_.items() if k in KEY_VARS})
+            flags = {k: v.get("uniq") for k, v in vars_.items() if k.endswith("_flag") or "quality" in k}
+            note(f"{product} flags (values seen)", flags)
+        except Exception as e:  # noqa: BLE001
+            note(f"{product} download failed", {"url": url, "error": repr(e)[:300]})
+
+
+def coverage_probe() -> None:
+    """Files per month on the NASA SDB mirror, 2019-06 to now (the post-H1_FC years)."""
+    base = "https://soho.nascom.nasa.gov/sdb/dscovr/{y:04d}/{m:02d}/"
+    out = {}
+    now = datetime.now(timezone.utc)
+    y, m = 2019, 6
+    while (y, m) <= (now.year, now.month):
+        try:
+            r = requests.get(base.format(y=y, m=m), headers=UA, timeout=(15, 45))
+            names = {mm.group(2) for mm in FILE_RE.finditer(r.text)}
+            f1m = len({n[14:22] for n in names if "_f1m_" in n})
+            m1m = len({n[14:22] for n in names if "_m1m_" in n})
+            out[f"{y}-{m:02d}"] = [f1m, m1m] if r.status_code == 200 else f"HTTP {r.status_code}"
+        except Exception as e:  # noqa: BLE001
+            out[f"{y}-{m:02d}"] = repr(e)[:60]
+        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+    items = list(out.items())
+    for i in range(0, len(items), 48):
+        note(f"SDB days with f1m, m1m files per month ({i // 48 + 1})", dict(items[i:i + 48]))
+
+
+def archive_probe() -> None:
+    """Where NOAA's new space-weather archive (the ngdc redirect target) keeps its files."""
+    try:
+        r = requests.get("https://archive.data.noaa.gov/satellite-spaceweather", headers=UA, timeout=(15, 45))
+        hits = sorted({line.strip()[:200] for line in r.text.splitlines()
+                       if re.search(r"bucket|amazonaws|s3[.:/-]|region", line, re.I)})
+        note("NOAA archive page", {"http": r.status_code, "lines": hits[:40]})
+    except Exception as e:  # noqa: BLE001
+        note("NOAA archive page failed", repr(e)[:300])
 
 
 def gfz_probe() -> None:
@@ -168,5 +202,9 @@ if __name__ == "__main__":
         hapi_probe()
     if "files" in which:
         files_probe()
+    if "coverage" in which:
+        coverage_probe()
+    if "archive" in which:
+        archive_probe()
     if "gfz" in which:
         gfz_probe()

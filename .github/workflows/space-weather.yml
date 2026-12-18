@@ -27,11 +27,20 @@ jobs:
       - name: DSCOVR 1-minute files
         timeout-minutes: 8
         run: python scripts/space_weather_probe.py files
-      - name: GFZ Kp
+      - name: DSCOVR files per month since 2019-06
+        if: always()
+        timeout-minutes: 10
+        run: python scripts/space_weather_probe.py coverage
+      - name: NOAA archive location
         if: always()
         timeout-minutes: 3
-        run: python scripts/space_weather_probe.py gfz
-      - name: HAPI no-data responses
+        run: python scripts/space_weather_probe.py archive
+      - name: CDAWeb reachability (IPv4 and IPv6)
         if: always()
-        timeout-minutes: 8
-        run: python scripts/space_weather_probe.py hapi
+        timeout-minutes: 3
+        run: |
+          for fam in -4 -6; do
+            out=$(curl $fam -sS -m 25 -o /dev/null -w "%{http_code} %{remote_ip} %{time_total}s" "https://cdaweb.gsfc.nasa.gov/hapi/capabilities" 2>&1 | tr '\n' ' ')
+            echo "::notice title=CDAWeb curl $fam::$out"
+          done
+          echo "::notice title=CDAWeb DNS::$(getent ahosts cdaweb.gsfc.nasa.gov | head -4 | tr '\n' ' ')"
