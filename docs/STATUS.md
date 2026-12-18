@@ -43,6 +43,9 @@ Read this first in every session. Update it at the end. The detailed record is i
 - **Live solar wind:** SWPC stopped processing DSCOVR on 2026-06-30 and its old 7-day files are gone. The live feed
   now reads SWPC's real-time files (SOLAR-1, with ACE and IMAP as backups); its id is still "dscovr" (DEC-034).
 - **Orbits:** CelesTrak element sets can be joined to the Kp known at each epoch (`corpus/orbits.py`, research tool).
+- **Cause engine (DEC-035, EXP-027):** Kp is now joined only after its 3-hour interval ends; that removed EXP-006's
+  reverse edges on 9.5 years of field data (raw scorecard PASS). Discovery and explanation runs can be written to the
+  signed audit log, and are served under `/api/v1/causal`. Still known physics reproduced, not causes in telemetry.
 - The sandbox cannot reach NASA's mirrors, GFZ or CDAWeb: checks on real files run in GitHub Actions.
 
 ## Operator gap list (ranked 2026-12-11)

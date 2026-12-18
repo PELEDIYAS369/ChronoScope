@@ -11,6 +11,52 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-027: Do EXP-006's reverse edges (Kp -> Bz) come from how Kp is joined to the hours?
+
+**Date:** 2026-12-18
+**Status:** COMPLETE: yes. Joining Kp only after its interval ends removes every reverse edge (board task t12, DEC-035).
+
+**Question:** EXP-006's 6 weak reverse edges (|val| <= 0.074) were blamed on autocorrelation at large N and solar-cycle
+common mode. GFZ stamps each Kp at the start of its 3-hour interval and the hourly matrix joined it from there, so
+hours inside an interval saw a Kp that also summarises their future. Do the reverse edges go when Kp is joined only
+after its interval ends, and does removing a 27-day trailing mean (common mode) matter?
+
+**Checked first on synthetic data** (`tests/unit/test_kp_timing.py`): an AR(1) Bz driving a 3-hour block Kp.
+Start-stamping alone makes a reverse edge (lag 1, |r| > 0.3) and a scorecard FAIL; end-stamping removes it (seeds 0-2).
+
+**Data:** NOAA's daily m1m magnetometer files from NASA's SDB mirrors (3,355 days, 2016-07-26 to 2026-01-30; 7
+downloads failed), through the corpus writer (4,297,579 of 4,831,200 minutes kept). GFZ definitive Kp (28,017
+intervals, 2016-07-01 to 2026-02-01). Hourly matrix: 83,400 rows, 73,003 hours with field data. Field-only variables
+(bz_min, bt_max, kp), as in EXP-006. EXP-006 used CDAWeb's 1-second field data; these are NOAA's 1-minute averages.
+
+**Method:** PCMCI (ParCorr), tau_max 6, alpha 0.01 (EXP-006's settings), raw and with the 0.1 floor, four runs: Kp
+joined from interval start or end, detrend 0 or 27 days. GitHub Actions run 50227143405
+(`scripts/kp_timing_experiment.py`, `.github/workflows/causal-experiments.yml`), about 20 s per PCMCI run.
+
+**Results:**
+
+| Kp joined from | Detrend | Reverse edges | Largest reverse \|val\| | Raw scorecard | bz_min -> kp (strongest) | corr(bz_min, kp) |
+|---|---|---|---|---|---|---|
+| Interval start (old) | none | 7 | 0.068 | FAIL | lag 1, -0.195 | -0.50 |
+| Interval start (old) | 27 days | 6 | 0.066 | FAIL | lag 1, -0.196 | -0.50 |
+| Interval end (new) | none | **0** | - | **PASS** | lag 3, -0.111 | -0.38 |
+| Interval end (new) | 27 days | **0** | - | **PASS** | lag 3, -0.113 | -0.38 |
+
+- With the 0.1 floor every run passes; the floored graph is bz_min -> kp alone (lag 1 when start-joined, lag 3 when
+  end-joined).
+- End-joined, bz_min -> kp is found at lags 1 to 6 (lag 2 -0.074, lag 3 -0.111, lag 4 -0.048).
+
+**What it means:** the reverse edges were made by the Kp timing, not by autocorrelation or common mode: removing the
+look-ahead removes all of them, and a 27-day detrend changes nothing either way. EXP-006's interpretation is
+corrected here; its PASS with the floor stands. The coupling is still found with the right sign, but weaker and later
+(lag 3), because each hour now sees only a Kp whose interval has ended. Results built on start-stamped matrices
+(EXP-005 to EXP-007, and saved graphs) carry the look-ahead.
+
+**What it does not show:** plasma variables (speed, density, Ey), which come with DEC-034's corpus; that PCMCI finds
+causes in spacecraft telemetry (no labelled causal data exists for that).
+
+---
+
 ## EXP-026: NOAA's own DSCOVR files, read by ChronoScope: how much there is and whether it behaves like CDAWeb's
 
 **Date:** 2026-12-18
