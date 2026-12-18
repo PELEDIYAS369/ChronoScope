@@ -11,6 +11,61 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-026: NOAA's own DSCOVR files, read by ChronoScope: how much there is and whether it behaves like CDAWeb's
+
+**Date:** 2026-12-18
+**Status:** COMPLETE. An engineering check on real data (board task t10), no pass bar. It found and fixed one reader bug.
+
+**Question:** DEC-006 left plasma after 2019-06-27 (where CDAWeb's DSCOVR_H1_FC stops) to NOAA's archive. Where can
+ChronoScope still get NOAA's Level 2 one-minute files, how complete are they, and do the rows ChronoScope's new reader
+(`ingestion/ncei_dscovr.py`, DEC-034) writes look like the data they extend?
+
+**Data:** NOAA's daily DSCOVR files (f1m = Faraday cup plasma, m1m = magnetometer, netCDF3) from NASA's Solar Data Base
+mirrors; NCEI's own listing now redirects to a browser app with no plain listing. GFZ Potsdam's definitive Kp. Run on
+GitHub's runners (`.github/workflows/space-weather.yml`, `scripts/space_weather_check.py`): the sandbox reaches neither.
+
+**Method:** (1) every monthly listing from July 2016: days with a file per product, gzipped files, failed downloads;
+(2) two days a month with both files (230 days, 460 files) through the corpus writer: NOAA's own flags, then rows kept or
+dropped by each gate; an hourly matrix from those days joined with GFZ Kp, compared before and after 2019-06-27;
+(3) one f1m day a year: per plasma variable, fill count, NOAA's published valid range, and minutes that range blanks.
+
+**Results** (runs 50228220131 and 50229081086; the second is after the fix below):
+
+| | 2016 | 2017 | 2018 | 2019 | 2020 | 2021 | 2022 | 2023 | 2024 | 2025 | 2026 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Days with files (f1m = m1m) | 159 | 360 | 359 | 365 | 365 | 352 | 365 | 365 | 348 | 288 | 30 |
+| Plasma minutes kept, sample days (%) | 92.7 | 98.2 | 95.0 | 49.0 | 78.7 | 96.4 | 94.1 | 92.7 | 90.8 | 59.7 | 22.3 |
+| Field minutes kept, sample days (%) | 99.6 | 98.9 | 95.5 | 51.0 | 80.4 | 98.1 | 95.4 | 97.9 | 94.1 | 68.9 | 48.9 |
+| f1m minutes NOAA marks "error" (%) | 0 | 0 | 0 | 0 | 0 | 0.7 | 1.2 | 4.8 | 2.9 | 5.0 | 24.7 |
+
+- Files run from 2016-07-26 to 2026-01-30 (3,356 days each product); nothing from February 2026 on. Short months
+  include 2021-10 (18 days), 2024-09 (22), 2025-02 (20), 2025-06 (23), 2025-08 (13), 2025-09 (2), 2025-12 (16). No file
+  was gzipped. 4 of 460 downloads failed on one mirror; the reader now tries the same file on the others.
+- Most dropped minutes are NOAA's fill: 49% in 2019 and 20% in 2020 (DSCOVR's safe hold, 2019-06-27 to early March
+  2020), 31 to 35% in 2025. The magnetometer's minutes are almost all marked normal; the plasma's "error" share grows
+  from 2021 and is a quarter of January 2026's sample.
+- **Reader bug found and fixed.** In the first run the corpus writer kept **0%** of 2016-2018 plasma (all dropped as
+  fill). The per-variable check showed why: NOAA's files up to mid-2019 give proton_vx/vy/vz_gse the bulk speed's
+  valid range (189 to 1111 km/s; 169 to 1516 in 2016), so every negative vx minute was masked. From mid-2019 the range
+  is -1111 to 1111. Vector components are now checked by size when the published range sits above zero (unit tests
+  for both layouts); 2016-2018 kept rose to 93-98%.
+- Physics check (hourly, sample days, GFZ Kp):
+
+| | Hours with field | Hours with plasma | corr(Bz min, Kp) | corr(Ey, Kp) | Median speed | Median density |
+|---|---|---|---|---|---|---|
+| Before 2019-06-27 | 1,689 | 1,674 | -0.553 | 0.398 | 416 km/s | 6.9 /cc |
+| After 2019-06-27 | 3,136 | 3,089 | -0.499 | 0.459 | 435 km/s | 7.0 /cc |
+
+**What it means:** NOAA's files can fill DEC-006's plasma gap from 2019-06-27 to 2026-01-30, minus the safe hold and a
+thin 2025, and the rows behave like the earlier data (same sign and size of the Kp coupling, similar medians).
+Without the per-variable check, `--source ncei` would have silently built a corpus with no 2016-2018 plasma.
+
+**What it does not show:** that NOAA's 1-minute averages equal CDAWeb's 1-second H1 samples minute by minute (CDAWeb is
+unreachable from the runners, so no side-by-side was possible); anything after January 2026 (no definitive files on
+the mirrors; SWPC stopped processing DSCOVR on 2026-06-30, and SOLAR-1's archive location is not known yet).
+
+---
+
 ## EXP-025: A "heads-up" feed: does a rolling, shape-aware detector find events a tuned threshold misses, within an alert budget?
 
 **Date:** 2026-12-12

@@ -6,6 +6,64 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-034: Space-weather data after DSCOVR: NOAA's daily files from NASA's mirrors, SWPC's new real-time files
+
+**Date:** 2026-12-18
+
+**Status:** Accepted (board tasks t10, t11, t13; the live feed fix was found while doing them)
+
+**Context:**
+- DEC-006 deferred plasma after 2019-06-27 (where CDAWeb's DSCOVR_H1_FC stops) to NOAA NCEI. NCEI's old folder
+  listing (ngdc.noaa.gov/dscovr/data/) now redirects to NOAA's new cloud archive, a browser app with no plain listing.
+  NASA's Solar Data Base mirrors the same NOAA Level 2 files (f1m plasma, m1m field, one netCDF3 file a day) on four
+  hosts, July 2016 to January 2026 (EXP-026).
+- NOAA's space weather centre (SWPC) stopped processing DSCOVR on 2026-06-30. Its old products/solar-wind/*.json files
+  (plasma-7-day, mag-7-day, plasma-2-hour) answer 404, so ChronoScope's live readers (the controller's default, the
+  dashboard, the demos) fetched nothing. Real-time solar wind is now in json/rtsw/: one row per minute per spacecraft,
+  SOLAR1 marked active, ACE and IMAP as backups, about the last 24 hours.
+- CDAWeb's HAPI answers status 1201 ("no data for the time range") for recent days; the reader warned on its header
+  lines as if they were broken rows (t11).
+- t13 asked for CelesTrak orbits joined to the storm corpus.
+
+**Decision:**
+- `NCEIDscovrIngester` reads NOAA's f1m/m1m files from the SDB mirrors (newest file per day), keeps minutes with
+  overall_quality 0 only, masks fill and out-of-range values, and writes the same keys as the CDAWeb packets (thermal
+  speed derived as sqrt(2kT/m_p), CDAWeb's convention). NOAA's files up to mid-2019 give the velocity components the
+  bulk speed's positive range (189 to 1111 km/s), which blanked every negative vx and so all 2016-2019 plasma
+  (EXP-026); a vector component is therefore checked by size when its published range sits above zero. A download
+  that fails on one mirror is tried on the others. The backfill gets `--post-2019-plasma ncei` (CDAWeb as before,
+  NOAA plasma after the H1_FC end) and `--source ncei` (both instruments from NOAA's 1-minute files). The default stays
+  CDAWeb, so existing corpora rebuild the same way.
+- The live "dscovr" feed reads SWPC's json/rtsw files and keeps the spacecraft SWPC marks active, naming it in each
+  packet's `source_spacecraft` (SOLAR1 today). Its class name and DSCOVR spacecraft id stay, so stored sessions and
+  dashboards keep working; the dashboard calls it "L1 monitor". The ACE reader keeps ACE's own rows (before, it read
+  the blended feed, whatever spacecraft SWPC used). Rows with a missing value or a bad quality flag are left out
+  instead of becoming zeros.
+- HAPI status 1201 is skipped quietly; unreadable rows give one warning per request.
+- `corpus/orbits.py` joins CelesTrak element sets to the Kp already known at each epoch (no look-ahead) and consecutive
+  epochs to decay and storm share. A research tool: one snapshot gives no decay, so no claim rests on it yet.
+
+**Alternatives considered:**
+- *NOAA's new archive directly:* its address of record, but the bucket behind the browser app was not found; the SDB
+  mirrors serve the same files with a plain listing. Another base can be added when NOAA documents one.
+- *OMNI (merged, propagated to Earth):* a different product (time-shifted, several spacecraft), and SPDF, like CDAWeb,
+  is unreachable from both the sandbox and GitHub's runners.
+- *Rename the live feed's spacecraft id to SOLAR1 or "L1":* more exact, but it breaks stored sessions, the corpus
+  partitions and dashboards. Left for Ut to decide; `source_spacecraft` already says which instrument measured a value.
+- *Make NOAA's files the default for MAG too:* they are 1-minute averages, not CDAWeb's 1-second samples, so an hourly
+  minimum of Bz is less extreme; changing the default would change every derived matrix.
+
+**Consequences:**
+- A corpus can now have plasma from 2019-06-27 to 2026-01-31 (and, with `--source ncei`, from 2016-07-26). On EXP-026's
+  sample days 91 to 98% of plasma minutes are kept in normal years; 2019-2020 (DSCOVR's safe hold) and 2025 are thin.
+  Nothing definitive after January 2026 is on the mirrors, and DSCOVR's own data ends with SWPC's processing in
+  mid-2026; where SOLAR-1's archive will be is open.
+- Live data from July 2026 on is SOLAR-1's, not DSCOVR's: anything that compares live values with the DSCOVR-era corpus
+  compares two instruments.
+- The sandbox cannot reach the SDB mirrors or GFZ; checks on real files run in GitHub Actions (space-weather.yml).
+
+---
+
 ## DEC-033: Call the data ESA-AD and OPSSAT-AD, and cite the dataset papers
 
 **Date:** 2026-12-14
