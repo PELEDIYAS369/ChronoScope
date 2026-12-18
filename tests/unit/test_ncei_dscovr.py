@@ -2,7 +2,7 @@
 
 import gzip
 import io
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from unittest.mock import MagicMock
 
 import numpy as np
@@ -26,11 +26,12 @@ BASE = "https://mirror.example/dscovr/{y:04d}/{m:02d}/"
 FILL = -99999.0
 
 
-def f1m_bytes(day: date, *, gz: bool = False) -> bytes:
+def f1m_bytes(day: date, *, gz: bool = False, component_range: tuple[float, float] | None = None) -> bytes:
     """A small f1m-like netCDF3 file: 4 minutes, one fill value, one suspect minute.
 
     Laid out like NOAA's real files (EXP-026): fill is the ``missing_value`` attribute, plus valid_min/max,
-    and ``overall_quality`` is int8 (0 normal, 1 suspect, 2 error)."""
+    and ``overall_quality`` is int8 (0 normal, 1 suspect, 2 error). ``component_range`` sets valid_min/max
+    on the velocity components, as NOAA's files do (2016-2019: the speed's range; later: -1111 to 1111)."""
     buf = io.BytesIO()
     nc = netcdf_file(buf, "w", version=2)
     nc.createDimension("time", 4)
@@ -47,6 +48,10 @@ def f1m_bytes(day: date, *, gz: bool = False) -> bytes:
         v[:] = vals
     nc.variables["proton_density"].valid_min = np.float32(1.0)
     nc.variables["proton_density"].valid_max = np.float32(100.0)
+    if component_range is not None:
+        for name in ("proton_vx_gse", "proton_vy_gse", "proton_vz_gse"):
+            nc.variables[name].valid_min = np.float32(component_range[0])
+            nc.variables[name].valid_max = np.float32(component_range[1])
     q = nc.createVariable("overall_quality", "i1", ("time",))
     q[:] = [0, 0, 0, 1]
     nc.flush()
@@ -143,6 +148,19 @@ class TestNetcdf:
         with pytest.raises(PacketParseError):
             decode_times(NcVariable(np.array([0.0]), {"units": "fortnights since 2020-01-01"}))
 
+    def test_signed_component_with_the_speed_range_keeps_negative_values(self):
+        # NOAA's 2016-2019 f1m files put the bulk speed's range on proton_vx/vy/vz_gse (EXP-026)
+        var = NcVariable(np.array([-420.0, 12.5, FILL, -1200.0, 1500.0]),
+                         {"valid_min": 189.0, "valid_max": 1111.0, "missing_value": FILL})
+        assert np.isnan(masked(var, 5)[:2]).all()  # the range as written blanks real components
+        out = masked(var, 5, signed=True)
+        assert out[0] == -420.0 and out[1] == 12.5
+        assert np.isnan(out[2:]).all()  # fill, and sizes beyond 1111 km/s
+        # a range that already allows negative values is applied as written
+        sym = NcVariable(np.array([-420.0, -1200.0]), {"valid_min": -1111.0, "valid_max": 1111.0})
+        out = masked(sym, 2, signed=True)
+        assert out[0] == -420.0 and np.isnan(out[1])
+
 
 class TestIngester:
     def _ingester(self, products=("f1m", "m1m")):
@@ -180,6 +198,21 @@ class TestIngester:
         assert reports["plasma"].rows_written == 4
         assert reports["plasma"].rows_dropped_fill == 2 and reports["plasma"].rows_dropped_dqf == 2
         assert reports["mag"].rows_written == 2
+
+    @pytest.mark.parametrize("component_range", [(189.0, 1111.0), (169.0, 1516.0), (-1111.0, 1111.0)])
+    def test_files_from_every_year_keep_their_plasma(self, tmp_path, component_range):
+        """2016-2019 files carry the speed's range on the velocity components; later ones -1111 to 1111."""
+        listing_url = BASE.format(y=2017, m=6)
+        name = "oe_f1m_dscovr_s20170615000000_e20170615235959_p20170617042517_pub.nc"
+        files = {listing_url + name: f1m_bytes(date(2017, 6, 15), component_range=component_range)}
+        listing = f'<html><head><title>Index of /dscovr/2017/06</title></head><a href="{name}">f</a></html>'
+        ing = NCEIDscovrIngester(("f1m",), bases=(BASE,), session=fake_session(files, {listing_url: listing}))
+        start = datetime(2017, 6, 15, tzinfo=timezone.utc)
+        packets = list(ing.fetch_packets(SPACECRAFT_DSCOVR, start, start + timedelta(days=1)))
+        assert packets[0].parameters["vx_gse_km_s"] == pytest.approx(-419.0)
+        report = write_partitioned_parquet(packets, tmp_path)["plasma"]
+        assert report.rows_written == 2  # 1 fill (density) and 1 suspect minute dropped, as in a 2022 file
+        assert report.rows_dropped_fill == 1
 
     def test_listing_is_fetched_once_per_month(self):
         ing, session = self._ingester(("f1m",))

@@ -180,8 +180,16 @@ def decode_times(var: NcVariable) -> list[datetime]:
     return [epoch + timedelta(seconds=float(v) * scale) for v in values]
 
 
-def masked(var: NcVariable | None, n: int) -> np.ndarray:
-    """A variable as float64 with fill/missing values and out-of-range values set to NaN."""
+def masked(var: NcVariable | None, n: int, *, signed: bool = False) -> np.ndarray:
+    """A variable as float64 with fill/missing values and out-of-range values set to NaN.
+
+    ``signed`` marks a vector component (GSE velocity or field), which is negative as often as not.
+    NOAA's f1m files up to 2019 carry the bulk speed's range (189 to 1111 km/s, or 169 to 1516 in 2016)
+    as valid_min/valid_max of proton_vx/vy/vz_gse, so applying it as written would blank every minute of
+    the sunward-negative vx and all 2016-2019 plasma with it (EXP-026). When such a range sits wholly
+    above zero, a signed component is checked by size only: |value| <= the larger end of the range.
+    A range that already allows negative values (from mid-2019 on: -1111 to 1111) is applied as written.
+    """
     if var is None:
         return np.full(n, np.nan)
     arr = np.asarray(var.data, dtype="float64").ravel().copy()
@@ -191,12 +199,20 @@ def masked(var: NcVariable | None, n: int) -> np.ndarray:
             continue
         for f in np.atleast_1d(np.asarray(fill, dtype="float64")):
             arr[arr == f] = np.nan
-    lo, hi = var.attrs.get("valid_min"), var.attrs.get("valid_max")
+    lo, hi = _attr_float(var, "valid_min"), _attr_float(var, "valid_max")
+    if signed and lo is not None and lo > 0:
+        bound = max(abs(lo), abs(hi)) if hi is not None else abs(lo)
+        lo, hi = -bound, bound
     if lo is not None:
-        arr[arr < float(np.asarray(lo).ravel()[0])] = np.nan
+        arr[arr < lo] = np.nan
     if hi is not None:
-        arr[arr > float(np.asarray(hi).ravel()[0])] = np.nan
+        arr[arr > hi] = np.nan
     return arr
+
+
+def _attr_float(var: NcVariable, key: str) -> float | None:
+    value = var.attrs.get(key)
+    return None if value is None else float(np.asarray(value).ravel()[0])
 
 
 def _pick(variables: dict[str, NcVariable], *names: str) -> NcVariable | None:
@@ -213,9 +229,9 @@ def plasma_rows(variables: dict[str, NcVariable]) -> list[dict]:
     density = masked(_pick(variables, "proton_density"), n)
     speed = masked(_pick(variables, "proton_speed"), n)
     temp = masked(_pick(variables, "proton_temperature"), n)
-    vx = masked(_pick(variables, "proton_vx_gse"), n)
-    vy = masked(_pick(variables, "proton_vy_gse"), n)
-    vz = masked(_pick(variables, "proton_vz_gse"), n)
+    vx = masked(_pick(variables, "proton_vx_gse"), n, signed=True)
+    vy = masked(_pick(variables, "proton_vy_gse"), n, signed=True)
+    vz = masked(_pick(variables, "proton_vz_gse"), n, signed=True)
     if np.isnan(speed).all() and not np.isnan(vx).all():
         speed = np.sqrt(vx ** 2 + vy ** 2 + vz ** 2)
     quality = masked(_pick(variables, "overall_quality"), n)
@@ -242,9 +258,9 @@ def magnetic_rows(variables: dict[str, NcVariable]) -> list[dict]:
     """One dict per minute in an m1m file, keyed like the CDAWeb MAG packets (GSE components)."""
     times = decode_times(variables["time"])
     n = len(times)
-    bx = masked(_pick(variables, "bx_gse"), n)
-    by = masked(_pick(variables, "by_gse"), n)
-    bz = masked(_pick(variables, "bz_gse"), n)
+    bx = masked(_pick(variables, "bx_gse"), n, signed=True)
+    by = masked(_pick(variables, "by_gse"), n, signed=True)
+    bz = masked(_pick(variables, "bz_gse"), n, signed=True)
     bt = masked(_pick(variables, "bt"), n)
     if np.isnan(bt).all() and not np.isnan(bx).all():
         bt = np.sqrt(bx ** 2 + by ** 2 + bz ** 2)

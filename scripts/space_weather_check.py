@@ -252,9 +252,11 @@ def fields(args) -> int:
                 continue
             raw = np.asarray(v[k].data, dtype="float64").ravel()
             fill = v[k].attrs.get("missing_value", v[k].attrs.get("_FillValue"))
-            good = masked(v[k], len(raw))
+            as_written = masked(v[k], len(raw))
+            in_reader = masked(v[k], len(raw), signed=k.startswith("proton_v"))
             out[k] = {"fill": int((raw == fill).sum()) if fill is not None else None,
-                      "nan_after_mask": int(np.isnan(good).sum()), "n": int(len(raw)),
+                      "nan_range_as_written": int(np.isnan(as_written).sum()),
+                      "nan_in_reader": int(np.isnan(in_reader).sum()), "n": int(len(raw)),
                       "min": float(np.nanmin(raw)) if len(raw) else None,
                       "max": float(np.nanmax(raw)) if len(raw) else None,
                       "valid": [v[k].attrs.get("valid_min"), v[k].attrs.get("valid_max")]}
