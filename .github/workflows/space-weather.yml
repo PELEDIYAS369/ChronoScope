@@ -24,9 +24,14 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install . h5py
-      - name: HAPI no-data responses
-        run: python scripts/space_weather_probe.py hapi
       - name: DSCOVR 1-minute files
+        timeout-minutes: 8
         run: python scripts/space_weather_probe.py files
       - name: GFZ Kp
+        if: always()
+        timeout-minutes: 3
         run: python scripts/space_weather_probe.py gfz
+      - name: HAPI no-data responses
+        if: always()
+        timeout-minutes: 8
+        run: python scripts/space_weather_probe.py hapi

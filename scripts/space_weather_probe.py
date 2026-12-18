@@ -41,7 +41,7 @@ def note(title: str, payload) -> None:
 def hapi_probe() -> None:
     out = {}
     try:
-        info = requests.get(f"{HAPI}/info", params={"id": "DSCOVR_H0_MAG"}, headers=UA, timeout=60)
+        info = requests.get(f"{HAPI}/info", params={"id": "DSCOVR_H0_MAG"}, headers=UA, timeout=(15, 45))
         meta = info.json()
         out["info"] = {"http": info.status_code, "startDate": meta.get("startDate"), "stopDate": meta.get("stopDate")}
         stop = datetime.fromisoformat(meta["stopDate"].replace("Z", "+00:00"))
@@ -55,8 +55,9 @@ def hapi_probe() -> None:
         "before_start": (datetime(2015, 2, 1, tzinfo=timezone.utc), datetime(2015, 2, 1, 0, 10, tzinfo=timezone.utc)),
     }
     for name, (a, b) in cases.items():
+        print(f"HAPI {name}: {a} .. {b}", flush=True)
         try:
-            r = requests.get(f"{HAPI}/data", headers=UA, timeout=120, params={
+            r = requests.get(f"{HAPI}/data", headers=UA, timeout=(15, 90), params={
                 "id": "DSCOVR_H0_MAG", "time.min": a.strftime("%Y-%m-%dT%H:%M:%SZ"),
                 "time.max": b.strftime("%Y-%m-%dT%H:%M:%SZ"), "format": "csv"})
             out[name] = {"range": [str(a), str(b)], "http": r.status_code, "content_type": r.headers.get("content-type"),
@@ -70,8 +71,9 @@ def listing(y: int, m: int) -> tuple[str | None, list[tuple[str, str, str, str]]
     found = {}
     for tmpl in MIRRORS:
         url = tmpl.format(y=y, m=m)
+        print(f"listing {url}", flush=True)
         try:
-            r = requests.get(url, headers=UA, timeout=60, allow_redirects=True)
+            r = requests.get(url, headers=UA, timeout=(15, 45), allow_redirects=True)
             files = [(mm.group(1), mm.group(3), mm.group(4), mm.group(5)) for mm in FILE_RE.finditer(r.text)]
             found[url] = {"http": r.status_code, "final_url": r.url, "files": len(files),
                           "f1m": sum(f[1] == "f1m" for f in files), "m1m": sum(f[1] == "m1m" for f in files),
@@ -81,7 +83,7 @@ def listing(y: int, m: int) -> tuple[str | None, list[tuple[str, str, str, str]]
     note(f"DSCOVR file listings {y}-{m:02d}", found)
     for url, v in found.items():
         if v.get("files"):
-            r = requests.get(url, headers=UA, timeout=60)
+            r = requests.get(url, headers=UA, timeout=(15, 45))
             files = [(mm.group(1), mm.group(3), mm.group(4), mm.group(5)) for mm in FILE_RE.finditer(r.text)]
             return url, files
     return None, []
@@ -138,7 +140,7 @@ def files_probe() -> None:
             href = pick[0][0]
             url = href if href.startswith("http") else base + href.split("/")[-1]
             try:
-                r = requests.get(url, headers=UA, timeout=120)
+                r = requests.get(url, headers=UA, timeout=(15, 90))
                 r.raise_for_status()
                 d = describe(r.content, url)
                 vars_ = d.pop("vars", {})
@@ -153,7 +155,7 @@ def files_probe() -> None:
 
 def gfz_probe() -> None:
     try:
-        r = requests.get("https://kp.gfz.de/app/json/", headers=UA, timeout=60, params={
+        r = requests.get("https://kp.gfz.de/app/json/", headers=UA, timeout=(15, 45), params={
             "start": "2022-02-03T00:00:00Z", "end": "2022-02-04T23:59:59Z", "index": "Kp", "status": "def"})
         note("GFZ Kp reachable", {"http": r.status_code, "body_start": r.text[:200]})
     except Exception as e:  # noqa: BLE001
