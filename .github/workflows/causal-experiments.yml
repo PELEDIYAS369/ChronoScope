@@ -5,6 +5,8 @@ name: causal experiments
 # cannot reach. Results are printed as annotations, readable on the check run without signing in.
 on:
   workflow_dispatch:
+  push:
+    branches: [feat/causal-audit-api]  # until the PR exists; remove before merging
   pull_request:
     paths:
       - scripts/kp_timing_experiment.py
