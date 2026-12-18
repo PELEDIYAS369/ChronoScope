@@ -1,0 +1,105 @@
+# Template for a CubeSat's housekeeping telemetry: what to send ChronoScope, and how to describe it.
+# Copy this file next to your data, keep the channels your satellite has, rename them to your own column
+# names, and delete the rest. Nothing is required: ChronoScope ranks whatever channels you send. These are
+# the channels anomaly investigations on small satellites most often end up reading.
+#
+# The data: one CSV (or Parquet) file or many, one row per time, one column per channel, e.g.
+#   time_utc,batt_voltage,batt_current,batt_temp,...,eps_mode,adcs_mode,radio_mode,obc_mode
+#   2026-03-01T12:00:00Z,7.62,-0.31,11.8,...,NOMINAL,SUN_POINTING,RX,NOMINAL
+# Send raw values at the rate you downlink them (gaps are fine), keep names stable over time, and send
+# months of history if you have it: about 5 days is the minimum (docs/PILOT_QUICKSTART.md, section 3).
+name: MyCubeSat
+source:
+  type: csv                 # or parquet; see the quick start for databases, Yamcs, CCSDS and streams
+  path: housekeeping/*.csv  # a file, a folder or a pattern
+  layout: wide              # one column per channel; use "long" for one row per sample (name, value)
+  time_column: time_utc
+  timezone: UTC             # used for times written without an offset
+channels:
+  include: ["*"]
+  units:
+    # power (EPS)
+    batt_voltage: V
+    batt_current: A          # positive while charging, negative while discharging
+    batt_temp: degC
+    batt_soc: percent        # state of charge, if the EPS reports it
+    solar_current_px: A      # one channel per panel or string: +X, -X, +Y, -Y, +Z, -Z
+    solar_current_mx: A
+    solar_current_py: A
+    solar_current_my: A
+    bus_3v3_current: A
+    bus_5v_current: A
+    # attitude (ADCS)
+    gyro_x: deg/s
+    gyro_y: deg/s
+    gyro_z: deg/s
+    mag_x: uT
+    mag_y: uT
+    mag_z: uT
+    sun_angle: deg           # angle between the sun and the panel or sensor axis
+    wheel_speed_x: rpm       # only with reaction wheels
+    magnetorquer_x: percent  # duty cycle
+    adcs_temp: degC
+    # comms
+    rssi: dBm                # received signal strength of the last uplink
+    tx_power: dBm
+    radio_temp: degC
+    frames_rx_ok: count
+    frames_rx_bad: count
+    # computer (OBC)
+    obc_temp: degC
+    obc_voltage: V
+    reset_count: count       # also used by "pilot storm" (section 7)
+    uptime_s: s              # time since the last reset
+    storage_free: percent
+    # thermal (structure)
+    panel_temp_px: degC
+    panel_temp_mx: degC
+  # Modes stored as numbers (0, 1, 2...) are status channels, not measurements. Text values such as
+  # NOMINAL/SAFE are recognised by themselves and need no entry here.
+  status: [eps_mode, adcs_mode, radio_mode, obc_mode]
+  # Subsystems, so that a report counts unusual channels per subsystem (a hint, not validated).
+  groups:
+    batt_voltage: power
+    batt_current: power
+    batt_temp: power
+    batt_soc: power
+    solar_current_px: power
+    solar_current_mx: power
+    solar_current_py: power
+    solar_current_my: power
+    bus_3v3_current: power
+    bus_5v_current: power
+    eps_mode: power
+    gyro_x: attitude
+    gyro_y: attitude
+    gyro_z: attitude
+    mag_x: attitude
+    mag_y: attitude
+    mag_z: attitude
+    sun_angle: attitude
+    wheel_speed_x: attitude
+    magnetorquer_x: attitude
+    adcs_temp: attitude
+    adcs_mode: attitude
+    rssi: comms
+    tx_power: comms
+    radio_temp: comms
+    frames_rx_ok: comms
+    frames_rx_bad: comms
+    radio_mode: comms
+    obc_temp: computer
+    obc_voltage: computer
+    reset_count: computer
+    uptime_s: computer
+    storage_free: computer
+    obc_mode: computer
+    panel_temp_px: thermal
+    panel_temp_mx: thermal
+  # Your own operating limits, if you have them; used only by live mode's unvalidated alerts.
+  limits: {batt_voltage: [6.8, 8.4], batt_temp: [0, 45]}
+# A log of sent telecommands lets reports say whether an unusual command came just before (optional):
+# commands: {path: commands.csv, time_column: time_utc, name_column: command}
+# Past problems, so that they do not count as normal behaviour:
+# known_events:
+#   - {start: 2026-01-10T03:00:00Z, end: 2026-01-10T05:00:00Z}
