@@ -86,11 +86,11 @@ def coverage(_args) -> int:
         length = (date(y + (m == 12), m % 12 + 1, 1) - date(y, m, 1)).days
         if len(v["f1m"]) < length or len(v["m1m"]) < length:
             gaps[f"{y}-{m:02d}"] = [len(v["f1m"]), len(v["m1m"]), length]
-    note("Days with files per year (f1m plasma, m1m field)", dict(sorted(per_year.items())))
+    note("Days with files per year (f1m plasma and m1m field)", dict(sorted(per_year.items())))
     note("First and last day with files", {"f1m": [min(days_f, default=None), max(days_f, default=None)],
                                            "m1m": [min(days_m, default=None), max(days_m, default=None)],
                                            "f1m_days": len(days_f), "m1m_days": len(days_m)})
-    note("Months not complete [f1m days, m1m days, days in month]", gaps)
+    note("Months not complete [f1m days / m1m days / days in month]", gaps)
     if errors:
         note("Months no mirror answered", errors)
     gzipped = sum(f.url.endswith(".gz") for v in months.values() if "error" not in v for f in v["f1m"] + v["m1m"])
@@ -167,7 +167,7 @@ def sample(args) -> int:
                 continue
             rows[year] = {"minutes": g["minutes"], **{k: round(100 * c / g["minutes"], 2) for k, c in g.items()
                                                        if k != "minutes"}}
-        note(f"NOAA flags on sample days, % of minutes: {product}", rows)
+        note(f"NOAA flags on sample days in percent of minutes: {product}", rows)
 
     work = Path(args.work or tempfile.mkdtemp(prefix="exp026-"))
     gates: dict[tuple[int, str], dict] = defaultdict(lambda: defaultdict(int))
@@ -228,6 +228,42 @@ def sample(args) -> int:
     return 0
 
 
+def fields(args) -> int:
+    """Per plasma variable on a few days: how many minutes are fill, out of range, or left after masking."""
+    import numpy as np
+
+    from src.chronoscope.ingestion.ncei_dscovr import masked, plasma_rows, read_netcdf
+
+    ing = NCEIDscovrIngester(("f1m",), timeout_seconds=90, cache_dir=Path(args.cache))
+    keys = ("proton_density", "proton_speed", "proton_temperature", "proton_vx_gse", "proton_vy_gse",
+            "proton_vz_gse", "overall_quality")
+    for text in args.days:
+        d = date.fromisoformat(text)
+        start = datetime(d.year, d.month, d.day, tzinfo=timezone.utc)
+        files = ing.files_for("f1m", start, start + timedelta(days=1))
+        if not files:
+            note(f"f1m fields {d}", "no file")
+            continue
+        v = read_netcdf(ing.download(files[0]))
+        out = {"file": files[0].url.rsplit("/", 1)[-1], "variables": len(v)}
+        for k in keys:
+            if k not in v:
+                out[k] = "absent"
+                continue
+            raw = np.asarray(v[k].data, dtype="float64").ravel()
+            fill = v[k].attrs.get("missing_value", v[k].attrs.get("_FillValue"))
+            good = masked(v[k], len(raw))
+            out[k] = {"fill": int((raw == fill).sum()) if fill is not None else None,
+                      "nan_after_mask": int(np.isnan(good).sum()), "n": int(len(raw)),
+                      "min": float(np.nanmin(raw)) if len(raw) else None,
+                      "max": float(np.nanmax(raw)) if len(raw) else None,
+                      "valid": [v[k].attrs.get("valid_min"), v[k].attrs.get("valid_max")]}
+        rows = plasma_rows(v)
+        out["rows_with_any_nan"] = sum(any(isinstance(x, float) and x != x for x in r.values()) for r in rows)
+        note(f"f1m fields {d}", out)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -236,8 +272,11 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--cache", default=".cache/ncei")
     s.add_argument("--work", default=None)
     s.add_argument("--per-month", type=int, default=2)
+    f = sub.add_parser("fields")
+    f.add_argument("--cache", default=".cache/ncei")
+    f.add_argument("days", nargs="+", help="YYYY-MM-DD")
     a = ap.parse_args(argv)
-    return {"coverage": coverage, "sample": sample}[a.cmd](a)
+    return {"coverage": coverage, "sample": sample, "fields": fields}[a.cmd](a)
 
 
 if __name__ == "__main__":

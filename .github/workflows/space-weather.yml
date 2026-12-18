@@ -31,3 +31,7 @@ jobs:
         if: always()
         timeout-minutes: 30
         run: python scripts/space_weather_check.py sample --cache "$RUNNER_TEMP/ncei" --work "$RUNNER_TEMP/exp026"
+      - name: Plasma variables on one day a year (fill and range)
+        if: always()
+        timeout-minutes: 10
+        run: python scripts/space_weather_check.py fields --cache "$RUNNER_TEMP/ncei" 2016-08-15 2017-06-15 2018-06-15 2019-05-15 2020-06-15 2022-06-15 2024-06-15
