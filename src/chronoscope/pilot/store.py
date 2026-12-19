@@ -4,12 +4,16 @@ Telemetry store: one Parquet file per channel (timestamp, value, text) and a met
 ``value`` is the sample as a number, ``text`` the original word when it is not one. A channel
 is numeric if at least 99% of its samples are numbers, otherwise a status channel, unless the
 mapping file says. New samples replace old ones with the same timestamp.
+
+One process writes a store at a time (``Store.writer``); any number may read it meanwhile, because
+every file is replaced in one step.
 """
 
 from __future__ import annotations
 
 import json
 import os
+from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
@@ -18,6 +22,24 @@ import pandas as pd
 from src.chronoscope.pilot.config import PilotConfig, PilotError
 
 NUMERIC_SHARE = 0.99
+LOCK_FILE = "writer.lock"
+
+
+def _try_lock(fh) -> bool:
+    """An exclusive lock on the open file, without waiting. The system drops it when the process ends."""
+    try:
+        if os.name == "nt":
+            import msvcrt
+
+            fh.seek(0)
+            msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return False
+    return True
 
 
 def split_values(s: pd.Series) -> pd.DataFrame:
@@ -53,6 +75,25 @@ class Store:
             raise PilotError(f"no telemetry store at {self.root}; run 'pilot ingest' first")
 
     # -- writing ------------------------------------------------------------- #
+
+    @contextmanager
+    def writer(self):
+        """
+        Hold the store for writing, for one ``pilot ingest`` or ``pilot watch``.
+
+        Two writers would each rewrite a channel's file from what they had read, and the samples of one
+        could be lost without a word, so a second writer is refused. Readers (rank, report, fleet,
+        package) need no lock. The lock ends with the process, so a crash never leaves the store locked.
+        """
+        fh = open(self.root / LOCK_FILE, "a+b")
+        if not _try_lock(fh):
+            fh.close()
+            raise PilotError(f"another 'pilot watch' or 'pilot ingest' is writing {self.root}; stop it first "
+                             "(one writer per store; reports, ranks and the fleet view may run meanwhile)")
+        try:
+            yield self
+        finally:
+            fh.close()  # closing releases the lock
 
     def configure(self, cfg: PilotConfig) -> None:
         for k in ("name", "units", "status", "numeric", "limits", "groups", "known_events"):

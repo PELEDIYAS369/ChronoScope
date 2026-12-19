@@ -10,8 +10,9 @@ annotation, a Yamcs event. Set in the mapping file:
       - {type: grafana, url: https://grafana.example.org, token_env: GRAFANA_TOKEN}
       - {type: yamcs, url: https://yamcs.example.org, instance: myproject, token_env: YAMCS_TOKEN}
 
-``pilot watch`` sends a message when it writes (or rewrites) a report. A message that cannot be delivered
-waits in STORE/notify_queue.json and is tried again every round, for up to a day.
+``pilot watch`` sends a message when it writes (or rewrites) a report. A message that cannot be delivered,
+whatever the reason, waits in STORE/notify_queue.json and is tried again every round, for up to a day;
+messages already delivered are never sent again because a later one failed.
 
 Every message says what the ranking is: channels that behaved unusually, not the cause. Webhook messages
 carry an HMAC-SHA256 signature of the body (header X-ChronoScope-Signature: sha256=...) when secret_env is set.
@@ -35,6 +36,7 @@ from urllib.parse import quote, urlparse
 import pandas as pd
 
 from src.chronoscope.pilot.config import PilotError
+from src.chronoscope.pilot.state import append_line, read_json, write_json
 from src.chronoscope.pilot.store import Store
 
 GIVE_UP = pd.Timedelta(days=1)
@@ -238,58 +240,76 @@ def _queue_path(store: Store) -> Path:
     return store.root / "notify_queue.json"
 
 
-def _load(store: Store) -> list[dict]:
-    p = _queue_path(store)
-    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else []
+def _load(store: Store, log=print) -> list[dict]:
+    return read_json(_queue_path(store), [], log)
 
 
 def _save(store: Store, q: list[dict]) -> None:
-    p = _queue_path(store)
-    tmp = p.with_suffix(".tmp")
-    tmp.write_text(json.dumps(q, indent=1), encoding="utf-8")
-    os.replace(tmp, p)
+    write_json(_queue_path(store), q)
 
 
-def enqueue(store: Store, targets: list[dict], a: dict) -> None:
-    q = _load(store)
+def enqueue(store: Store, targets: list[dict], a: dict, log=print) -> None:
+    q = _load(store, log)
     for i, t in enumerate(targets):
         q.append({"target": i, "type": t["type"], "answer": a, "queued": a["sent_at"], "tries": 0})
     _save(store, q)
 
 
+def _age(job: dict) -> pd.Timedelta:
+    return pd.Timestamp.now("UTC").tz_localize(None) - pd.Timestamp(job["queued"]).tz_localize(None)
+
+
 def deliver(store: Store, targets: list[dict], session=None, log=print) -> int:
-    """Try everything waiting; returns how many were delivered."""
-    q = _load(store)
-    if not q:
+    """
+    Try everything waiting; returns how many were delivered.
+
+    Any error while sending one message (not only the expected ones) counts against that message alone:
+    it is tried again next round and given up after a day. What was delivered leaves the queue at once,
+    even if the round is interrupted, so that nobody gets the same message every minute.
+    """
+    pending = _load(store, log)
+    if not pending:
         return 0
     if session is None:
         import requests
         session = requests.Session()
     keep, sent = [], 0
-    with open(store.root / "notify.log", "a", encoding="utf-8") as logf:
-        for job in q:
-            t = targets[job["target"]] if job["target"] < len(targets) else None
-            if t is None or t["type"] != job["type"]:
-                log(f"notify: dropped a message for a target no longer in the mapping file ({job['type']})")
+    log_path = store.root / "notify.log"
+    try:
+        while pending:
+            job = pending[0]
+            try:
+                t = targets[job["target"]] if 0 <= job["target"] < len(targets) else None
+                kind, anomaly = job["type"], job["answer"]["anomaly_start"]
+                _age(job)
+            except (KeyError, TypeError, ValueError):
+                log("notify: dropped a queued message that cannot be read")
+                pending.pop(0)
+                continue
+            if t is None or t["type"] != kind:
+                log(f"notify: dropped a message for a target no longer in the mapping file ({kind})")
+                pending.pop(0)
                 continue
             name = t.get("name", t["type"])
             try:
                 SENDERS[t["type"]](t, job["answer"], session)
-                sent += 1
-                lag = pd.Timestamp.now("UTC").tz_localize(None) - pd.Timestamp(job["queued"]).tz_localize(None)
-                logf.write(json.dumps({"sent": f"{pd.Timestamp.now('UTC'):%Y-%m-%dT%H:%M:%S}Z", "to": name,
-                                       "anomaly": job["answer"]["anomaly_start"],
-                                       "queued_seconds": round(lag.total_seconds(), 1)}) + "\n")
-                log(f"notify: sent to {name}")
-            except PilotError as e:
-                job["tries"] += 1
-                age = pd.Timestamp.now("UTC").tz_localize(None) - pd.Timestamp(job["queued"]).tz_localize(None)
-                if age > GIVE_UP:
-                    log(f"notify: gave up on {name} after {job['tries']} tries: {e}")
-                    logf.write(json.dumps({"failed": name, "anomaly": job["answer"]["anomaly_start"],
-                                           "error": str(e)}) + "\n")
+            except Exception as e:  # noqa: BLE001 - whatever went wrong, only this message waits
+                err = str(e) if isinstance(e, PilotError) else f"{type(e).__name__}: {str(e)[:200]}"
+                job["tries"] = int(job.get("tries", 0)) + 1
+                if _age(job) > GIVE_UP:
+                    log(f"notify: gave up on {name} after {job['tries']} tries: {err}")
+                    append_line(log_path, json.dumps({"failed": name, "anomaly": anomaly, "error": err}))
                 else:
-                    log(f"notify: {name} failed, will retry: {e}")
+                    log(f"notify: {name} failed, will retry: {err}")
                     keep.append(job)
-    _save(store, keep)
+                pending.pop(0)
+                continue
+            pending.pop(0)
+            sent += 1
+            append_line(log_path, json.dumps({"sent": f"{pd.Timestamp.now('UTC'):%Y-%m-%dT%H:%M:%S}Z", "to": name,
+                                              "anomaly": anomaly,
+                                              "queued_seconds": round(_age(job).total_seconds(), 1)}))
+            log(f"notify: sent to {name}")
+    finally:
+        _save(store, keep + pending)
     return sent
