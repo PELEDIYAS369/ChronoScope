@@ -10,12 +10,22 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # Linux on the oldest and newest Python the package supports, and Windows and macOS,
+    # where pilot teams run it too
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, python: "3.11"}
+          - {os: ubuntu-latest, python: "3.13"}
+          - {os: windows-latest, python: "3.12"}
+          - {os: macos-latest, python: "3.12"}
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: ${{ matrix.python }}
           cache: pip
       - name: Install
         run: |
