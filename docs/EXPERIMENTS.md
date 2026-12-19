@@ -88,7 +88,8 @@ other computers.
 
 **Date:** 2026-12-19
 **Status:** IN PROGRESS. Connecting, subscribing and stopping on silence work; the feed sent nothing in any run
-(2026-12-19, 02:26 to 05:05 UTC). Saving to a published release failed on main and was changed (DEC-037). Rates
+(2026-12-19, 02:26 to 19:38 UTC). Saving to a published release failed on main and was changed, and GitHub started
+only two of the first six three-hourly scheduled runs, so the workflow is now triggered every hour (DEC-037). Rates
 and volume are still to be measured.
 
 **Question:** Can a GitHub Actions job hold a connection to ISS Live, subscribe to every public channel and record
@@ -110,11 +111,21 @@ demo's `PUIList.xml` on the runner, has 298 channels.
 | 50442400189 | 04:17-04:23 | `check`, then `record` with the silent-feed stop (5 minutes on pull requests) | Nothing; the run stopped itself, passed, and left its summary and the channel list in the draft release (`"feed_silent": true`, dispatching unfiltered, the server's maximum frequency "unlimited") |
 | 50443489174 | 04:29-04:35 | The same, on the pull request's last commit | Nothing; same result |
 | 50444944182 | 04:44-05:05 | First run on main (started by hand), to the end of the slot | Nothing for 20 minutes, so it stopped; adding its summary to the month's published prerelease failed: HTTP 422, "Cannot upload assets to an immutable release" |
+| 50450506527 | 05:45-06:05 | The same after the change to draft releases | Nothing for 20 minutes; summary and channel list saved to the month's draft |
+| 50489131059 | 12:46-13:07 | Scheduled (12:41 slot) | Nothing for 20 minutes; saved |
+| 50528870910 | 19:18-19:38 | Scheduled (18:41 slot) | Nothing for 20 minutes; saved |
+
+**Scheduled starts (cron `41 */3 * * *`, on main from 04:44 UTC):** of the six slots from 06:41 to 21:41 UTC, GitHub
+started two, 12:41 (5 minutes late) and 18:41 (37 minutes late); 06:41, 09:41, 15:41 and 21:41 never started (the
+last checked at 22:29). GitHub's documentation says scheduled runs can be delayed or dropped when Actions is busy.
 
 **What it means:**
 - The recorder's side works on GitHub's runners: the connection, the subscriptions (unfiltered dispatching was
   accepted), the stop on silence, and uploads to a draft release. A published release in this repository takes no
   files (immutable releases), so the month being recorded is now a draft and is published when the month ends.
+- GitHub's scheduler is not dependable enough for a recorder that should run around the clock: with one trigger per
+  three-hour slot, two thirds of the day would have gone unrecorded. The workflow is now triggered every hour, and a
+  run exits at once while an earlier one is still recording (DEC-037).
 - The silence is the feed's: the demo's own request got nothing either, and not even a snapshot came, so the server
   seemed to hold no recent values at all. Another project that reads the feed reports it silent from 2026-07-22 to
   2026-07-28. How long this silence lasts is not known.

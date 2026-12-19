@@ -93,16 +93,21 @@ recorded is a draft release, published when the month ends (below). The feed sen
   and asks for unfiltered dispatching so that no update is merged away (if the server refuses, it records with a
   queue and its summary says so). It writes one row per update: feed time, channel, value and status as sent, the
   raw TimeStamp, the time received, and whether the row came in the snapshot. Nothing is converted.
-- `.github/workflows/iss-live.yml` runs it every three hours (at minute 41), each run to the end of its slot plus 30
-  minutes, and adds a gzipped CSV, a summary JSON and the channel list to that month's release,
+- `.github/workflows/iss-live.yml` runs it in three-hour slots (00:41, 03:41, ... UTC), each run to the end of its
+  slot plus 30 minutes, and adds a gzipped CSV, a summary JSON and the channel list to that month's release,
   `iss-live-recordings-YYYY-MM`. The repository has immutable releases turned on, so a published release takes no
   more files: the month being recorded stays a draft, and the first run to finish in a new month publishes the
   months before it as prereleases (never marked latest), fixed from then on.
 - *Changed after the first run on main:* the first version added files to a published prerelease. That run created
   `iss-live-2026-12`, empty, and could not add its files (HTTP 422: "Cannot upload assets to an immutable
   release"). A deleted immutable release's tag name cannot be used again, hence the new name.
-- A run that connects but gets nothing at all for 20 minutes stops and leaves only its summary
-  (`"feed_silent": true`); a run that cannot connect within 5 minutes fails, so it shows on the Actions tab.
+- *Changed again the same day:* GitHub started only two of the first six three-hourly scheduled runs (EXP-028), so
+  the workflow is triggered every hour. `iss_feed.py busy` makes a run exit at once when an earlier run will still
+  be recording 45 minutes later, so one recorder runs at a time apart from the 30-minute handovers; if GitHub cannot
+  be asked, the run records anyway.
+- A scheduled run that connects but gets nothing at all for 10 minutes stops and leaves only its summary
+  (`"feed_silent": true`), and the next hourly trigger tries again; a run that cannot connect within 5 minutes
+  fails, so it shows on the Actions tab.
 - `iss_feed.py get --start --end` downloads the files that overlap a span and merges them (one row per channel, time
   and value; the first one received is kept). `examples/pilot/iss_live.yaml` reads the result with the pilot kit.
 - Pull requests that change the recorder record for 10 minutes into a draft release, `iss-live-test`.
@@ -122,7 +127,8 @@ recorded is a draft release, published when the month ends (below). The feed sen
 **Consequences:**
 - A growing, public history of real spacecraft telemetry without anomaly labels: it can show that the pipeline runs
   on a real spacecraft's channels and how often its answers are noise, not how accurate they are.
-- About 27 runner-hours a day while the feed is on (free for a public repository). GitHub's terms allow Actions for
+- About 27 runner-hours a day while the feed is on, and about 4 while it is silent (hourly runs of about 11
+  minutes), free for a public repository. GitHub's terms allow Actions for
   building and testing the project and ask that a workflow not load GitHub out of proportion to its use; a
   continuous recorder is close to that line. If it has to move, the script moves as it is.
 - GitHub turns off scheduled workflows after 60 days without activity in the repository; the workflow then has to
