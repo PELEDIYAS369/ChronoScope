@@ -12,13 +12,17 @@ records it.
 
 - `.github/workflows/iss-live.yml` runs every three hours (00:41, 03:41, ... UTC). Each run records to the end of
   its slot plus 30 minutes, so runs overlap even when GitHub starts one late.
-- Each run adds its files to the release of the month it started in, tag `iss-live-YYYY-MM`
+- Each run adds its files to the release of the month it started in, tag `iss-live-recordings-YYYY-MM`
   ([releases](https://github.com/PELEDIYAS369/ChronoScope/releases)):
   - `iss-live_<start>_<end>.csv.gz`: every update received, one row each (columns below);
   - `iss-live_<start>_<end>.json`: the run's summary: rows per channel, time with the station's signal acquired,
     spells of more than 60 s without any update, connection events, and whether the feed was silent;
   - `channels.csv`: the channel list the run subscribed to (name, discipline, description, units, coded values).
 - A run whose feed sends nothing at all for 20 minutes stops and leaves only its summary (`"feed_silent": true`).
+- This repository has immutable releases turned on: a published release can take no more files. So the month
+  being recorded is a **draft** release, which only the repository's collaborators can see, and the first run to
+  finish in a new month publishes the months before it as prereleases. From then on a month's files cannot be
+  changed or added to.
 - Pull requests that change the recorder record 10 minutes into a draft release, `iss-live-test`.
 
 ## Getting a time span
@@ -28,7 +32,8 @@ python scripts/iss_feed.py get --start 2026-12-20 --end 2026-12-27 --out example
 ```
 
 This downloads the files that overlap the span (kept in `.cache/iss-live`), and writes each update once, sorted
-by time. Overlapping runs and each run's first values repeat updates; a repeat is the same channel, `time_utc`
+by time. Reading the month still being recorded (a draft) needs `GH_TOKEN` or `GITHUB_TOKEN` set to a token with
+push access to the repository; without one, only published months are read. Overlapping runs and each run's first values repeat updates; a repeat is the same channel, `time_utc`
 and value, and the first one received is kept. `python scripts/iss_feed.py merge FILES --out OUT` does the same
 for files on disk.
 
@@ -65,7 +70,7 @@ value stamped just before New Year and received just after keeps its year.
   - Loss of signal: when the station is out of contact, values stop or repeat. `TIME_000001`'s status shows it,
     and each summary gives the share of time with the signal acquired.
   - The feed itself stops: it was silent from 2026-07-22 to 2026-07-28 according to another project that reads
-    it, and every test run on 2026-12-19 between 02:26 and 04:23 UTC got nothing at all (EXP-028).
+    it, and every run on 2026-12-19 between 02:26 and 05:05 UTC got nothing at all (EXP-028).
   - The recorder: GitHub may start a run late or skip one at busy times. The 30-minute overlap covers most
     delays; a skipped run leaves a gap of about two and a half hours.
 - **Updates, not samples.** A channel sends a row when it changes, so slow channels have few rows. Resample with

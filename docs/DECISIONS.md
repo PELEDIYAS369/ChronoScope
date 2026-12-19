@@ -10,7 +10,8 @@ Format: most recent decisions at the top.
 
 **Date:** 2026-12-19
 
-**Status:** Accepted. Recording starts once this is on main. The feed sent nothing during every test run so far
+**Status:** Accepted; on main since 2026-12-19. Changed the same day after the first run on main: the month being
+recorded is a draft release, published when the month ends (below). The feed sent nothing during every run so far
 (EXP-028).
 
 **Context:**
@@ -29,8 +30,13 @@ Format: most recent decisions at the top.
   queue and its summary says so). It writes one row per update: feed time, channel, value and status as sent, the
   raw TimeStamp, the time received, and whether the row came in the snapshot. Nothing is converted.
 - `.github/workflows/iss-live.yml` runs it every three hours (at minute 41), each run to the end of its slot plus 30
-  minutes, and adds a gzipped CSV, a summary JSON and the channel list to that month's prerelease,
-  `iss-live-YYYY-MM` (never marked latest).
+  minutes, and adds a gzipped CSV, a summary JSON and the channel list to that month's release,
+  `iss-live-recordings-YYYY-MM`. The repository has immutable releases turned on, so a published release takes no
+  more files: the month being recorded stays a draft, and the first run to finish in a new month publishes the
+  months before it as prereleases (never marked latest), fixed from then on.
+- *Changed after the first run on main:* the first version added files to a published prerelease. That run created
+  `iss-live-2026-12`, empty, and could not add its files (HTTP 422: "Cannot upload assets to an immutable
+  release"). A deleted immutable release's tag name cannot be used again, hence the new name.
 - A run that connects but gets nothing at all for 20 minutes stops and leaves only its summary
   (`"feed_silent": true`); a run that cannot connect within 5 minutes fails, so it shows on the Actions tab.
 - `iss_feed.py get --start --end` downloads the files that overlap a span and merges them (one row per channel, time
@@ -40,6 +46,9 @@ Format: most recent decisions at the top.
 **Alternatives considered:**
 - *Commit the recordings to a data branch:* every clone of the repository would carry them, more each month.
 - *Workflow artifacts:* deleted after 90 days at most.
+- *Turn immutable releases off:* would let runs add to a published month, but gives up the guarantee that a
+  month's recordings never change after the fact, and the setting protects the project's other releases.
+- *One published release per run:* about 2,900 releases and locked tags a year.
 - *An always-on machine (a paid host or a home PC):* steadier, but it costs money or depends on one machine staying
   on. The same script runs there unchanged if the recorder has to move.
 - *Record one hour in every three:* lighter, but leaves two thirds of each day empty.
@@ -55,6 +64,8 @@ Format: most recent decisions at the top.
 - GitHub turns off scheduled workflows after 60 days without activity in the repository; the workflow then has to
   be enabled again.
 - The feed's own outages become gaps in the history (EXP-028, [ISS_LIVE_DATA.md](ISS_LIVE_DATA.md)).
+- The month being recorded is visible only to the repository's collaborators (and to `iss_feed.py get` with a
+  token that has push access) until it ends; a published month cannot be corrected, only described.
 
 ---
 
