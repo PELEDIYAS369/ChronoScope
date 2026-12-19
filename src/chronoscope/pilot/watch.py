@@ -77,14 +77,17 @@ def arrival_alerts(store: Store, arrived: Arrivals, before: dict[str, int], base
             kind, new = store.load(c, start=start)
             if start is not None and arrived.over[c] < start:
                 unchecked.append(c)
+            first = None
         else:
-            kind = store.kind(c)
-            rows = pd.concat(arrived.rows[c]).sort_values("timestamp", kind="stable").drop_duplicates("timestamp",
-                                                                                                      keep="last")
-            new = as_series(rows, kind, c)
-        t0 = new.index[0] if not new.empty else None
-        if t0 is not None and (line := _check(store, c, kind, new, t0 - baseline_days * DAY, t0 - pd.Timedelta(1),
-                                              baseline_days)):
+            kind, parts = store.kind(c), arrived.rows[c]
+            rows = parts[0] if len(parts) == 1 else (  # each part is sorted, one row per time
+                pd.concat(parts).sort_values("timestamp", kind="stable").drop_duplicates("timestamp", keep="last"))
+            new, first = as_series(rows, kind, c), rows["timestamp"].iloc[0]  # words in a number channel: not in new
+        if new.empty:
+            continue
+        start, end = new.index[0] - baseline_days * DAY, new.index[0] - pd.Timedelta(1)
+        chunks = None if first is None else _as_before(store, arrived, c, start, end, first)
+        if line := _check(store, c, kind, new, start, end, baseline_days, chunks):
             out.append(line)
     if unchecked:
         log(f"this round stored more than {arrived.cap:,} samples, too many to check each against the alert limits: "
@@ -93,10 +96,29 @@ def arrival_alerts(store: Store, arrived: Arrivals, before: dict[str, int], base
     return out
 
 
+def _as_before(store: Store, arrived: Arrivals, c: str, start: pd.Timestamp, end: pd.Timestamp,
+               first: pd.Timestamp) -> list[dict] | None:
+    """
+    The channel's chunks as they were before this round (``Arrivals.prior``), when they can answer for start..end:
+    nothing in that span changed (it ends before ``first``, the earliest sample the round added or changed), and
+    the chunks that start or end cuts are still in the store to be read. They spare reading the small last chunk
+    that the round rewrote.
+    """
+    prior = arrived.prior.get(c)
+    if prior is None or end >= first:
+        return None
+    lo, hi, now_in = start.value, end.value, {x["file"] for x in store.meta["chunks"].get(c, [])}
+    cut = [x for x in prior if x["last"] >= lo and x["first"] <= hi and not (lo <= x["first"] and x["last"] <= hi)]
+    return prior if all(x["file"] in now_in for x in cut) else None
+
+
 def _check(store: Store, c: str, kind: str, new: pd.Series, start: pd.Timestamp, end: pd.Timestamp,
-           baseline_days: float) -> str | None:
-    """The alert for one channel's new samples, measured against its samples from start to end; None if none."""
-    past = store.summary(c, start, end)
+           baseline_days: float, chunks: list[dict] | None = None) -> str | None:
+    """
+    The alert for one channel's new samples, measured against its samples from start to end; None if none.
+    ``chunks``: the chunks to measure against, if not the channel's chunks now (``_as_before``).
+    """
+    past = store.summary(c, start, end, chunks)
     if kind == "numeric":
         if c in store.meta["limits"]:
             low, high = (float(x) if x is not None else None for x in store.meta["limits"][c])

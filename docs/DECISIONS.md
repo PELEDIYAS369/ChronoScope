@@ -56,6 +56,18 @@ Format: most recent decisions at the top.
   that the part read before is unchanged (EXP-029 addendum). Any other change to a file, and any change to a
   Parquet or packet file, means reading that file whole again; a file per pass or per day suits those better.
 
+**Amendment (2026-12-19, many channels):**
+- With 1,000 channels a round still took 28 s (EXP-029, second addendum): new samples joined the newest chunk while
+  it had room, so a round rewrote and read back up to 100,000 rows per channel.
+- New samples now join a neighbouring chunk only while it holds fewer than 5,000 rows; after a bigger one they start
+  a new, small chunk, which the next rounds rewrite. Neighbouring chunks under 50,000 rows are merged once they hold
+  100,000 rows together, or once there are more than 40 of them, so a channel keeps few files.
+- The alert check answers from the figures the chunks had before the round wherever nothing in its range changed,
+  instead of reading back the chunk the round just wrote; samples are split into numbers and words in NumPy.
+- A round with a new minute: 1,000 channels about 7 s instead of 27.8 s; 300 channels 2.0 s instead of 7.8 s.
+  A report may read up to about 20 small files per channel at the end of a store (ranking a window in 5 days of
+  1 Hz data for 40 channels: 2.7 s instead of 2.4 s).
+
 ---
 
 ## DEC-037: Record NASA's public ISS Live feed in GitHub Actions, into one release per month

@@ -40,7 +40,9 @@ from src.chronoscope.pilot.config import PilotConfig, PilotError
 NUMERIC_SHARE = 0.99
 LOCK_FILE = "writer.lock"
 FORMAT = 2
-CHUNK_ROWS = 100_000  # most rows in one chunk file; a live round rewrites at most one such file per channel
+CHUNK_ROWS = 100_000  # most rows in one chunk file
+TAIL_ROWS = 5_000  # new samples join the chunk next to them only while it holds fewer rows than this (Store._merge)
+MAX_RUN = 40  # more small chunks than this side by side are merged even if they hold few rows (Store._compact)
 ARRIVED_CAP = 2_000_000  # rows that one live round keeps of what it stores, all channels together (Arrivals)
 STATE_CAP = 50  # distinct words kept per chunk, as many as the ranking takes for a status channel (MAX_STATES)
 TEXT = pd.StringDtype("pyarrow")  # words stay in Arrow: copying, sorting and saving them is then fast
@@ -76,10 +78,21 @@ def split_values(s: pd.Series) -> pd.DataFrame:
         words = s.astype(str).str.strip()
         value = pd.to_numeric(words.mask(is_bool), errors="coerce").to_numpy(dtype=float)
         text = np.where(np.isnan(value), words.where(~is_bool, words.str.lower()).to_numpy(dtype=object), None)
-    df = pd.DataFrame({"timestamp": pd.DatetimeIndex(s.index).as_unit("ns"), "value": value,
-                       "text": pd.array(text, dtype=TEXT)})
-    df = df[~np.isinf(df["value"]) & ~(df["value"].isna() & df["text"].fillna("").eq("")) & df["timestamp"].notna()]
-    return df.sort_values("timestamp", kind="stable").drop_duplicates("timestamp", keep="last")
+    # the rest in NumPy: pandas' own filters, sort and de-duplication cost about 1.5 ms per call, which a live
+    # round with a few samples for each of 1,000 channels pays 1,000 times
+    idx = pd.DatetimeIndex(s.index).as_unit("ns")
+    ns = idx.asi8
+    keep = ~np.isinf(value) & (ns != pd.NaT.value)
+    nan = np.isnan(value)
+    if nan.any():  # words: drop the empty ones
+        keep &= ~(nan & (np.equal(text, None) | np.equal(text, "")))
+    pos = np.flatnonzero(keep)
+    t = ns[pos]
+    if len(t) > 1 and not (t[1:] > t[:-1]).all():  # sort by time; of samples with the same time, the last wins
+        order = np.argsort(t, kind="stable")
+        pos, t = pos[order], t[order]
+        pos = pos[np.r_[t[1:] != t[:-1], True]]
+    return pd.DataFrame({"timestamp": idx[pos], "value": value[pos], "text": pd.array(text[pos], dtype=TEXT)})
 
 
 def _empty() -> pd.DataFrame:
@@ -89,6 +102,13 @@ def _empty() -> pd.DataFrame:
 
 def _ns(t) -> int:
     return int(pd.Timestamp(t).value)
+
+
+def _span(chunks: list[dict], start=None, end=None) -> list[dict]:
+    """The chunks that hold samples between start and end (both included; either may be None)."""
+    lo = _ns(start) if start is not None else None
+    hi = _ns(end) if end is not None else None
+    return [c for c in chunks if (lo is None or c["last"] >= lo) and (hi is None or c["first"] <= hi)]
 
 
 def _between(df: pd.DataFrame, start, end) -> pd.DataFrame:
@@ -157,11 +177,14 @@ class Arrivals:
     What ``Store.append`` adds or changes during one live round, for the alerts: per channel the rows
     (``rows``), until ARRIVED_CAP rows are kept in all. A channel that would pass that is only noted, with the
     earliest time it brought (``over``), and its rows are let go, so that a large backfill cannot fill the memory.
+    ``prior`` keeps each channel's chunks as they were before the round changed them: their figures still describe
+    the samples before the first one that changed, so the alerts need not read the files written since.
     """
 
     def __init__(self):
         self.rows: dict[str, list[pd.DataFrame]] = {}
         self.over: dict[str, pd.Timestamp] = {}
+        self.prior: dict[str, list[dict]] = {}
         self.kept, self.cap = 0, ARRIVED_CAP
 
     def __bool__(self) -> bool:
@@ -310,29 +333,61 @@ class Store:
     def _merge(self, name: str, cid: str, df: pd.DataFrame) -> tuple[int, list[str]]:
         """Merge sorted, de-duplicated samples into the channel's chunks; (new timestamps, files replaced)."""
         chunks = self.meta["chunks"].setdefault(name, [])
+        if self.arrived is not None:
+            self.arrived.prior.setdefault(name, list(chunks))  # chunk entries are replaced, never changed in place
         lo, hi = _ns(df["timestamp"].iloc[0]), _ns(df["timestamp"].iloc[-1])
         i = bisect.bisect_left([c["last"] for c in chunks], lo)  # first chunk that ends at or after lo
         j = i
         while j < len(chunks) and chunks[j]["first"] <= hi:
             j += 1
-        if i == j:  # the samples fall between chunks (or after the last): join a neighbour that has room
-            if i > 0 and chunks[i - 1]["rows"] + len(df) <= CHUNK_ROWS:
+        if i == j:  # the samples fall between chunks (or after the last): join a small neighbour with room
+            # (a big one would make every live round rewrite up to CHUNK_ROWS rows per channel; _compact merges
+            # the small chunks later)
+            if i > 0 and chunks[i - 1]["rows"] < TAIL_ROWS and chunks[i - 1]["rows"] + len(df) <= CHUNK_ROWS:
                 i -= 1
-            elif i < len(chunks) and chunks[i]["rows"] + len(df) <= CHUNK_ROWS:
+            elif i < len(chunks) and chunks[i]["rows"] < TAIL_ROWS and chunks[i]["rows"] + len(df) <= CHUNK_ROWS:
                 j += 1
         run = chunks[i:j]
         if run:
             old = self._read([c["file"] for c in run])
             if self.arrived is not None:
                 self.arrived.add(name, changed(old, df))
-            df = (pd.concat([old, df], ignore_index=True).sort_values("timestamp", kind="stable")
-                  .drop_duplicates("timestamp", keep="last"))
+            if old.empty or old["timestamp"].iloc[-1] < df["timestamp"].iloc[0]:  # after them, as in a live round
+                df = pd.concat([old, df], ignore_index=True)
+            else:
+                df = (pd.concat([old, df], ignore_index=True).sort_values("timestamp", kind="stable")
+                      .drop_duplicates("timestamp", keep="last"))
         elif self.arrived is not None:
             self.arrived.add(name, df)
         added = len(df) - sum(c["rows"] for c in run)
+        chunks[i:j] = self._write_pieces(cid, df)
+        return added, [c["file"] for c in run] + self._compact(cid, chunks)
+
+    def _write_pieces(self, cid: str, df: pd.DataFrame) -> list[dict]:
+        """Write sorted samples as chunks of at most CHUNK_ROWS rows (each over half of that if there are more)."""
         pieces = np.array_split(np.arange(len(df)), -(-len(df) // CHUNK_ROWS))
-        chunks[i:j] = [self._write_chunk(cid, df.iloc[p[0]:p[-1] + 1]) for p in pieces]
-        return added, [c["file"] for c in run]
+        return [self._write_chunk(cid, df.iloc[p[0]:p[-1] + 1]) for p in pieces]
+
+    def _compact(self, cid: str, chunks: list[dict]) -> list[str]:
+        """
+        Merge each run of two or more neighbouring chunks under half of CHUNK_ROWS that together hold CHUNK_ROWS
+        rows (or are more than MAX_RUN) into fewer, larger ones; the files replaced. New samples go to a small
+        last chunk, so without this a channel would gather a small file for every TAIL_ROWS rows.
+        """
+        gone, k = [], 0
+        while k < len(chunks):
+            e = k
+            while e < len(chunks) and chunks[e]["rows"] < CHUNK_ROWS // 2:
+                e += 1
+            run = chunks[k:e]
+            if len(run) >= 2 and (sum(c["rows"] for c in run) >= CHUNK_ROWS or len(run) > MAX_RUN):
+                new = self._write_pieces(cid, self._read([c["file"] for c in run]))
+                chunks[k:e] = new
+                gone += [c["file"] for c in run]
+                k += len(new)
+            else:
+                k = max(e, k + 1)
+        return gone
 
     def _write_chunk(self, cid: str, df: pd.DataFrame) -> dict:
         n = self.meta["next_file"]
@@ -362,10 +417,7 @@ class Store:
         """The channel's chunks (in time order) that hold samples between start and end (both included)."""
         if name not in self.meta["channels"]:
             raise PilotError(f"no channel {name!r} in the store")
-        cs = self.meta["chunks"].get(name, [])
-        lo = _ns(start) if start is not None else None
-        hi = _ns(end) if end is not None else None
-        return [c for c in cs if (lo is None or c["last"] >= lo) and (hi is None or c["first"] <= hi)]
+        return _span(self.meta["chunks"].get(name, []), start, end)
 
     def _read(self, files: list[str], columns: list[str] | None = None) -> pd.DataFrame:
         if not files:
@@ -410,18 +462,19 @@ class Store:
         df = self.frame(name, start, end, ["timestamp", "value"] if kind == "numeric" else None)
         return kind, as_series(df, kind, name)
 
-    def summary(self, name: str, start=None, end=None) -> dict:
+    def summary(self, name: str, start=None, end=None, chunks: list[dict] | None = None) -> dict:
         """
         rows, numbers, min, max and states (None if more than STATE_CAP) of the samples between start and end.
 
         Chunks that lie inside the span answer from meta.json; only the chunks that an end cuts are read.
+        ``chunks``: answer from these (``Arrivals.prior``) instead of the channel's chunks now.
         """
         lo = _ns(start) if start is not None else None
         hi = _ns(end) if end is not None else None
 
         def read():
             inside, cut = [], []
-            for c in self.chunks(name, start, end):
+            for c in self.chunks(name, start, end) if chunks is None else _span(chunks, start, end):
                 full = (lo is None or c["first"] >= lo) and (hi is None or c["last"] <= hi)
                 (inside if full else cut).append(c)
             parts = list(inside)

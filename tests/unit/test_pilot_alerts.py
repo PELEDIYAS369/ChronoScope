@@ -147,3 +147,39 @@ def test_the_samples_after_since_are_still_what_alerts_checks(tmp_path):
     st.append({"v": pd.Series(np.r_[np.zeros(299), 9.0], index=idx)})
     st.meta["limits"] = {"v": [-1, 1]}
     assert len(w.alerts(st, idx[-2], 90)) == 1 and w.alerts(st, idx[-1], 90) == []
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_the_chunks_from_before_a_round_give_the_same_baselines(tmp_path, monkeypatch, seed):
+    monkeypatch.setattr(so, "CHUNK_ROWS", 40)  # many chunks, small last ones and merges
+    monkeypatch.setattr(so, "TAIL_ROWS", 8)
+    rng = np.random.default_rng(seed)
+    st = Store(tmp_path / "s", create=True)
+    idx = pd.date_range(T0, periods=300, freq="min")
+    st.append({c: pd.Series(rng.normal(size=300).round(2), index=idx) for c in ("a", "b")})
+    used = 0
+    for _ in range(40):
+        st.arrived = so.Arrivals()
+        for _ in range(int(rng.integers(1, 4))):  # a round may store several files
+            end = st.last_time()
+            n = int(rng.integers(1, 10))
+            if rng.random() < 0.3:  # late samples inside the history, some of them changed
+                t = idx[0] + pd.to_timedelta(rng.integers(0, 300, n), unit="min")
+            else:
+                t = end + pd.to_timedelta(np.sort(rng.choice(np.arange(1, 30), n, replace=False)), unit="min")
+            v = pd.Series(rng.normal(size=n).round(2), index=t, dtype=object)
+            v[rng.random(n) < 0.1] = "SAFE"  # now and then a word, which numeric alerts leave out
+            st.append({str(rng.choice(["a", "b"])): v})
+        arrived, st.arrived = st.arrived, None
+        for c, parts in arrived.rows.items():
+            first = min(p["timestamp"].iloc[0] for p in parts)
+            ends = [first - pd.Timedelta(1), first, first + pd.Timedelta(minutes=int(rng.integers(1, 60)))]
+            for end in ends:
+                for days in (0.01, 0.1, 1):  # windows that cut chunks, and one that holds them all
+                    start = end - days * w.DAY
+                    prior = w._as_before(st, arrived, c, start, end, first)
+                    assert prior is None or end < first  # a span with a changed sample is read as it is now
+                    if prior is not None:
+                        used += 1
+                        assert st.summary(c, start, end, prior) == st.summary(c, start, end)
+    assert used > 50
