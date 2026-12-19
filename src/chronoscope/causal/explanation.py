@@ -164,8 +164,13 @@ def _load_graph(root: str | Path, var_names: list[str] | None) -> tuple[CausalGr
 def explain_top_events(root: str | Path, *, target: str = "kp",
                        var_names: list[str] | None = None, top: int = 5,
                        include_autoregressive: bool = True,
-                       exogenous_lags: int | None = None) -> dict:
-    """Fit the structural model and explain the strongest `target` events."""
+                       exogenous_lags: int | None = None,
+                       return_graph: list | None = None) -> dict:
+    """Fit the structural model and explain the strongest `target` events.
+
+    Pass a list as ``return_graph`` to get the causal graph that was used appended to it (for the audit
+    record, which names the graph by its hash).
+    """
     import pandas as pd
 
     path = Path(root) / HOURLY_FEATURES_RELPATH
@@ -174,6 +179,8 @@ def explain_top_events(root: str | Path, *, target: str = "kp",
             f"{path} not found. Build it: python -m src.chronoscope.corpus.training --root {root}")
     graph, names = _load_graph(root, var_names)
     df = pd.read_parquet(path).sort_values("timestamp").reset_index(drop=True)
+    if return_graph is not None:
+        return_graph.append(graph)
     model = fit_structural_model(df, graph, target=target,
                                  include_autoregressive=include_autoregressive,
                                  exogenous_lags=exogenous_lags)
@@ -182,6 +189,39 @@ def explain_top_events(root: str | Path, *, target: str = "kp",
     top_positions = np.argsort(np.nan_to_num(order, nan=-np.inf))[::-1][:top]
     explanations = [explain_event(df, model, int(i)) for i in sorted(top_positions, key=lambda i: -order[i])]
     return {"model": model, "explanations": explanations}
+
+
+def explain_at(root: str | Path, when, *, target: str = "kp", var_names: list[str] | None = None,
+               include_autoregressive: bool = True, exogenous_lags: int | None = None,
+               return_graph: list | None = None) -> dict:
+    """
+    Explain ``target`` in the matrix row whose bucket holds ``when`` (any time inside the hour).
+
+    Raises LookupError when the time is outside the matrix or ``target`` is missing in that row.
+    """
+    import pandas as pd
+
+    path = Path(root) / HOURLY_FEATURES_RELPATH
+    if not path.exists():
+        raise FileNotFoundError(
+            f"{path} not found. Build it: python -m src.chronoscope.corpus.training --root {root}")
+    graph, _names = _load_graph(root, var_names)
+    if return_graph is not None:
+        return_graph.append(graph)
+    df = pd.read_parquet(path).sort_values("timestamp").reset_index(drop=True)
+    stamps = pd.to_datetime(df["timestamp"], utc=True)
+    t = pd.Timestamp(when)
+    t = t.tz_localize("UTC") if t.tzinfo is None else t.tz_convert("UTC")
+    pos = int(stamps.searchsorted(t, side="right")) - 1
+    step = stamps.iloc[1] - stamps.iloc[0] if len(stamps) > 1 else pd.Timedelta(hours=1)
+    if pos < 0 or t >= stamps.iloc[pos] + step:
+        raise LookupError(f"{t.isoformat()} is outside the feature matrix "
+                          f"({stamps.iloc[0].isoformat()} to {(stamps.iloc[-1] + step).isoformat()})")
+    if pd.isna(df[target].iloc[pos]):
+        raise LookupError(f"{target} has no value at {stamps.iloc[pos].isoformat()}")
+    model = fit_structural_model(df, graph, target=target, include_autoregressive=include_autoregressive,
+                                 exogenous_lags=exogenous_lags)
+    return {"model": model, "explanations": [explain_event(df, model, pos)]}
 
 
 def main() -> None:
@@ -195,13 +235,18 @@ def main() -> None:
                              "lag window (the cumulative-forcing view; honest for storm attribution).")
     parser.add_argument("--exo-window", type=int, default=6,
                         help="Lag window (hours) for --exogenous attribution (default 6).")
+    parser.add_argument("--audit-log", default=None,
+                        help="Append this explanation (input hash, graph hash, model, events) to a "
+                             "hash-chained audit log (signed when CHRONOSCOPE_AUDIT_KEY is set).")
     args = parser.parse_args()
 
     var_names = [s.strip() for s in args.vars.split(",")] if args.vars else None
+    used: list = []
     out = explain_top_events(
         args.root, target=args.target, var_names=var_names, top=args.top,
         include_autoregressive=not args.exogenous,
         exogenous_lags=args.exo_window if args.exogenous else None,
+        return_graph=used,
     )
     m = out["model"]
 
@@ -221,6 +266,17 @@ def main() -> None:
     print("=" * 70)
     print("NOTE: attribution is under the discovered causal structure assuming")
     print("      linear effects -- a causal estimate, not a counterfactual proof.")
+    if args.audit_log:
+        from src.chronoscope.audit.log import AuditLog
+        from src.chronoscope.causal.discovery import _load_matrix
+        from src.chronoscope.causal.provenance import record_explanation
+
+        _data, meta = _load_matrix(args.root, list(used[0].variables))
+        audit = AuditLog(path=args.audit_log)
+        entry = record_explanation(audit, out, used[0], Path(args.root) / HOURLY_FEATURES_RELPATH, meta,
+                                   mode="driver" if args.exogenous else "full")
+        print(f"audit: {args.audit_log} entry {entry.entry_id[:8]} "
+              f"({'signed' if entry.signature else 'unsigned'}), chain head {audit.latest_hash[:16]}")
 
 
 if __name__ == "__main__":

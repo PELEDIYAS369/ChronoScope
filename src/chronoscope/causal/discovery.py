@@ -26,7 +26,7 @@ import structlog
 
 from src.chronoscope.causal.evaluation import score_against_known_physics
 from src.chronoscope.causal.graph import CausalGraph
-from src.chronoscope.corpus.training import HOURLY_FEATURES_RELPATH
+from src.chronoscope.corpus.training import HOURLY_FEATURES_RELPATH, matrix_build_info
 
 logger = structlog.get_logger(__name__)
 
@@ -46,6 +46,24 @@ DEFAULT_VARIABLES = ["bz_min", "bt_max", "kp"]
 NEGLIGIBLE_EFFECT = 0.1
 
 MISSING_FLAG = 999.0
+
+
+def trailing_detrend(data: np.ndarray, window: int, *, min_fraction: float = 0.5) -> np.ndarray:
+    """
+    Subtract each column's trailing mean over the previous ``window`` rows (the row itself included).
+
+    Removes slow common-mode drifts (27-day solar rotation, the solar cycle) that move both the solar
+    wind and Kp, without using any future value. Rows whose window holds fewer than
+    ``min_fraction * window`` valid values become NaN. ``window <= 1`` returns the data unchanged.
+    """
+    import pandas as pd
+
+    arr = np.asarray(data, dtype=float)
+    if window <= 1:
+        return arr.copy()
+    frame = pd.DataFrame(arr)
+    trend = frame.rolling(window, min_periods=max(1, int(window * min_fraction))).mean()
+    return (frame - trend).to_numpy()
 
 
 def run_pcmci(
@@ -139,6 +157,8 @@ def _load_matrix(root: str | Path, var_names: list[str]) -> tuple[np.ndarray, di
         "time_start": df["timestamp"].iloc[0],
         "time_end": df["timestamp"].iloc[-1],
         "missing_per_var": {c: int(sub[c].isna().sum()) for c in var_names},
+        # how the matrix was built (DEC-035); "unknown" for matrices built before Kp timing was recorded
+        "kp_stamp": matrix_build_info(path).get("kp_stamp", "unknown"),
     }
     return sub.to_numpy(), meta
 
@@ -150,12 +170,19 @@ def discover_from_corpus(
     tau_max: int = 6,
     pc_alpha: float = 0.01,
     min_strength: float = 0.0,
+    detrend_days: float = 0.0,
 ) -> tuple[CausalGraph, dict]:
-    """Load the feature matrix and run PCMCI; returns (graph, metadata)."""
+    """Load the feature matrix and run PCMCI; returns (graph, metadata).
+
+    ``detrend_days`` > 0 subtracts each variable's trailing mean over that many days first
+    (trailing_detrend; the matrix is hourly, so the window is detrend_days * 24 rows).
+    """
     var_names = list(var_names) if var_names else list(DEFAULT_VARIABLES)
     data, meta = _load_matrix(root, var_names)
+    if detrend_days > 0:
+        data = trailing_detrend(data, int(round(detrend_days * 24)))
     logger.info("pcmci_start", vars=var_names, tau_max=tau_max, alpha=pc_alpha,
-                rows=meta["n_rows"])
+                rows=meta["n_rows"], detrend_days=detrend_days, kp_stamp=meta["kp_stamp"])
     graph = run_pcmci(data, var_names, tau_max=tau_max, pc_alpha=pc_alpha,
                       min_strength=min_strength)
     logger.info("pcmci_done", edges=len(graph))
@@ -163,6 +190,7 @@ def discover_from_corpus(
     meta["tau_max"] = tau_max
     meta["pc_alpha"] = pc_alpha
     meta["min_strength"] = min_strength
+    meta["detrend_days"] = detrend_days
     return graph, meta
 
 
@@ -177,14 +205,20 @@ def main() -> None:
                         help=(f"Effect-size floor: drop edges with |MCI statistic| below this "
                               f"(default {NEGLIGIBLE_EFFECT} = negligible-effect boundary). "
                               f"Use 0 to see the full raw graph including weak artifacts."))
+    parser.add_argument("--detrend-days", type=float, default=0.0,
+                        help="Subtract each variable's trailing mean over this many days before PCMCI "
+                             "(e.g. 27 for one solar rotation; default 0 = off).")
     parser.add_argument("--save", action="store_true",
                         help="Write the graph to <root>/derived/causal_graph.json.")
+    parser.add_argument("--audit-log", default=None,
+                        help="Append this run (input hash, settings, versions, edges, scorecard) to a "
+                             "hash-chained audit log (JSON lines; signed when CHRONOSCOPE_AUDIT_KEY is set).")
     args = parser.parse_args()
 
     var_names = [s.strip() for s in args.vars.split(",")] if args.vars else None
     graph, meta = discover_from_corpus(args.root, var_names=var_names,
                                        tau_max=args.tau_max, pc_alpha=args.alpha,
-                                       min_strength=args.min_strength)
+                                       min_strength=args.min_strength, detrend_days=args.detrend_days)
 
     print("=" * 64)
     print("PCMCI causal discovery")
@@ -194,6 +228,11 @@ def main() -> None:
     print(f"tau_max   : {meta['tau_max']}   alpha: {meta['pc_alpha']}   "
           f"min_strength: {meta['min_strength']}")
     print(f"missing   : {meta['missing_per_var']}")
+    print(f"Kp joined : from interval {meta['kp_stamp']}   detrend: "
+          f"{str(meta['detrend_days']) + ' days' if meta['detrend_days'] else 'off'}")
+    if meta["kp_stamp"] == "start":
+        print("NOTE: this matrix joins Kp from the start of its interval, so Kp looks up to 2 h ahead;")
+        print("      weak kp -> solar-wind edges are expected. Rebuild with the default --kp-stamp end.")
     if meta["min_strength"] > 0:
         print(f"(edges with |MCI| < {meta['min_strength']} are filtered as negligible; "
               f"--min-strength 0 shows all)")
@@ -207,6 +246,15 @@ def main() -> None:
         print("NOTE: a FAIL here is informative, not a crash -- it means PCMCI did")
         print("      not (yet) recover the expected directed physics with these")
         print("      variables/lags/alpha. Tune --vars, --tau-max, --alpha and re-run.")
+
+    if args.audit_log:
+        from src.chronoscope.audit.log import AuditLog
+        from src.chronoscope.causal.provenance import record_discovery
+
+        audit = AuditLog(path=args.audit_log)
+        entry = record_discovery(audit, graph, meta, Path(args.root) / HOURLY_FEATURES_RELPATH)
+        print(f"audit     : {args.audit_log} entry {entry.entry_id[:8]} "
+              f"({'signed' if entry.signature else 'unsigned'}), chain head {audit.latest_hash[:16]}")
 
     if args.save:
         import json

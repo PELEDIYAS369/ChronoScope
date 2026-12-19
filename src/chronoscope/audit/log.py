@@ -85,6 +85,10 @@ class AuditEventType(Enum):
     REPORT_EXPORTED = "report_exported"
     AUDIT_EXPORTED = "audit_exported"
 
+    # Causal analysis events (DEC-035): what produced a causal answer, so it can be rerun
+    CAUSAL_DISCOVERY_RUN = "causal_discovery_run"
+    CAUSAL_EXPLANATION_ISSUED = "causal_explanation_issued"
+
 
 @dataclass(frozen=True)
 class AuditEntry:

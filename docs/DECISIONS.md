@@ -6,6 +6,54 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-035: Join Kp only after its 3-hour interval ends; record cause-engine runs in the audit chain; serve them over REST
+
+**Date:** 2026-12-18
+
+**Status:** Accepted (board tasks t12, t08, t09). Matrices built before this are start-stamped until rebuilt.
+
+**Context:**
+- EXP-006 found weak reverse edges (kp -> bz_min, kp -> bt_max) and put them down to autocorrelation at large N and
+  solar-cycle common mode; the 0.1 effect floor (DEC-010) hid them. t12 asked to remove them at the source.
+- GFZ stamps each Kp at the start of its 3-hour interval. `build_hourly_features` joined Kp from that stamp, so the
+  hours inside an interval saw a value that also summarises their own future (up to 2 hours ahead at hourly
+  cadence, 2 h 59 min at minute cadence). A look-ahead like this also leaks into anything trained on the matrix.
+- t08: the signed audit log (DEC-018) recorded reports, not cause-engine runs, so a causal answer could not be traced
+  back to the data and settings behind it. t09: no API for causal questions.
+
+**Decision:**
+- `build_hourly_features(..., kp_stamp="end")` is the default: a Kp value is joined from the bin that ends when its
+  interval ends (usable from start + 3 h - bin width), never earlier. `kp_stamp="start"` rebuilds old matrices exactly.
+  The matrix stores its stamping in Parquet metadata (`chronoscope_kp_stamp`) and discovery reports it ("unknown"
+  for older matrices).
+- `discovery --detrend-days N` removes a trailing N-day mean before PCMCI. Off by default: EXP-027 found it changes
+  nothing here.
+- Discovery and explanation runs can be written to the signed audit log (`--audit-log PATH`; event types
+  `causal_discovery_run`, `causal_explanation_issued`): matrix SHA-256, rows, time span, Kp stamping, settings, a
+  SHA-256 of the graph, its edges, the known-physics scorecard, the primary cause per event, software versions.
+- REST under `/api/v1/causal` with the usual API key: `GET /graph`, `POST /discover`, `GET /drivers`, `GET /explain`,
+  `GET /explain/at`. The corpus comes from `CHRONOSCOPE_CORPUS_ROOT` (503 when unset). Discovery needs Tigramite (the
+  GPL "causal" extra, DEC-023); without it `POST /discover` answers 501 and the rest still work. Every discovery and
+  explanation served is written to the controller's audit log.
+
+**Alternatives considered:**
+- *Keep start-stamping and rely on the effect floor (EXP-006):* hides the artifact instead of removing it, and leaves
+  the look-ahead in the matrix.
+- *PCMCI+ or a solar-cycle conditioning variable (EXP-006's next step):* EXP-027 shows timing, not common mode, made
+  the edges, so neither is needed for this.
+- *Interpolate Kp to hours:* invents values for a 3-hour index.
+- *A separate provenance store for causal runs:* the audit log already chains and signs entries; one log is easier to
+  check.
+
+**Consequences:**
+- On 9.5 years of field data (EXP-027): no reverse edges and the raw scorecard passes. The bz_min -> kp edge moves from
+  lag 1 (-0.195) to lag 3 (-0.111) because Kp is now seen only after its interval ends; EXP-006's lag-1 reading and
+  its strength partly came from the look-ahead. Same-hour correlation of bz_min and Kp: -0.50 before, -0.38 now.
+- Saved graphs and matrices from before are start-stamped; rebuild before comparing.
+- The audit entries prove which data and settings produced an answer, not that the answer is right.
+
+---
+
 ## DEC-034: Space-weather data after DSCOVR: NOAA's daily files from NASA's mirrors, SWPC's new real-time files
 
 **Date:** 2026-12-18
