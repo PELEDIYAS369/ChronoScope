@@ -290,7 +290,15 @@ for that time arrive later (another file, or stored telemetry from a later pass)
 chronoscope pilot mark --store mysat_store --time 2026-03-01T12:00:00Z
 ```
 
-Lines marked `UNVALIDATED ALERT` are simple range checks. Do not rely on them.
+Lines marked `UNVALIDATED ALERT` are simple range checks. Do not rely on them. A number is flagged when it falls
+outside `channels.limits`, or, for a channel without limits, more than 10% beyond its range over the previous
+`--baseline-days` (365 by default); a status word is flagged the first time it appears. Without limits, a channel needs
+100 earlier samples before it is checked. Each round checks every sample it stored, whatever its time: a channel that
+comes in a later file, stored telemetry older than the samples already in, a value that a re-sent file corrects.
+Samples read again unchanged are not checked twice. If one round stores more than 2,000,000 samples, the channels past
+that are checked only after their previous newest sample, and the log names those with older samples left unchecked.
+A sample dated more than a day after the computer's clock is kept and named once in the log: after a wrong clock or
+time zone, a report could be written before its data are in.
 
 - **One writer per store.** Only one `pilot watch` or `pilot ingest` can write a store at a time; a second one stops
   with a message. Reports, ranks, packages and the fleet view can run meanwhile. To add older files while a watch
