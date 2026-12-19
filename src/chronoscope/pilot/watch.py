@@ -14,7 +14,7 @@ from pathlib import Path
 import pandas as pd
 
 from src.chronoscope.pilot.config import PilotConfig, PilotError, utc
-from src.chronoscope.pilot.ranking import DAY, DEFAULT_LENGTH, MAX_STATES, rank
+from src.chronoscope.pilot.ranking import DAY, DEFAULT_LENGTH, rank
 from src.chronoscope.pilot.report import write_report
 from src.chronoscope.pilot.sources import ingest, now
 from src.chronoscope.pilot.state import append_line, read_json, read_lines, write_json
@@ -43,22 +43,27 @@ def marked(store: Store, bad: list[int] | None = None) -> list[tuple[pd.Timestam
 
 
 def alerts(store: Store, since: pd.Timestamp | None, baseline_days: float) -> list[str]:
-    """Samples newer than ``since`` that leave the operator's limits, or everything seen in the baseline."""
+    """
+    Samples newer than ``since`` that leave the operator's limits, or everything seen in the baseline.
+
+    Only the new samples are read; the baseline's range and states come from the store's chunk figures,
+    so a round costs the same after a year of watching as after a day.
+    """
     if since is None:
         return []
     out = []
     for c in store.channels:
-        kind, s = store.load(c)
-        new, past = s[s.index > since], s[since - baseline_days * DAY:since]
+        kind, new = store.load(c, start=since + pd.Timedelta(1))
         if new.empty:
             continue
+        past = store.summary(c, since - baseline_days * DAY, since)
         if kind == "numeric":
             if c in store.meta["limits"]:
                 low, high = (float(x) if x is not None else None for x in store.meta["limits"][c])
                 why = "your limits"
-            elif len(past) >= MIN_PAST:
-                pad = MARGIN * float(past.max() - past.min())
-                low, high = float(past.min()) - pad, float(past.max()) + pad
+            elif past["numbers"] >= MIN_PAST:
+                pad = MARGIN * float(past["max"] - past["min"])
+                low, high = float(past["min"]) - pad, float(past["max"]) + pad
                 why = f"its range over the last {baseline_days:g} days"
             else:
                 continue
@@ -70,8 +75,8 @@ def alerts(store: Store, since: pd.Timestamp | None, baseline_days: float) -> li
             bad = new[outside]
             what = f"{bad.iloc[0]:.4g} is outside {why} ({low} to {high})" if len(bad) else ""
         else:
-            known = set(past)
-            bad = new[~new.isin(known)] if len(past) >= MIN_PAST and len(known) <= MAX_STATES else new[:0]
+            known = past["states"]  # None: over STATE_CAP (the ranking's MAX_STATES) words, so no "new state" alerts
+            bad = new[~new.isin(known)] if past["rows"] >= MIN_PAST and known is not None else new[:0]
             what = f"new state {bad.iloc[0]!r}" if len(bad) else ""
         if len(bad):
             out.append(f"{PREFIX} {bad.index[0]:%Y-%m-%d %H:%M:%S} UTC {c}: {what}")
@@ -119,6 +124,8 @@ def cycle(cfg: PilotConfig, store: Store, out: Path, *, baseline_days: float = 3
             if not got["new"] or key not in written:
                 continue
             a, b = (pd.Timestamp(x) for x in written[key]["window"])
+            if got.get("earliest") is not None and got["earliest"] > b:
+                continue  # everything read this round is later than the window
             if _window_counts(store, a, b) == written[key]["counts"]:
                 continue
             why = "updated with data that arrived late"
@@ -166,11 +173,7 @@ def _save_written(store: Store, written: dict) -> None:
 
 
 def _window_counts(store: Store, a: pd.Timestamp, b: pd.Timestamp) -> dict[str, int]:
-    counts = {}
-    for c in store.channels:
-        ts = pd.DatetimeIndex(store.frame(c)["timestamp"])
-        counts[c] = int(((ts >= a) & (ts <= b)).sum())
-    return counts
+    return {c: store.summary(c, a, b)["rows"] for c in store.channels}
 
 
 def watch(cfg: PilotConfig, store: Store, out: str | Path, *, interval: float = 60, baseline_days: float = 365,

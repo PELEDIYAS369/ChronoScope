@@ -6,6 +6,56 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-038: Keep each channel of a pilot store in time-ordered chunks
+
+**Date:** 2026-12-19
+
+**Status:** Proposed (pull request); stores written before it are read as they are and upgraded when next written.
+
+**Context:**
+- A pilot store kept one Parquet file per channel. Adding samples rewrote the whole file, and every live round also
+  read every channel's whole history (alerts, the latest time, late-data checks). On a year of 10-second
+  telemetry a round took 40 s for 20 channels and grew with every day of history (EXP-029), so `pilot watch`
+  could not keep up for long with a team's housekeeping at its default 60 s interval.
+- Importing from a server stores every 200,000 samples, so a long import rewrote the growing files again and
+  again (from the code; not measured).
+
+**Decision:**
+- Each channel's samples are kept in files of at most 100,000 rows (`c00001/000001.parquet`, ...) whose time spans
+  do not overlap. meta.json (store format 2) lists them in order with their first and last time and a few figures:
+  rows, how many are numbers, smallest and largest number, and the distinct words if there are 50 or fewer.
+- New samples are merged only into the chunks whose span they touch, or into a neighbour with room; newer samples
+  still replace older ones with the same time. A live round rewrites one small file per channel.
+- Live mode answers from the figures where it can: the alert ranges and known states over the last year, the
+  latest time, and the sample counts of a reported window; it re-checks a reported window only when something read
+  in that round is not later than the window. Numeric channels are read without their (empty) word column, and
+  files are read side by side.
+- A write gives new chunks new names, replaces meta.json in one step and deletes the files it replaced only at the
+  next write, so a reader that loaded meta.json just before still finds them; a reader that does not, reloads
+  meta.json and reads again. One process writes a store at a time (an operating-system lock, `Store.writer`).
+- Stores in the old format are read as they are, each file being its channel's first chunk; meta.json is upgraded
+  the next time the store is written. A store written by a newer format is refused with a message.
+- Incident packages list every chunk file of a channel with its SHA-256 in `inputs.json`, plus one digest for the
+  channel.
+
+**Alternatives considered:**
+- *One file per month or per day:* simple, but a month of 1 Hz data is as slow to rewrite as a year of 10 s data,
+  and a day per file leaves sparse beacon channels with hundreds of tiny files.
+- *DuckDB or another database file:* only one process may open it for writing while others read, and the pilot's
+  readers (report, fleet view, listener) run beside the writer.
+- *Small files for each round, merged later:* fewer bytes written per round, but more files and a merge step to
+  get right; not needed at the measured cost.
+
+**Consequences:**
+- A round on a year of 10 s data for 20 channels: 1.0 s instead of 39.8 s; the first report 7 s instead of 48 s
+  (EXP-029). Rankings, reports and scores are unchanged: the tests compare the new reads and alerts with the old
+  ones on random data.
+- A store holds more files (about 30 per channel for a year of 10 s data). An older ChronoScope cannot read a store
+  once a newer one has written it.
+- A single CSV file that grows all the time is still read whole every round; a file per pass or per day is better.
+
+---
+
 ## DEC-037: Record NASA's public ISS Live feed in GitHub Actions, into one release per month
 
 **Date:** 2026-12-19

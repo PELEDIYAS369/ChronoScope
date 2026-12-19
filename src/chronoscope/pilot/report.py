@@ -83,9 +83,14 @@ def _thin(x: np.ndarray, y: np.ndarray, n: int = 600) -> tuple[np.ndarray, np.nd
     return x[keep], y[keep]
 
 
+def plot_span(r: RankResult) -> tuple[pd.Timestamp, pd.Timestamp]:
+    """What a plot shows: from a day before the anomaly to six hours after it (at most a day of it)."""
+    return r.start - BEFORE, min(r.end, r.start + pd.Timedelta(days=1)) + AFTER
+
+
 def svg_plot(s: pd.Series, kind: str, r: RankResult, unit: str = "") -> str:
     """The channel from a day before the anomaly to six hours after it."""
-    lo, hi = r.start - BEFORE, min(r.end, r.start + pd.Timedelta(days=1)) + AFTER
+    lo, hi = plot_span(r)
     s = s.loc[lo:hi]
     if s.empty:
         return "<p>No samples to plot.</p>"
@@ -221,7 +226,7 @@ def html(store: Store, r: RankResult) -> str:
     out.append('<h2>Most unusual channels</h2><p class="soft">Shaded: window examined. Dashed line: anomaly time. '
                "Times in UTC.</p>")
     for i, x in enumerate(r.ranked[:TOP], 1):
-        kind, s = store.load(x.channel)
+        kind, s = store.load(x.channel, *plot_span(r))
         unit = str(store.meta["units"].get(x.channel, ""))
         out.append(f"<h3>{i}. {e(x.channel)}{f' ({e(unit)})' if unit else ''}</h3>"
                    f'<p class="soft">Score {x.score:.2f}. {e(x.detail)}.</p>' + svg_plot(s, kind, r, unit))
