@@ -1,10 +1,12 @@
 """
 Real InfluxDB, Grafana, Yamcs, TimescaleDB, Kafka and MQTT servers against the pilot readers and alarm hookups.
-Started by .github/workflows/pilot.yml; pytest does not collect it. Needs: InfluxDB 2 on :8086, Grafana on :3000,
-Yamcs's example simulation on :8090, TimescaleDB on :5432, Kafka on :9092, Mosquitto on :1883. The passwords are
-throwaway ones for those containers.
+Started by .github/workflows/pilot.yml; pytest does not collect it. Needs: InfluxDB 2 over HTTPS on :8086 (or
+InfluxDB 1.8 with logins, influx1), Grafana on :3000, Yamcs's example simulation on :8090 (yamcs-login: with
+tests/live/servers/yamcs), TimescaleDB on :5432 with TLS and tests/live/servers/pg_hba.conf, Kafka with
+tests/live/servers/kafka.properties, Mosquitto with tests/live/servers/mosquitto.conf. Certificates: tests/certs.py
+in CERTS (default /tmp/certs). The passwords are throwaway ones for those containers.
 
-    python tests/live/check_servers.py influx|grafana|yamcs|timescale|kafka|mqtt|dashboard|openmct
+    python tests/live/check_servers.py influx|influx1|grafana|yamcs|yamcs-login|timescale|kafka|mqtt|dashboard|openmct
 
 dashboard: Grafana 12 with the Infinity plugin and integrations/grafana provisioned (see pilot.yml), started with
 CHRONOSCOPE_URL=http://127.0.0.1:8787 and CHRONOSCOPE_READ_TOKEN=live-test-read-token.
@@ -26,11 +28,14 @@ import requests
 
 from src.chronoscope.pilot import sources as so
 from src.chronoscope.pilot import watch as w
+from src.chronoscope.pilot.config import PilotError
 from src.chronoscope.pilot.alarms import yamcs_alarms
 from src.chronoscope.pilot.cli import main
 from src.chronoscope.pilot.store import Store
 
 TMP = Path(tempfile.mkdtemp())
+CERTS = Path(os.environ.get("CERTS", "/tmp/certs"))
+CA, CLIENT = str(CERTS / "ca.pem"), {"cert_file": str(CERTS / "client.pem"), "key_file": str(CERTS / "client.key")}
 
 
 def say(*words, level="notice"):
@@ -53,10 +58,24 @@ def wait(what, seconds=180):
     raise SystemExit(f"timed out: {last}")
 
 
+def refused(what, pattern):
+    """what() must fail with a PilotError that matches pattern; returns the message."""
+    import re
+
+    try:
+        what()
+    except PilotError as e:
+        say("refused as expected:", e)
+        assert re.search(pattern, str(e)), str(e)
+        return str(e)
+    raise AssertionError(f"not refused (expected {pattern!r})")
+
+
 def influx():
+    """InfluxDB 2 over HTTPS, its certificate signed by the team's own authority (source.ca_file)."""
     os.environ["TOK"] = "live-test-token"
     auth = {"Authorization": "Token live-test-token"}
-    wait(lambda: requests.get("http://localhost:8086/health", timeout=5).json()["status"] == "pass")
+    wait(lambda: requests.get("https://localhost:8086/health", timeout=5, verify=CA).json()["status"] == "pass")
     end = pd.Timestamp.now("UTC").floor("5min")
     idx = pd.date_range(end - pd.Timedelta(days=20), end, freq="5min")
     at = idx[-60]
@@ -66,12 +85,12 @@ def influx():
         lines.append(f"eps volt={7 + rng.normal() / 10 - 3 * bad:.4f},temp={20 + rng.normal():.3f} {int(t.timestamp())}")
         lines.append(f'obc mode="{"SAFE" if bad else "NOMINAL"}",count={rng.integers(9)}i,ok=true {int(t.timestamp())}')
     for i in range(0, len(lines), 5000):
-        r = requests.post("http://localhost:8086/api/v2/write", params={"org": "o", "bucket": "b", "precision": "s"},
-                          data="\n".join(lines[i:i + 5000]).encode(), headers=auth, timeout=60)
+        r = requests.post("https://localhost:8086/api/v2/write", params={"org": "o", "bucket": "b", "precision": "s"},
+                          data="\n".join(lines[i:i + 5000]).encode(), headers=auth, timeout=60, verify=CA)
         assert r.status_code == 204, r.text
     cfg = TMP / "i.yaml"
-    cfg.write_text("name: Live\nsource: {type: influxdb, url: 'http://localhost:8086', org: o, bucket: b, "
-                   f"measurements: [eps, obc], token_env: TOK, start: '{idx[0].isoformat()}'}}\n")
+    cfg.write_text("name: Live\nsource: {type: influxdb, url: 'https://localhost:8086', org: o, bucket: b, "
+                   f"measurements: [eps, obc], token_env: TOK, ca_file: '{CA}', start: '{idx[0].isoformat()}'}}\n")
     assert main(["ingest", "--store", str(TMP / "i"), "--config", str(cfg)]) == 0
     st = Store(TMP / "i")
     kinds = {c: (st.load(c)[0], len(st.load(c)[1])) for c in st.channels}
@@ -80,6 +99,46 @@ def influx():
     from src.chronoscope.pilot.ranking import rank
     top = [x.channel for x in rank(st, at).ranked[:2]]
     assert set(top) == {"eps.volt", "obc.mode"}, top
+    src = {"url": "https://localhost:8086", "org": "o", "bucket": "b", "measurements": ["eps"], "token_env": "TOK"}
+    a, b = idx[-2], idx[-1]
+    refused(lambda: list(so.fetch_influxdb(src, a, b)), r"not trusted .*set source\.ca_file")
+    refused(lambda: list(so.fetch_influxdb({**src, "ca_file": str(CERTS / "other-ca.pem")}, a, b)), "not trusted")
+    # the certificate names localhost, 127.0.0.1 and ::1, so another address of this computer is refused
+    refused(lambda: list(so.fetch_influxdb({**src, "url": "https://127.0.0.2:8086", "ca_file": CA}, a, b)),
+            "certificate is for another name")
+
+
+def influx1():
+    """InfluxDB 1.8 with logins on: ChronoScope reads as a user that may only read."""
+    base, admin = "http://localhost:8086", ("admin", "live-test-admin-password")
+    wait(lambda: requests.get(f"{base}/ping", timeout=5).status_code == 204)
+    wait(lambda: requests.get(f"{base}/query", params={"q": "SHOW DATABASES"}, auth=admin, timeout=5).json()
+         ["results"][0]["series"][0]["values"])
+    idx, at, rows = _sample_data()
+    lines = []
+    for t, v, temp, mode in rows:
+        lines.append(f"eps,sat=SAT1 volt={v},temp={temp} {int(t.timestamp())}")
+        lines.append(f'obc,sat=SAT1 mode="{mode}" {int(t.timestamp())}')
+    for i in range(0, len(lines), 5000):
+        r = requests.post(f"{base}/write", params={"db": "sat", "precision": "s"}, auth=admin, timeout=60,
+                          data="\n".join(lines[i:i + 5000]).encode())
+        assert r.status_code == 204, r.text
+    os.environ.update(INFLUX_USER="reader", INFLUX_PASSWORD="live-test-read-password")
+    cfg = TMP / "i1.yaml"
+    cfg.write_text(f"name: Live\nsource: {{type: influxdb, version: 1, url: '{base}', database: sat, "
+                   "measurements: [eps, obc], channel_tags: [sat], user_env: INFLUX_USER, password_env: INFLUX_PASSWORD, "
+                   f"start: '{idx[0].isoformat()}', chunk_days: 7}}\n")
+    assert main(["ingest", "--store", str(TMP / "i1"), "--config", str(cfg)]) == 0
+    _check_store(TMP / "i1", at, len(idx), ("eps.volt.SAT1", "eps.temp.SAT1", "obc.mode.SAT1"))
+    src = {"url": base, "version": 1, "database": "sat", "measurements": ["eps"], "user_env": "INFLUX_USER",
+           "password_env": "INFLUX_PASSWORD"}
+    os.environ["INFLUX_PASSWORD"] = "not-the-password"
+    refused(lambda: list(so.fetch_influxdb(src, idx[-2], idx[-1])), r"refused access \(401\)")
+    # the reader may read but not write
+    r = requests.post(f"{base}/write", params={"db": "sat"}, auth=("reader", "live-test-read-password"),
+                      data=b"eps volt=1", timeout=30)
+    say("write as reader:", r.status_code, r.text[:200])
+    assert r.status_code == 403, r.status_code
 
 
 def grafana():
@@ -181,16 +240,21 @@ def answer_loop(api, login, token):
         srv.shutdown()
 
 
-def yamcs():
+def yamcs(login=False):
+    """Yamcs's example simulation; login: with its security on, ChronoScope logs in as a user that may only read
+    parameters and alarms and write events (tests/live/servers/yamcs)."""
     base = "http://localhost:8090"
-    say("Yamcs", wait(lambda: requests.get(f"{base}/api", timeout=5).json()).get("yamcsVersion"))
-    inst = wait(lambda: [i["name"] for i in requests.get(f"{base}/api/instances", timeout=5).json()["instances"]
-                         if i.get("state") == "RUNNING"])[0]
+    admin = ("admin", "live-test-admin-password") if login else None
+    creds = {"user_env": "YAMCS_USER", "password_env": "YAMCS_PASSWORD"} if login else {}
+    os.environ.update(YAMCS_USER="reader", YAMCS_PASSWORD="live-test-read-password")
+    say("Yamcs", wait(lambda: requests.get(f"{base}/api", auth=admin, timeout=5).json()).get("yamcsVersion"))
+    inst = wait(lambda: [i["name"] for i in requests.get(f"{base}/api/instances", auth=admin, timeout=5).json()
+                         ["instances"] if i.get("state") == "RUNNING"])[0]
     names = [p["qualifiedName"] for p in requests.get(f"{base}/api/mdb/{inst}/parameters", params={"limit": 500},
-                                                      timeout=30).json()["parameters"]]
+                                                      auth=admin, timeout=30).json()["parameters"]]
     names = [n for n in names if n.startswith("/YSS/SIMULATOR/")]
     say(inst, len(names), names[:5])
-    src = {"type": "yamcs", "url": base, "instance": inst, "parameters": names[:60], "alarms": "WATCH"}
+    src = {"type": "yamcs", "url": base, "instance": inst, "parameters": names[:60], "alarms": "WATCH", **creds}
     start = pd.Timestamp.now("UTC").tz_localize(None) - pd.Timedelta(hours=1)
 
     def got():
@@ -202,28 +266,36 @@ def yamcs():
 
     n = wait(got, 300)
     say("samples", sum(n.values()), "from", len(n), "parameters", list(n.items())[:8])
-    raw = wait(lambda: requests.get(f"{base}/api/archive/{inst}/alarms", timeout=10).json().get("alarms"), 200)
+    raw = wait(lambda: requests.get(f"{base}/api/archive/{inst}/alarms", auth=admin, timeout=10).json().get("alarms"),
+               200)
     say("alarm as sent:", json.dumps(raw[0])[:700])
     found = yamcs_alarms(src, start, so.now() + pd.Timedelta(minutes=1))
     say("alarms read:", found[:3])
     assert found
     # through the command line, as a team would
     cfg = TMP / "y.yaml"
+    login_yaml = "".join(f", {k}: {v}" for k, v in creds.items())
     cfg.write_text(f"name: Yamcs\nsource: {{type: yamcs, url: '{base}', instance: {inst}, parameters: {json.dumps(list(n)[:8])}, "
-                   f"start: '{start.isoformat()}', alarms: WATCH}}\n")
+                   f"start: '{start.isoformat()}', alarms: WATCH{login_yaml}}}\n")
     assert main(["watch", "--store", str(TMP / "y"), "--config", str(cfg), "--cycles", "1"]) == 0
     assert w.marked(Store(TMP / "y")), "the alarm was not marked"
     # the answer goes back into Yamcs as an event
     from src.chronoscope.pilot import notify as nt
-    nt.send_yamcs({"type": "yamcs", "url": base, "instance": inst}, {
+    nt.send_yamcs({"type": "yamcs", "url": base, "instance": inst, **creds}, {
         "satellite": "Live", "anomaly_start": start.isoformat() + "Z", "anomaly_end": start.isoformat() + "Z",
         "summary": "test", "status": "written", "report": "r.html", "caveat": nt.CAVEAT, "sent_at": "",
         "top": [{"rank": 1, "channel": "/YSS/SIMULATOR/BatteryVoltage2", "unusual": True, "detail": "x"}]},
         requests.Session())
     ev = wait(lambda: [e for e in requests.get(f"{base}/api/archive/{inst}/events", params={"source": "ChronoScope"},
-                                               timeout=10).json().get("events", [])], 60)
+                                               auth=admin, timeout=10).json().get("events", [])], 60)
     say("Yamcs event:", json.dumps(ev[0])[:400])
     assert "BatteryVoltage2" in ev[0]["message"]
+    if login:
+        one = {**src, "parameters": names[:1]}
+        refused(lambda: list(so.fetch_yamcs({k: v for k, v in one.items() if k not in creds}, start, so.now())),
+                r"refused access \(401\)")
+        os.environ["YAMCS_PASSWORD"] = "not-the-password"
+        refused(lambda: list(so.fetch_yamcs(one, start, so.now())), r"refused access \(401\)")
 
 
 def _sample_data():
@@ -247,6 +319,15 @@ def _check_store(path, at, n, names=("volt", "temp", "mode")):
     top = [x.channel for x in rank(st, at).ranked[:2]]
     say("top 2 at the anomaly:", top)
     assert set(top) == {names[0], names[2]}, top
+
+
+def _cfg(name, source):
+    """A mapping file for source, read by the same loader as the command line; returns (config, its path)."""
+    from src.chronoscope.pilot.config import load_config
+
+    path = TMP / f"{name}.json"
+    path.write_text(json.dumps({"name": "Live", "source": source}))
+    return load_config(path), path
 
 
 def timescale():
@@ -286,6 +367,27 @@ def timescale():
         raise AssertionError("the read-only session could write")
     except pg8000.exceptions.DatabaseError as e:
         say("write refused as expected:", str(e)[:120])
+    # TLS (tests/live/servers/pg_hba.conf): "reader" logs in with a password, "chronoscope" with its certificate
+    conn.run("CREATE ROLE reader LOGIN PASSWORD 'live-test-read-password'")
+    conn.run("CREATE ROLE chronoscope LOGIN")
+    conn.run("GRANT SELECT ON hk TO reader, chronoscope")
+    os.environ["PGREADER"] = "live-test-read-password"
+    reader = {"user": "reader", "password_env": "PGREADER"}
+    for who, login in (("reader", reader), ("chronoscope", {"user": "chronoscope", **CLIENT})):
+        _, path = _cfg(f"pg-{who}", {"type": "postgres", "host": "localhost", "database": "postgres", "table": "hk",
+                                     "time_column": "time", "start": idx[0].isoformat(), "chunk_days": 7,
+                                     "tls": True, "ca_file": CA, **login})
+        assert main(["ingest", "--store", str(TMP / f"pg-{who}"), "--config", str(path)]) == 0
+        _check_store(TMP / f"pg-{who}", at, len(idx))
+    db = {"host": "localhost", "database": "postgres"}
+    c = _connect_postgres({**db, "user": "chronoscope", "tls": True, "ca_file": CA, **CLIENT})
+    seen = c.run("SELECT ssl, version, client_dn FROM pg_stat_ssl WHERE pid = pg_backend_pid()")
+    say("as the server saw it:", seen)
+    assert seen[0][0] is True and "chronoscope" in seen[0][2], seen
+    refused(lambda: _connect_postgres({**db, **reader}), "no encryption")  # the server wants TLS
+    refused(lambda: _connect_postgres({**db, **reader, "tls": True}), r"not trusted .*set source\.ca_file")
+    refused(lambda: _connect_postgres({**db, **reader, "host": "127.0.0.2", "tls": True, "ca_file": CA}),
+            "certificate is for another name")
 
 
 def _power_packet(coarse, volt_raw, seq):
@@ -330,6 +432,32 @@ def kafka():
                    "time: {epoch: '2000-01-01T12:00:00Z', parts: {COARSE: 1, FINE: 0.0000152587890625}}}\n")
     assert main(["ingest", "--store", str(TMP / "kp"), "--config", str(cfg)]) == 0
     assert len(Store(TMP / "kp").load("batt_v")[1]) == 20
+    # SCRAM logins over TLS on 9093, client certificates on 9095 (tests/live/servers/kafka.properties)
+    r = subprocess.run(["docker", "exec", "srv", "/opt/kafka/bin/kafka-configs.sh", "--bootstrap-server",
+                        "localhost:9092", "--alter", "--add-config", "SCRAM-SHA-512=[password=live-test-read-password]",
+                        "--entity-type", "users", "--entity-name", "reader"], capture_output=True, text=True)
+    say("SCRAM user:", r.returncode, r.stdout[-300:], r.stderr[-300:])
+    assert r.returncode == 0
+    time.sleep(5)
+    os.environ.update(KAFKA_USER="reader", KAFKA_PASSWORD="live-test-read-password")
+    scram = {"servers": ["localhost:9093"], "user_env": "KAFKA_USER", "password_env": "KAFKA_PASSWORD"}
+    mtls = {"servers": ["localhost:9095"], **CLIENT}
+    for name, login in (("scram", scram), ("mtls", mtls)):
+        _, path = _cfg(f"k-{name}", {"type": "kafka", "topics": ["sat1.hk"], "group": name, "idle_seconds": 10,
+                                     "tls": True, "ca_file": CA, **login})
+        assert main(["ingest", "--store", str(TMP / f"k-{name}"), "--config", str(path)]) == 0
+        st = Store(TMP / f"k-{name}")
+        say(name, {c: len(st.load(c)[1]) for c in st.channels})
+        assert len(st.load("volt")[1]) == len(idx) + 1 and len(st.load("mode")[1]) == len(idx)
+    from src.chronoscope.pilot.streams import KafkaStream
+
+    def connect(name, **source):
+        cfg, _ = _cfg(name, {"type": "kafka", "topics": ["sat1.hk"], "tls": True, **source})
+        KafkaStream(cfg).close()
+    refused(lambda: connect("k-nocert", servers=["localhost:9095"], ca_file=CA), "without a client certificate it trusts")
+    refused(lambda: connect("k-noca", **scram), r"not trusted .*set source\.ca_file")
+    os.environ["KAFKA_PASSWORD"] = "not-the-password"
+    refused(lambda: connect("k-wrong", **scram, ca_file=CA), "check the user and password")
 
 
 def mqtt():
@@ -363,6 +491,33 @@ def mqtt():
     n = len(Store(TMP / "m").load("sat1/eps/volt")[1])
     say("after the second round:", n)
     assert n == len(idx) + 100, n
+    # TLS: user name and password on 8883, client certificate on 8884 (tests/live/servers/mosquitto.conf)
+    from src.chronoscope.pilot.streams import MqttStream
+
+    os.environ.update(MQTT_USER="reader", MQTT_PASSWORD="live-test-read-password")
+    password = {"port": 8883, "user_env": "MQTT_USER", "password_env": "MQTT_PASSWORD"}
+    cert = {"port": 8884, **CLIENT}
+
+    def stream(name, **source):
+        cfg, _ = _cfg(name, {"type": "mqtt", "host": "localhost", "topics": ["sat1/#"], "client_id": name,
+                             "tls": True, "listen_seconds": 3, "topic_in_name": True, **source})
+        return MqttStream(cfg)
+    for name, login in (("m-password", password), ("m-cert", cert)):
+        s = stream(name, ca_file=CA, **login)
+        try:
+            time.sleep(1)  # subscribed
+            stamp = (idx[-1] + pd.Timedelta(hours=1)).isoformat() + "Z"
+            pub.publish("sat1/eps", json.dumps({"time": stamp, "volt": 7.25}), qos=1).wait_for_publish(10)
+            got = next(s.batches())
+            say(name, {c: list(v) for c, v in got.items()})
+            assert list(got["sat1/eps/volt"]) == [7.25], got
+        finally:
+            s.close()
+    refused(lambda: stream("m-nocert", port=8884, ca_file=CA), "without a client certificate it trusts")
+    refused(lambda: stream("m-noca", **password), r"not trusted .*set source\.ca_file")
+    refused(lambda: stream("m-name", **password, ca_file=CA, host="127.0.0.2"), "certificate is for another name")
+    os.environ["MQTT_PASSWORD"] = "not-the-password"
+    refused(lambda: stream("m-wrong", **password, ca_file=CA), "did not accept the connection")
 
 
 def _fleet_sats(root, n=3, hit=(0, 1)):
@@ -507,9 +662,9 @@ def openmct():
 
 if __name__ == "__main__":
     try:
-        {"influx": influx, "grafana": grafana, "yamcs": yamcs, "timescale": timescale, "kafka": kafka,
-         "mqtt": mqtt, "dashboard": dashboard,
-         "openmct": openmct}[sys.argv[1]]()
+        {"influx": influx, "influx1": influx1, "grafana": grafana, "yamcs": yamcs,
+         "yamcs-login": lambda: yamcs(login=True), "timescale": timescale, "kafka": kafka, "mqtt": mqtt,
+         "dashboard": dashboard, "openmct": openmct}[sys.argv[1]]()
         say("OK")
     except BaseException:
         say(traceback.format_exc(), level="error")

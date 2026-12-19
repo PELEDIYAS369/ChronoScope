@@ -1,0 +1,7 @@
+# Throwaway test users (plain-text passwords are allowed when no hasher is set)
+admin:
+  password: live-test-admin-password
+  superuser: true
+reader:
+  password: live-test-read-password
+  roles: [ Reader ]

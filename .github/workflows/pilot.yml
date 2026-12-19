@@ -48,23 +48,41 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        server: [influx, grafana, yamcs, timescale, kafka, mqtt, dashboard, openmct]
+        server: [influx, influx1, grafana, yamcs, yamcs-login, timescale, kafka, mqtt, dashboard, openmct]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install ".[postgres,kafka,mqtt]"
+      - run: pip install ".[postgres,kafka,mqtt]" cryptography
+      - name: Throwaway certificates (a test authority, the server's, a client's)
+        run: python -m tests.certs /tmp/certs && chmod a+r /tmp/certs/*
       - name: Start the server
         run: |
+          s=$PWD/tests/live/servers
           case ${{ matrix.server }} in
-            influx) docker run -d --name srv --network host -e DOCKER_INFLUXDB_INIT_MODE=setup -e DOCKER_INFLUXDB_INIT_USERNAME=admin -e DOCKER_INFLUXDB_INIT_PASSWORD=live-test-password -e DOCKER_INFLUXDB_INIT_ORG=o -e DOCKER_INFLUXDB_INIT_BUCKET=b -e DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=live-test-token influxdb:2.7 ;;
+            influx) docker run -d --name srv --network host -e DOCKER_INFLUXDB_INIT_MODE=setup -e DOCKER_INFLUXDB_INIT_USERNAME=admin -e DOCKER_INFLUXDB_INIT_PASSWORD=live-test-password -e DOCKER_INFLUXDB_INIT_ORG=o -e DOCKER_INFLUXDB_INIT_BUCKET=b -e DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=live-test-token \
+                -e INFLUXD_TLS_CERT=/certs/server.pem -e INFLUXD_TLS_KEY=/certs/server.key -v /tmp/certs:/certs:ro influxdb:2.7 ;;
+            influx1) docker run -d --name srv --network host -e INFLUXDB_HTTP_AUTH_ENABLED=true -e INFLUXDB_ADMIN_USER=admin -e INFLUXDB_ADMIN_PASSWORD=live-test-admin-password \
+                -e INFLUXDB_DB=sat -e INFLUXDB_READ_USER=reader -e INFLUXDB_READ_USER_PASSWORD=live-test-read-password influxdb:1.8 ;;
             grafana) docker run -d --name srv --network host grafana/grafana:11.2.0 ;;
             yamcs) docker run -d --name srv --network host yamcs/example-simulation ;;
-            timescale) docker run -d --name srv --network host -e POSTGRES_PASSWORD=live-test-password timescale/timescaledb:2.17.2-pg16 ;;
-            kafka) docker run -d --name srv --network host apache/kafka:3.9.0 ;;
-            mqtt) docker run -d --name srv --network host eclipse-mosquitto:2.0.20 mosquitto -c /mosquitto-no-auth.conf ;;
+            yamcs-login) docker run -d --name srv --network host -v $s/yamcs/security.yaml:/opt/yamcs/etc/security.yaml:ro \
+                -v $s/yamcs/users.yaml:/opt/yamcs/etc/users.yaml:ro -v $s/yamcs/roles.yaml:/opt/yamcs/etc/roles.yaml:ro yamcs/example-simulation ;;
+            timescale)
+              # TLS on; the key must belong to the postgres user, so it is copied inside the container first
+              docker run -d --name srv --network host -e POSTGRES_PASSWORD=live-test-password -v /tmp/certs:/certs:ro -v $s/pg_hba.conf:/hba/pg_hba.conf:ro \
+                --entrypoint sh timescale/timescaledb:2.17.2-pg16 -c 'mkdir -p /tls && cp /certs/server.pem /certs/server.key /certs/ca.pem /hba/pg_hba.conf /tls/ \
+                && chown -R postgres:postgres /tls && chmod 600 /tls/server.key && exec docker-entrypoint.sh postgres -c ssl=on \
+                -c ssl_cert_file=/tls/server.pem -c ssl_key_file=/tls/server.key -c ssl_ca_file=/tls/ca.pem -c hba_file=/tls/pg_hba.conf' ;;
+            kafka) docker run -d --name srv --network host -v $s/kafka.properties:/mnt/shared/config/server.properties:ro -v /tmp/certs:/certs:ro apache/kafka:3.9.0 ;;
+            mqtt)
+              mkdir -p /tmp/mq
+              docker run --rm --user "$(id -u):$(id -g)" -v /tmp/mq:/mq eclipse-mosquitto:2.0.20 mosquitto_passwd -b -c /mq/passwd reader live-test-read-password
+              chmod a+r /tmp/mq/passwd
+              docker run -d --name srv --network host -v $s/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro -v /tmp/certs:/certs:ro \
+                -v /tmp/mq/passwd:/mosquitto/passwd:ro eclipse-mosquitto:2.0.20 ;;
             dashboard)
               # the Infinity data source, pinned and checked, then the shipped provisioning files
               v=4.1.9; z=yesoreyeram-infinity-datasource-$v.linux_amd64.zip

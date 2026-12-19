@@ -1,0 +1,8 @@
+# What ChronoScope needs: read parameters and alarms, and write its answer back as an event
+Reader:
+  System:
+    - GetMissionDatabase
+    - ReadAlarms
+    - ReadEvents
+    - WriteEvents
+  ReadParameter: [".*"]
