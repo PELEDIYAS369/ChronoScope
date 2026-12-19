@@ -6,6 +6,97 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-036: A sealed incident package per anomaly, and a one-file checker anyone can run
+
+**Date:** 2026-12-18
+
+**Status:** Accepted (board task p09, "sealed incident export plus a free tool to verify it"). The checker's licence is
+an open question (below).
+
+**Context:**
+- A team that shows ChronoScope's answer to someone outside (a customer, an insurer, an investigation board) has to
+  show it was not edited afterwards, and the reader may not have ChronoScope or want to install it.
+- The audit log (DEC-018) proves the team's own history to the team; it is not something to send out.
+
+**Decision:**
+- `pilot package --store S --time T [--key K]` writes `incident_<start>.zip`: the report (HTML and Markdown), the
+  ranking as JSON, `inputs.json` (fingerprints of the store's data), evidence CSVs (the top 10 channels from 3 days
+  before to 1 day after, at most 200,000 rows), `manifest.json` (format `chronoscope-incident/1`, SHA-256 and size of
+  every file, the signer's public key) and `manifest.sig` (Ed25519 over manifest.json). With `--audit-log` the export
+  is also written to the audit log.
+- `pilot key --out FILE` makes a signing key (file readable by its owner only, never overwritten); `--key` or
+  `CHRONOSCOPE_PACKAGE_KEY` names it. Without a key the package is unsigned and every message says so.
+- The checker, `pilot/incident_verify.py`, is one file with only the Python standard library (Ed25519 after RFC 8032's
+  reference code, checked against the RFC's test vectors and the `cryptography` library). `python incident_verify.py
+  PACKAGE --expect-key HEX` passes only if every file matches, nothing was added or removed, no path leaves the folder,
+  and the signature is by that key. Exit 0 = passes, 1 = fails, 2 = unreadable. `pilot verify` runs the same code.
+  The writer signs with `cryptography` when installed, else with the same pure-Python code.
+
+**Alternatives considered:**
+- *GPG, minisign or Sigstore:* the reader needs another tool, and Sigstore needs an online identity; an offline,
+  one-file check suits air-gapped teams (DEC-028).
+- *Hashes only:* catch accidents, but anyone can recompute them after an edit.
+- *A signed PDF:* heavy tooling, and the evidence data would not be machine-checkable.
+- *A trusted timestamp (RFC 3161):* would prove when, but needs an online timestamp service. Left for later.
+
+**Consequences:**
+- A valid package shows who sealed it and that nothing changed since. It does not show when it was made, or that the
+  data in the store was right. The reader must get the public key by another channel, or a re-sealed package
+  passes; the checker says this whenever `--expect-key` is not given.
+- **Open question:** the checker carries the repository's PolyForm Noncommercial licence like everything else, so
+  a company receiving a package may need a licence just to check it. Releasing `incident_verify.py` alone under a
+  permissive licence (MIT or Apache-2.0) would make "free tool" literally true. Not changed here.
+
+---
+
+## DEC-035: Join Kp only after its 3-hour interval ends; record cause-engine runs in the audit chain; serve them over REST
+
+**Date:** 2026-12-18
+
+**Status:** Accepted (board tasks t12, t08, t09). Matrices built before this are start-stamped until rebuilt.
+
+**Context:**
+- EXP-006 found weak reverse edges (kp -> bz_min, kp -> bt_max) and put them down to autocorrelation at large N and
+  solar-cycle common mode; the 0.1 effect floor (DEC-010) hid them. t12 asked to remove them at the source.
+- GFZ stamps each Kp at the start of its 3-hour interval. `build_hourly_features` joined Kp from that stamp, so the
+  hours inside an interval saw a value that also summarises their own future (up to 2 hours ahead at hourly
+  cadence, 2 h 59 min at minute cadence). A look-ahead like this also leaks into anything trained on the matrix.
+- t08: the signed audit log (DEC-018) recorded reports, not cause-engine runs, so a causal answer could not be traced
+  back to the data and settings behind it. t09: no API for causal questions.
+
+**Decision:**
+- `build_hourly_features(..., kp_stamp="end")` is the default: a Kp value is joined from the bin that ends when its
+  interval ends (usable from start + 3 h - bin width), never earlier. `kp_stamp="start"` rebuilds old matrices exactly.
+  The matrix stores its stamping in Parquet metadata (`chronoscope_kp_stamp`) and discovery reports it ("unknown"
+  for older matrices).
+- `discovery --detrend-days N` removes a trailing N-day mean before PCMCI. Off by default: EXP-027 found it changes
+  nothing here.
+- Discovery and explanation runs can be written to the signed audit log (`--audit-log PATH`; event types
+  `causal_discovery_run`, `causal_explanation_issued`): matrix SHA-256, rows, time span, Kp stamping, settings, a
+  SHA-256 of the graph, its edges, the known-physics scorecard, the primary cause per event, software versions.
+- REST under `/api/v1/causal` with the usual API key: `GET /graph`, `POST /discover`, `GET /drivers`, `GET /explain`,
+  `GET /explain/at`. The corpus comes from `CHRONOSCOPE_CORPUS_ROOT` (503 when unset). Discovery needs Tigramite (the
+  GPL "causal" extra, DEC-023); without it `POST /discover` answers 501 and the rest still work. Every discovery and
+  explanation served is written to the controller's audit log.
+
+**Alternatives considered:**
+- *Keep start-stamping and rely on the effect floor (EXP-006):* hides the artifact instead of removing it, and leaves
+  the look-ahead in the matrix.
+- *PCMCI+ or a solar-cycle conditioning variable (EXP-006's next step):* EXP-027 shows timing, not common mode, made
+  the edges, so neither is needed for this.
+- *Interpolate Kp to hours:* invents values for a 3-hour index.
+- *A separate provenance store for causal runs:* the audit log already chains and signs entries; one log is easier to
+  check.
+
+**Consequences:**
+- On 9.5 years of field data (EXP-027): no reverse edges and the raw scorecard passes. The bz_min -> kp edge moves from
+  lag 1 (-0.195) to lag 3 (-0.111) because Kp is now seen only after its interval ends; EXP-006's lag-1 reading and
+  its strength partly came from the look-ahead. Same-hour correlation of bz_min and Kp: -0.50 before, -0.38 now.
+- Saved graphs and matrices from before are start-stamped; rebuild before comparing.
+- The audit entries prove which data and settings produced an answer, not that the answer is right.
+
+---
+
 ## DEC-034: Space-weather data after DSCOVR: NOAA's daily files from NASA's mirrors, SWPC's new real-time files
 
 **Date:** 2026-12-18
@@ -49,7 +140,7 @@ Format: most recent decisions at the top.
 - *OMNI (merged, propagated to Earth):* a different product (time-shifted, several spacecraft), and SPDF, like CDAWeb,
   is unreachable from both the sandbox and GitHub's runners.
 - *Rename the live feed's spacecraft id to SOLAR1 or "L1":* more exact, but it breaks stored sessions, the corpus
-  partitions and dashboards. Left for Ut to decide; `source_spacecraft` already says which instrument measured a value.
+  partitions and dashboards. Left open; `source_spacecraft` already says which instrument measured a value.
 - *Make NOAA's files the default for MAG too:* they are 1-minute averages, not CDAWeb's 1-second samples, so an hourly
   minimum of Bz is less extreme; changing the default would change every derived matrix.
 
@@ -99,7 +190,7 @@ published methods gets a dated clarification in the same change.
 
 **Status:** Accepted
 
-**Context:** EXP-015 tied a tuned threshold on F0.5. Ut chose to try a heads-up feed with a rolling reference and a
+**Context:** EXP-015 tied a tuned threshold on F0.5. Utsav chose to try a heads-up feed with a rolling reference and a
 shape score (EXP-025). On development data the feed found 35 of 53 Mission1 anomalies against 17 for the same limit
 alarm alone, at 1.3 extra false alerts a month (tuned, optimistic). On fresh Mission3 both found all 32 events: a tie.
 

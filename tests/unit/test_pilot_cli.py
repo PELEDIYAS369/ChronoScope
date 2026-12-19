@@ -190,6 +190,37 @@ def test_the_quick_start_example(tmp_path, capsys):
     assert top == {"mode", "radio_temp", "batt_voltage"}
 
 
+def test_the_cubesat_housekeeping_template(tmp_path):
+    """The template in examples/pilot loads, every grouped channel is listed, and numeric modes are status."""
+    import shutil
+    from pathlib import Path
+
+    from src.chronoscope.pilot.hints import groups
+    from src.chronoscope.pilot.ranking import rank
+
+    template = Path(__file__).parents[2] / "examples" / "pilot" / "cubesat_housekeeping.yaml"
+    cfg = load_config(template)
+    assert set(cfg.groups) == set(cfg.units) | set(cfg.status)
+    assert set(cfg.groups.values()) == {"power", "attitude", "comms", "computer", "thermal"}
+    # a few days of invented data with a power fault, read through a copy of the template
+    t = pd.date_range("2026-01-01", "2026-01-08", freq="10min", inclusive="left", tz="UTC")
+    rng = np.random.default_rng(5)
+    fault = (t >= "2026-01-07 06:00") & (t < "2026-01-07 07:00")
+    data = {c: rng.normal(size=len(t)) for c in cfg.units}
+    data["batt_voltage"] = 7.6 + rng.normal(scale=0.03, size=len(t)) - 0.8 * fault
+    for m in cfg.status:
+        data[m] = np.where(fault & (m == "eps_mode"), 2, 0)
+    (tmp_path / "housekeeping").mkdir()
+    pd.DataFrame(data, index=t.strftime("%Y-%m-%dT%H:%M:%SZ")).to_csv(
+        tmp_path / "housekeeping" / "hk.csv", index_label="time_utc")
+    shutil.copy(template, tmp_path / "mapping.yaml")
+    assert main(["pilot", "ingest", "--store", str(tmp_path / "s"), "--config", str(tmp_path / "mapping.yaml")]) == 0
+    st = Store(tmp_path / "s")
+    r = rank(st, "2026-01-07T06:00:00Z", "2026-01-07T07:00:00Z")
+    assert {x.channel for x in r.ranked[:2]} == {"eps_mode", "batt_voltage"}
+    assert groups(st, r).startswith("Unusual channels by subsystem: power")
+
+
 def test_watch_survives_the_unexpected(sat, monkeypatch):
     def broken(*a, **k):
         raise KeyError("odd answer")

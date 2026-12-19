@@ -3,7 +3,7 @@
 Read this first in every session. Update it at the end. The detailed record is in
 [DECISIONS.md](DECISIONS.md) and [EXPERIMENTS.md](EXPERIMENTS.md).
 
-**Last updated:** 2026-12-18
+**Last updated:** 2026-12-19
 
 ## Where we are
 
@@ -33,6 +33,7 @@ Read this first in every session. Update it at the end. The detailed record is i
 | **Answers out: Slack, e-mail, webhook, Grafana annotation, Yamcs event, `GET /answers`** | **New (DEC-029).** Alarm to answer in 8.5 s end to end with 10 s rounds (EXP-021). Grafana/Yamcs tested on real servers; Slack/e-mail with stand-ins only |
 | **Fleet view (`pilot fleet`)** | **New (DEC-030).** One page and JSON for several satellites; shared-factor hint when 2+ stand out. "Stands out" levels set on invented data (EXP-022), not on a real fleet |
 | **Grafana dashboard, Open MCT plugin** | **New (DEC-031).** Latest answers + fleet table; read-only token. CI-checked on Grafana 12.3.0 + Infinity 4.1.9 and Open MCT 4.3.1 in Chromium (EXP-023). Not in a team's own Grafana/Open MCT yet |
+| **Sealed incident package, free checker** | **New (DEC-036).** One zip per anomaly (report, ranking, evidence, input fingerprints), manifest signed with Ed25519; the checker is one file, standard library only (tested on Python 3.11 to 3.13). No trusted timestamp; not used by a team yet |
 | Docker | Image builds in CI |
 
 ## Space weather and cause engine (research side)
@@ -43,6 +44,9 @@ Read this first in every session. Update it at the end. The detailed record is i
 - **Live solar wind:** SWPC stopped processing DSCOVR on 2026-06-30 and its old 7-day files are gone. The live feed
   now reads SWPC's real-time files (SOLAR-1, with ACE and IMAP as backups); its id is still "dscovr" (DEC-034).
 - **Orbits:** CelesTrak element sets can be joined to the Kp known at each epoch (`corpus/orbits.py`, research tool).
+- **Cause engine (DEC-035, EXP-027):** Kp is now joined only after its 3-hour interval ends; that removed EXP-006's
+  reverse edges on 9.5 years of field data (raw scorecard PASS). Discovery and explanation runs can be written to the
+  signed audit log, and are served under `/api/v1/causal`. Still known physics reproduced, not causes in telemetry.
 - The sandbox cannot reach NASA's mirrors, GFZ or CDAWeb: checks on real files run in GitHub Actions.
 
 ## Operator gap list (ranked 2026-12-11)
@@ -58,7 +62,9 @@ Live detection stays research (DEC-020, DEC-032): do not promise it. Missions 1,
 
 ## Next
 
-- Ut to decide: keep the live feed's "dscovr" id (it now carries SOLAR-1's data, named in each packet) or rename it,
+- Open question: release the incident checker (`incident_verify.py`) alone under a permissive licence, so a company
+  receiving a package may check it without a ChronoScope licence (DEC-036).
+- Open question: keep the live feed's "dscovr" id (it now carries SOLAR-1's data, named in each packet) or rename it,
   which breaks stored sessions and dashboards (DEC-034). Find where SOLAR-1's definitive data will be archived.
 - All six operator gaps are merged (PRs #34 to #39).
 - Pilot emails went to four Indian space companies on 2026-12-11 (from the project's Gmail; who is in E:\ChronoScope-outreach\OUTREACH_LOG.md, not in git).
@@ -70,4 +76,6 @@ Live detection stays research (DEC-020, DEC-032): do not promise it. Missions 1,
   EXPERIMENTS.md. The first reply came the same day: the data is now called ESA-AD and both dataset papers are
   cited (DEC-033), and EXP-018's comparison has a dated clarification. One point about ESA-AD's channel labels
   waits for the researcher's clarification before anything changes. One follow-up to the others around
-  2027-01-11 if there's no reply, approved by Ut first.
+  2027-01-11 if there's no reply, approved first.
+- Technical write-up for outside readers: [WRITEUP.md](WRITEUP.md) (2026-12-19), linked from the README. When a
+  headline number changes in EXPERIMENTS.md, update it there too.

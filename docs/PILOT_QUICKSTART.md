@@ -89,6 +89,11 @@ example only shows that the tool runs; it says nothing about accuracy.
 
 Copy `examples/pilot/demosat.yaml` and change it. Paths are relative to the mapping file.
 
+**A CubeSat's housekeeping:** `examples/pilot/cubesat_housekeeping.yaml` is a template with the channels worth
+sending, by subsystem (power, attitude, comms, computer, thermal), their units, the mode channels, and subsystem
+groups so that a report counts unusual channels per subsystem. Keep the channels your satellite has, rename them to
+your column names, and delete the rest; nothing in it is required.
+
 **CSV or Parquet, one column per channel:**
 
 ```yaml
@@ -406,10 +411,39 @@ Use `--uptime uptime_s` instead if the satellite reports time since its last res
 Storm time is Kp 5.0 or more, as in our EXP-011 study. Kp comes in thirds, so 5- (4.67), which NOAA
 already counts as a G1 storm, is quiet time here. Add `--storm-kp 4.67` to count it as storm time.
 
+## 8. Send one incident as a sealed package
+
+When someone outside the team (a customer, an insurer, an investigator) needs the answer for one anomaly, send one
+zip that they can check without ChronoScope:
+
+```bash
+chronoscope pilot key --out ~/.chronoscope/package.key     # once; prints your public key
+chronoscope pilot package --store mysat_store --time 2026-03-01T12:00:00Z --key ~/.chronoscope/package.key
+```
+
+The zip in `mysat_store/packages/` holds the report, the ranking as JSON, the data of the top 10 channels from
+3 days before to 1 day after (CSV), fingerprints of what was in the store, and `manifest.json` with the SHA-256 of
+every file, signed with your key (Ed25519). The person who gets it needs only `incident_verify.py` (one file from
+`src/chronoscope/pilot/`) and Python 3:
+
+```bash
+python incident_verify.py incident_20260301T120000.zip --expect-key <your public key>
+```
+
+It answers VALID only if every file matches, nothing was added or removed, and the signature is by that key
+(`chronoscope pilot verify` does the same where ChronoScope is installed).
+
+- Send the public key another way than the zip (say it on a call, put it on your website). Otherwise whoever
+  changes the zip can sign it again with their own key.
+- A signature shows who sealed the package and that nothing changed since. It does not show when it was made,
+  or that the data in your store was right.
+- Without a key the package is unsigned: the hashes still catch accidental damage, but anyone could rebuild
+  them, and `--expect-key` fails. Keep the key file private; `CHRONOSCOPE_PACKAGE_KEY` can name it instead.
+
 ## Privacy
 
 Everything stays in the store folder on your computer. ChronoScope connects only to the server in your
-mapping file (and to GFZ Potsdam for step 6). Delete the store folder to remove everything.
+mapping file (and to GFZ Potsdam for step 7). Delete the store folder to remove everything.
 
 ## Limits
 

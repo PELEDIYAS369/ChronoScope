@@ -385,6 +385,11 @@ class ChronoScopeController:
     # Audit
     # ------------------------------------------------------------------
 
+    @property
+    def audit_log(self) -> AuditLog:
+        """The controller's audit log, for components that record their own events (causal API)."""
+        return self._audit
+
     def verify_audit_chain(self) -> bool:
         """Verify the entire audit chain is intact."""
         return self._audit.verify_chain()
