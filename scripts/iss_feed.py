@@ -5,6 +5,8 @@
 """
 Record NASA's public ISS telemetry feed (ISS Live), and get recorded spans back as one file (DEC-037).
 
+  check    is the feed sending? Subscribe a few channels the way Lightstreamer's own ISS Live demo does
+           and print what arrives (``--variants`` also tries the recorder's ways of subscribing)
   record   connect to the feed and write every update to a CSV file until a stop time, then gzip it
   finish   gzip a recording that was cut off before ``record`` could (run after it in CI, always)
   tag      print the monthly release tag for a recorded file
@@ -346,6 +348,79 @@ def cmd_record(args) -> int:
     return 0 if rec.rows else 1
 
 
+# The demo's default channels: the clock/signal item, airlock and node pressures, a solar joint, a cooling loop
+DEMO_CHANNELS = ("TIME_000001", "AIRLOCK000049", "NODE3000005", "NODE3000008", "NODE3000009", "S0000005",
+                 "AIRLOCK000005", "P1000003")
+
+
+def cmd_check(args) -> int:
+    from lightstreamer.client import ClientListener, LightstreamerClient, Subscription, SubscriptionListener
+
+    counts: Counter[str] = Counter()
+    first: dict[str, str] = {}
+    lock = threading.Lock()
+
+    class Listen(SubscriptionListener):
+        def __init__(self, tag):
+            self.tag = tag
+
+        def onSubscription(self):
+            print(f"  {self.tag}: subscribed", flush=True)
+
+        def onSubscriptionError(self, code, message):
+            print(f"  {self.tag}: subscription refused: {code} {message}", flush=True)
+
+        def onItemUpdate(self, update):
+            with lock:
+                counts[self.tag] += 1
+                if self.tag not in first:
+                    vals = ", ".join(f"{f}={update.getValue(f)!r}" for f in iss_live.FIELDS)
+                    first[self.tag] = f"{update.getItemName()} snapshot={update.isSnapshot()} {vals}"
+
+    class Status(ClientListener):
+        def onStatusChange(self, status):
+            print(f"client: {status}", flush=True)
+
+        def onServerError(self, code, message):
+            print(f"client: server error {code} {message}", flush=True)
+
+    def sub(items, fields, tag, freq=None):
+        s = Subscription("MERGE", list(items), list(fields))
+        s.setRequestedSnapshot("yes")
+        if freq:
+            s.setRequestedMaxFrequency(freq)
+        s.addListener(Listen(tag))
+        return s
+
+    variants = [("demo", [sub([c], iss_live.FIELDS, "demo", "unlimited") for c in DEMO_CHANNELS])]
+    if args.variants:
+        names = [c["channel"] for c in load_channels()[0]]
+        variants += [
+            ("time-4-fields", [sub(["TIME_000001"], ["TimeStamp", "Value", "Status.Class", "Status.Indicator"],
+                                   "time-4-fields")]),
+            ("all-2-fields", [sub(names, ["TimeStamp", "Value"], "all-2-fields")]),
+            ("all-unlimited", [sub(names, iss_live.FIELDS, "all-unlimited", "unlimited")]),
+            ("all-unfiltered", [sub(names, iss_live.FIELDS, "all-unfiltered", "unfiltered")]),
+        ]
+    client = LightstreamerClient(iss_live.SERVER, iss_live.ADAPTER_SET)
+    client.connectionOptions.setSlowingEnabled(False)
+    client.addListener(Status())
+    client.connect()
+    for tag, subs in variants:
+        print(f"{tag}: {len(subs)} subscription(s), waiting {args.seconds:.0f} s", flush=True)
+        for s in subs:
+            client.subscribe(s)
+        time.sleep(args.seconds)
+        for s in subs:
+            client.unsubscribe(s)
+        time.sleep(1)
+        with lock:
+            notice(f"ISS feed check {tag}", f"{counts[tag]} updates in {args.seconds:.0f} s; first: "
+                                            f"{first.get(tag, 'none')}")
+    client.disconnect()
+    return 0 if counts["demo"] else 1
+
+
 def cmd_finish(args) -> int:
     out = Path(args.out)
     gz = _finish(out)
@@ -459,6 +534,9 @@ def cmd_merge(args) -> int:
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = p.add_subparsers(dest="cmd", required=True)
+    c = sub.add_parser("check", help="is the feed sending?")
+    c.add_argument("--seconds", type=float, default=30.0, help="how long to wait for each way of subscribing")
+    c.add_argument("--variants", action="store_true", help="also try the recorder's ways of subscribing")
     r = sub.add_parser("record", help="record the live feed")
     r.add_argument("--out", required=True, help="folder for the recorded file, its summary and the channel list")
     r.add_argument("--minutes", type=float, default=0, help="record this long (0: to the end of the slot)")
@@ -486,7 +564,7 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("--start")
     m.add_argument("--end")
     args = p.parse_args(argv)
-    return {"record": cmd_record, "finish": cmd_finish, "tag": cmd_tag, "get": cmd_get,
+    return {"check": cmd_check, "record": cmd_record, "finish": cmd_finish, "tag": cmd_tag, "get": cmd_get,
             "merge": cmd_merge}[args.cmd](args)
 
 

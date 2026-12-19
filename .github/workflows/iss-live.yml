@@ -46,6 +46,11 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install lightstreamer-client-lib==2.2.3
+      - name: Is the feed sending?
+        if: github.event_name == 'pull_request'
+        timeout-minutes: 10
+        continue-on-error: true
+        run: python scripts/iss_feed.py check --variants --seconds 60
       - name: Record
         id: rec
         timeout-minutes: 225
