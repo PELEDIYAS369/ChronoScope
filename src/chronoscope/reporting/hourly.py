@@ -426,9 +426,10 @@ class HourlyReportGenerator:
         md_path = os.path.join(
             output_dir, f"chronoscope_report_{timestamp}.md"
         )
-        with open(json_path, "w") as f:
+        # UTF-8 whatever the system's default: the report has dashes and arrows, which Windows' code page lacks
+        with open(json_path, "w", encoding="utf-8") as f:
             f.write(self.to_json(report))
-        with open(md_path, "w") as f:
+        with open(md_path, "w", encoding="utf-8") as f:
             f.write(self.to_markdown(report))
 
         self.logger.info(
