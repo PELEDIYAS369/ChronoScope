@@ -14,14 +14,15 @@ Format: most recent experiments at the top. Number them sequentially
 ## EXP-028: Can GitHub's runners record NASA's ISS Live feed?
 
 **Date:** 2026-12-19
-**Status:** IN PROGRESS. Connecting, subscribing, stopping on silence and uploading work; the feed sent nothing in
-any test (2026-12-19, 02:26 to 04:23 UTC). Rates and volume are still to be measured (DEC-037).
+**Status:** IN PROGRESS. Connecting, subscribing and stopping on silence work; the feed sent nothing in any run
+(2026-12-19, 02:26 to 05:05 UTC). Saving to a published release failed on main and was changed (DEC-037). Rates
+and volume are still to be measured.
 
 **Question:** Can a GitHub Actions job hold a connection to ISS Live, subscribe to every public channel and record
 every update? How many updates arrive, how big is a three-hour file, and how long after the feed's own time does an
 update arrive?
 
-**Setup:** `.github/workflows/iss-live.yml` on pull request #49; Python 3.12, `lightstreamer-client-lib` 2.2.3;
+**Setup:** `.github/workflows/iss-live.yml` on pull request #49, then on main; Python 3.12, `lightstreamer-client-lib` 2.2.3;
 server `https://push.lightstreamer.com`, adapter set `ISSLIVE`, the fields Lightstreamer's ISS Live demo asks for
 (TimeStamp, Value, Status.Class, Status.Indicator, Status.Color, CalibratedData). The channel list, fetched from the
 demo's `PUIList.xml` on the runner, has 298 channels.
@@ -34,17 +35,20 @@ demo's `PUIList.xml` on the runner, has 298 channels.
 | 50432302667 | 02:34-02:36 | The same, printing connection events | Connected (WS-STREAMING), subscription added; nothing in 2 minutes |
 | 50441379333 | 04:07-04:14 | `check --variants`, 60 s each: the demo's own request (8 channels, one subscription each, "unlimited"); TIME_000001 alone; all channels with 2 fields; all channels "unlimited"; all channels unfiltered | Every subscription added; nothing in any of them |
 | 50442400189 | 04:17-04:23 | `check`, then `record` with the silent-feed stop (5 minutes on pull requests) | Nothing; the run stopped itself, passed, and left its summary and the channel list in the draft release (`"feed_silent": true`, dispatching unfiltered, the server's maximum frequency "unlimited") |
+| 50443489174 | 04:29-04:35 | The same, on the pull request's last commit | Nothing; same result |
+| 50444944182 | 04:44-05:05 | First run on main (started by hand), to the end of the slot | Nothing for 20 minutes, so it stopped; adding its summary to the month's published prerelease failed: HTTP 422, "Cannot upload assets to an immutable release" |
 
 **What it means:**
 - The recorder's side works on GitHub's runners: the connection, the subscriptions (unfiltered dispatching was
-  accepted), the stop on silence and the upload.
+  accepted), the stop on silence, and uploads to a draft release. A published release in this repository takes no
+  files (immutable releases), so the month being recorded is now a draft and is published when the month ends.
 - The silence is the feed's: the demo's own request got nothing either, and not even a snapshot came, so the server
   seemed to hold no recent values at all. Another project that reads the feed reports it silent from 2026-07-22 to
   2026-07-28. How long this silence lasts is not known.
 
 **Still to measure, once the feed sends:** updates per hour and per channel, bytes per three-hour file, the share of
 time with the station's signal acquired, and the delay from the feed's time to receipt. The first scheduled runs
-after DEC-037 is on main will give them.
+that hear the feed will give them.
 
 **What it does not show:** anything about ChronoScope's answers on this data.
 

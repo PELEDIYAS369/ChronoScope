@@ -2,8 +2,10 @@ name: ISS live feed
 
 # Records NASA's public ISS telemetry feed (ISS Live) around the clock (DEC-037, docs/ISS_LIVE_DATA.md).
 # A run starts every three hours (00:41, 03:41, ... UTC) and records to the end of its slot plus 30 minutes,
-# so runs overlap even when GitHub starts one late; then it adds its file to this month's iss-live-YYYY-MM
-# release. The development sandbox cannot reach the feed; GitHub's runners can.
+# so runs overlap even when GitHub starts one late; then it adds its files to this month's release,
+# iss-live-recordings-YYYY-MM. Releases cannot change once published in this repository (immutable releases),
+# so the month being recorded is a draft, and the first run to finish in a new month publishes the months before.
+# The development sandbox cannot reach the feed; GitHub's runners can.
 # A pull request that changes the recorder records 10 minutes into a draft release (iss-live-test).
 on:
   schedule:
@@ -67,24 +69,40 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event_name == 'pull_request' && 'iss-live-test' || steps.rec.outputs.tag || steps.finish.outputs.tag }}
-          DRAFT: ${{ github.event_name == 'pull_request' }}
+          PR: ${{ github.event_name == 'pull_request' }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/iss-live"
           shopt -s nullglob
           files=(iss-live_*.csv.gz iss-live_*.json)   # a silent or failed run still leaves its summary
           [ ${#files[@]} -gt 0 ] || { echo "::warning title=ISS live feed::nothing to upload"; exit 0; }
-          tag=${TAG:-iss-live-$(date -u +%Y-%m)}
+          month_tag=iss-live-recordings-$(date -u +%Y-%m)
+          tag=${TAG:-$month_tag}
+          # Files can only be added to a draft: a published release here is immutable.
           if ! gh release view "$tag" >/dev/null 2>&1; then
-            if [ "$DRAFT" = "true" ]; then
+            if [ "$PR" = "true" ]; then
               gh release create "$tag" --draft --title "ISS live feed: test recordings from pull requests" \
                 --notes "Short recordings made by pull requests that change the recorder. $RELEASE_NOTES"
             else
-              month=$(date -u -d "${tag#iss-live-}-01" '+%B %Y')
-              gh release create "$tag" --title "ISS live telemetry, $month" --notes "$RELEASE_NOTES" \
-                --prerelease --latest=false --target "$GITHUB_SHA" || gh release view "$tag" >/dev/null
+              month=$(date -u -d "${tag#iss-live-recordings-}-01" '+%B %Y')
+              gh release create "$tag" --draft --prerelease --title "ISS live telemetry, $month" \
+                --notes "$RELEASE_NOTES" --target "$GITHUB_SHA"
             fi
           fi
           [ -f channels.csv ] && files+=(channels.csv)
           gh release upload "$tag" "${files[@]}" --clobber
           echo "::notice title=ISS live feed::added ${files[*]} to release $tag"
+          # Publish the months that are over (pull requests only say what would be published).
+          current=$([ "$PR" = "true" ] && echo "$month_tag" || echo "$tag")
+          ended=$(gh api "repos/$GH_REPO/releases?per_page=100" --jq ".[] | select(.draft and
+            (.tag_name | test(\"^iss-live-recordings-[0-9]{4}-[0-9]{2}\$\")) and .tag_name < \"$current\") | .id")
+          for id in $ended; do
+            if [ "$PR" = "true" ]; then
+              echo "::notice title=ISS live feed::would publish release $id"
+            else
+              published=$(gh api -X PATCH "repos/$GH_REPO/releases/$id" -F draft=false -F prerelease=true \
+                -f make_latest=false --jq .tag_name)
+              echo "::notice title=ISS live feed::published $published; it can take no more files"
+            fi
+          done
+          if [ "$PR" = "true" ] && [ -z "$ended" ]; then echo "::notice title=ISS live feed::no month to publish"; fi
