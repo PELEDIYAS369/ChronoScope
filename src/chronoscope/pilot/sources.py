@@ -23,7 +23,7 @@ from urllib.parse import quote, urlparse
 import pandas as pd
 
 from src.chronoscope.pilot.config import PilotConfig, PilotError, utc
-from src.chronoscope.pilot.files import parse_times, read_file, source_files
+from src.chronoscope.pilot.files import parse_times, read_csv_new, read_file, source_files
 from src.chronoscope.pilot.store import Store
 
 Batch = dict[str, pd.Series]
@@ -313,24 +313,30 @@ def ingest(cfg: PilotConfig, store: Store, *, session=None, log=print) -> dict:
         paths = source_files(cfg)
         if not paths:
             raise PilotError(f"no files found at {cfg.path(src['path'])}")
+        tails = store.meta.setdefault("tails", {})  # how far each CSV file was read (files.read_csv_new)
         for p in paths:
             st = p.stat()
-            mark = [st.st_size, st.st_mtime_ns]
-            if store.meta["files"].get(str(p.resolve())) == mark:
+            mark, key, only_new = [st.st_size, st.st_mtime_ns], str(p.resolve()), False
+            if store.meta["files"].get(key) == mark:
                 continue
             if src["type"] == "ccsds":
                 from src.chronoscope.pilot.ccsds import read_packets
 
                 batch, bad, why = read_packets(p, cfg)
                 what = "packets skipped: " + "; ".join(f"{n} x {w}" for w, n in why.items())
+            elif src["type"] == "csv":
+                batch, bad, tail, only_new = read_csv_new(p, cfg, tails.get(key))
+                what = "rows dropped (unreadable time)"
             else:
                 batch, bad = read_file(p, cfg)
                 what = "rows dropped (unreadable time)"
             new, dropped, files = new + store.append(batch), dropped + bad, files + 1
-            store.meta["files"][str(p.resolve())] = mark
+            if src["type"] == "csv":  # only once its samples are stored
+                tails[key] = tail
+            store.meta["files"][key] = mark
             store.save()
-            log(f"read {p.name}: {sum(map(len, batch.values())):,} samples in {len(batch)} channels"
-                + (f", {bad} {what}" if bad else ""))
+            log(f"read {p.name}{' (new lines)' if only_new else ''}: {sum(map(len, batch.values())):,} samples "
+                f"in {len(batch)} channels" + (f", {bad} {what}" if bad else ""))
     elif src["type"] in ("kafka", "mqtt"):
         from src.chronoscope.pilot.streams import stream
 

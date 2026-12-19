@@ -2,10 +2,17 @@
 CSV and Parquet -> ChronoScope's telemetry form: {channel: values indexed by naive-UTC time}.
 
 wide: one column per channel.  long: one row per sample (time, channel, value).
+
+A CSV file that grows (a logger appending lines) is read from where the last read stopped, once the part
+read before is found unchanged; see ``read_csv_new``.
 """
 
 from __future__ import annotations
 
+import hashlib
+import io
+import json
+import os
 from pathlib import Path
 
 import numpy as np
@@ -16,6 +23,7 @@ from src.chronoscope.pilot.config import PilotConfig, PilotError
 MISSING = ["", "nan", "NaN", "null", "NULL"]
 _UNIX = {"unix_s": 1e9, "unix_ms": 1e6, "unix_us": 1e3, "unix_ns": 1.0}
 _OFFSET = r"(?:[zZ]|[+-]\d{2}:?\d{2})$"
+BLOCK = 1 << 22  # bytes hashed at a time
 
 
 def parse_times(values: pd.Series, fmt: str | None = None, timezone: str = "UTC") -> pd.DatetimeIndex:
@@ -55,7 +63,7 @@ def parse_times(values: pd.Series, fmt: str | None = None, timezone: str = "UTC"
     return pd.DatetimeIndex(t)
 
 
-def _read(path: Path, src: dict) -> pd.DataFrame:
+def _read(path: Path, src: dict, data: bytes | None = None) -> pd.DataFrame:
     if src["type"] == "parquet":
         df = pd.read_parquet(path)
         if src.get("time_column") not in df.columns and isinstance(df.index, pd.DatetimeIndex):
@@ -64,17 +72,23 @@ def _read(path: Path, src: dict) -> pd.DataFrame:
             df = df.reset_index()
         return df
     sep = src.get("delimiter") or ("\t" if path.suffix.lower() == ".tsv" else ",")
-    df = pd.read_csv(path, dtype=str, sep=sep, skiprows=src.get("skip_rows", 0), encoding="utf-8-sig",
+    df = pd.read_csv(path if data is None else io.BytesIO(data), dtype=str, sep=sep,
+                     skiprows=src.get("skip_rows", 0), encoding="utf-8-sig",
                      keep_default_na=False, na_values=src.get("missing", MISSING), skipinitialspace=True)
     df.columns = [str(c).strip() for c in df.columns]
     return df
 
 
-def read_file(path: str | Path, cfg: PilotConfig) -> tuple[dict[str, pd.Series], int]:
-    """All wanted channels of one file, and the number of rows dropped for an unreadable time."""
+def read_file(path: str | Path, cfg: PilotConfig,
+              data: bytes | None = None) -> tuple[dict[str, pd.Series], int]:
+    """
+    All wanted channels of one file, and the number of rows dropped for an unreadable time.
+
+    ``data``: the CSV file's bytes, when they were read already (``path`` then only names the file).
+    """
     src, path = dict(cfg.source), Path(path)
     try:
-        df = _read(path, src)
+        df = _read(path, src, data)
     except pd.errors.EmptyDataError:
         return {}, 0
     except (pd.errors.ParserError, UnicodeDecodeError, OSError) as e:
@@ -107,6 +121,88 @@ def read_file(path: str | Path, cfg: PilotConfig) -> tuple[dict[str, pd.Series],
                 if len(s):
                     out[str(c)] = s
     return out, int((~good).sum())
+
+
+def read_csv_new(path: str | Path, cfg: PilotConfig,
+                 tail: dict | None) -> tuple[dict[str, pd.Series], int, dict | None, bool]:
+    """
+    The samples a CSV file holds beyond those an earlier read took, for a file that a logger keeps appending to.
+
+    ``tail`` is what the earlier read returned for this file: where its header ends, how far it read (up to a
+    line break), a SHA-256 of those bytes and the reading settings. When the file still starts with exactly
+    those bytes and the settings are the same, only the lines after them are read. Otherwise (the file was
+    rewritten, cut short or edited anywhere; the mapping file changed how to read it or which channels to
+    keep; the new lines cannot be read on their own) the whole file is read, as for a new file.
+
+    A last line without a line break may still be being written: it is read again next time (a sample read
+    again replaces itself), and left out until then if its time cannot be read.
+
+    Returns the samples, the rows dropped for an unreadable time, the ``tail`` for the next read (None when
+    the file's header is not complete yet) and whether only new lines were read.
+    """
+    path, settings = Path(path), _settings(cfg)
+    with open(path, "rb") as f:
+        size = os.fstat(f.fileno()).st_size
+        if tail and tail.get("settings") == settings and 0 < tail["offset"] <= size and tail["head"] <= tail["offset"]:
+            h, left = hashlib.sha256(), tail["offset"]
+            while left and (block := f.read(min(BLOCK, left))):
+                h.update(block)
+                left -= len(block)
+            if not left and h.hexdigest() == tail["sha256"]:
+                rest = f.read(size - tail["offset"])
+                f.seek(0)
+                head = f.read(tail["head"])
+                try:
+                    batch, bad, cut = _read_lines(path, cfg, head, rest)
+                except PilotError:
+                    pass  # for example a block of unreadable times: then the whole file decides
+                else:
+                    h.update(rest[:cut])
+                    return batch, bad, {**tail, "offset": tail["offset"] + cut, "sha256": h.hexdigest()}, True
+        f.seek(0)
+        data = f.read(size)
+    skip = cfg.source.get("skip_rows") or 0
+    head = _header_end(data, skip) if isinstance(skip, int) else None
+    if head is None:
+        batch, bad = read_file(path, cfg, data)
+        return batch, bad, None, False
+    batch, bad, cut = _read_lines(path, cfg, data[:head], data[head:])
+    offset = head + cut
+    return batch, bad, {"head": head, "offset": offset, "sha256": hashlib.sha256(memoryview(data)[:offset]).hexdigest(),
+                        "settings": settings}, False
+
+
+def _read_lines(path: Path, cfg: PilotConfig, head: bytes, rest: bytes) -> tuple[dict[str, pd.Series], int, int]:
+    """The complete lines of ``rest`` read under the header ``head``, plus an unfinished last line whose time
+    can be read; with the rows dropped and the length of the complete lines."""
+    cut = rest.rfind(b"\n") + 1
+    batch, bad = read_file(path, cfg, head + rest[:cut])
+    if cut < len(rest):
+        try:
+            more, unreadable = read_file(path, cfg, head + rest[cut:])
+        except PilotError:
+            more, unreadable = {}, 1
+        if not unreadable:
+            batch = {**batch, **{c: pd.concat([batch[c], s]) if c in batch else s for c, s in more.items()}}
+    return batch, bad, cut
+
+
+def _header_end(data: bytes, skip: int) -> int | None:
+    """Where the lines after the skipped rows and the header start; None if the header is not complete."""
+    head = 0
+    for _ in range(skip + 1):
+        i = data.find(b"\n", head)
+        if i < 0:
+            return None
+        head = i + 1
+    return head
+
+
+def _settings(cfg: PilotConfig) -> str:
+    """What decides how a file is read and which channels are kept."""
+    keep = {k: v for k, v in cfg.source.items() if k != "path"}
+    text = json.dumps([keep, cfg.include, cfg.exclude], sort_keys=True, default=str)
+    return hashlib.sha256(text.encode()).hexdigest()
 
 
 def source_files(cfg: PilotConfig) -> list[Path]:
