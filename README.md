@@ -171,7 +171,8 @@ they are optional extras, and `scripts/check_licences.py` checks this. Terms for
 paid commercial licences are still to be decided with a lawyer.
 
 **Next**: a nonlinear model for extreme storms (the current attribution is linear and
-over-predicts past the Kp ceiling); a REST API for causal queries.
+over-predicts past the Kp ceiling). Causal questions are already served over REST
+(`/api/v1/causal`, DEC-035).
 
 ---
 
@@ -221,7 +222,8 @@ end are caught by comparing the latest hash with a copy kept elsewhere.
 ## Test Coverage
 
 The badge at the top shows the live result from GitHub Actions, which runs the
-whole suite on every push and pull request.
+whole suite on every push and pull request: on Linux with Python 3.11 and 3.13,
+and on Windows and macOS with Python 3.12.
 
 ```
 tests/unit/           — core modules (models, replay, audit, detection, SDK,
