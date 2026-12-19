@@ -5,8 +5,12 @@ Builds a store of invented telemetry (CHANNELS channels, one sample every STEP s
 one anomaly a week before the end and lets live mode write its report, then times ROUNDS rounds that each
 bring one new minute of data in a new CSV file: import, alerts, late-data checks, everything a round does.
 
+With --one-file the whole history is instead one CSV file that live mode reads first, and each round appends
+its minute to that file, as a logger that keeps writing to one file does.
+
     python scripts/store_benchmark.py --channels 20 --step 10 --days 365
     python scripts/store_benchmark.py --channels 20 --step 10 --days 365 --folder bench_store --keep
+    python scripts/store_benchmark.py --channels 20 --step 10 --days 30 --one-file
 
 Only the times depend on the computer; run the same command before and after a change.
 """
@@ -39,6 +43,7 @@ def main(argv=None) -> None:
     p.add_argument("--rounds", type=int, default=5)
     p.add_argument("--folder", type=Path, help="where to build it (default: a temporary folder)")
     p.add_argument("--keep", action="store_true", help="keep the folder afterwards")
+    p.add_argument("--one-file", action="store_true", help="history and new minutes in one growing CSV file")
     a = p.parse_args(argv)
     root = a.folder or Path(tempfile.mkdtemp(prefix="chronoscope_bench_"))
     shutil.rmtree(root, ignore_errors=True)
@@ -50,11 +55,15 @@ def main(argv=None) -> None:
         idx = pd.date_range("2026-01-01", periods=n, freq=f"{a.step}s")
         t = time.perf_counter()
         st = Store(root / "store", create=True)
-        st.append({c: pd.Series(rng.normal(size=n).round(3), index=idx) for c in names})
+        log = root / "incoming" / "log.csv"
+        if a.one_file:  # the first round reads it
+            pd.DataFrame({"time": idx, **{c: rng.normal(size=n).round(3) for c in names}}).to_csv(log, index=False)
+        else:
+            st.append({c: pd.Series(rng.normal(size=n).round(3), index=idx) for c in names})
+            # live mode reads new CSV files from a folder; the first one only starts it off
+            pd.DataFrame({"time": [idx[-1]], **{c: [0.0] for c in names}}).to_csv(root / "incoming" / "0000.csv",
+                                                                                  index=False)
         build = time.perf_counter() - t
-
-        # live mode reads new CSV files from a folder; the first one only starts it off
-        pd.DataFrame({"time": [idx[-1]], **{c: [0.0] for c in names}}).to_csv(root / "incoming" / "0000.csv", index=False)
         (root / "sat.yaml").write_text("name: Bench\nsource: {type: csv, path: incoming, time_column: time}\n")
         cfg = load_config(root / "sat.yaml")
         quiet = []
@@ -69,13 +78,17 @@ def main(argv=None) -> None:
         for r in range(1, a.rounds + 1):
             new = pd.date_range(last + pd.Timedelta(seconds=a.step), periods=max(1, 60 // a.step), freq=f"{a.step}s")
             last = new[-1]
-            pd.DataFrame({"time": new, **{c: rng.normal(size=len(new)).round(3) for c in names}}).to_csv(
-                root / "incoming" / f"{r:04d}.csv", index=False)
+            minute = pd.DataFrame({"time": new, **{c: rng.normal(size=len(new)).round(3) for c in names}})
+            if a.one_file:
+                minute.to_csv(log, mode="a", header=False, index=False)
+            else:
+                minute.to_csv(root / "incoming" / f"{r:04d}.csv", index=False)
             t = time.perf_counter()
             w.cycle(cfg, st, root / "reports", log=quiet.append)
             times.append(time.perf_counter() - t)
-        print(f"store: {a.channels} channels x {n:,} samples ({a.days:g} days at {a.step} s)")
-        print(f"build the store:                 {build:7.1f} s")
+        print(f"store: {a.channels} channels x {n:,} samples ({a.days:g} days at {a.step} s)"
+              + (f", one growing CSV file of {log.stat().st_size / 1e6:,.0f} MB" if a.one_file else ""))
+        print(f"{'write the CSV file:' if a.one_file else 'build the store:':33s}{build:7.1f} s")
         print(f"first round (writes the report): {first:7.1f} s")
         print(f"one round with a new minute:     {statistics.median(times):7.2f} s (median of {a.rounds}; "
               f"min {min(times):.2f}, max {max(times):.2f})")
