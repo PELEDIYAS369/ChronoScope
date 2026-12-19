@@ -9,6 +9,8 @@
 
 Built for small-satellite ground operations.
 
+**Technical write-up:** [how the tests were set up, what passed and what failed](docs/WRITEUP.md).
+
 ---
 
 ## The Problem

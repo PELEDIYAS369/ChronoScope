@@ -3,7 +3,7 @@
 Read this first in every session. Update it at the end. The detailed record is in
 [DECISIONS.md](DECISIONS.md) and [EXPERIMENTS.md](EXPERIMENTS.md).
 
-**Last updated:** 2026-12-18
+**Last updated:** 2026-12-19
 
 ## Where we are
 
@@ -77,3 +77,5 @@ Live detection stays research (DEC-020, DEC-032): do not promise it. Missions 1,
   cited (DEC-033), and EXP-018's comparison has a dated clarification. One point about ESA-AD's channel labels
   waits for the researcher's clarification before anything changes. One follow-up to the others around
   2027-01-11 if there's no reply, approved first.
+- Technical write-up for outside readers: [WRITEUP.md](WRITEUP.md) (2026-12-19), linked from the README. When a
+  headline number changes in EXPERIMENTS.md, update it there too.
