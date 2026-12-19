@@ -58,6 +58,30 @@ Before, every round read and parsed the whole file again and merged all of it in
 the part read before (about 0.4 s for 466 MB here) and reads the new lines. The first round still reads the whole
 file once: for the year 121 s on main, 86 s on the chunked store, 88 s with this change.
 
+**Second addendum, 2026-12-19 (many channels):** the runs above had 20 channels; a spacecraft's housekeeping often
+has hundreds (NASA's public ISS Live feed has 298) and bigger ones thousands. Same script with `--channels 300` and
+`--channels 1000`, a sample every 60 s for 30 days (43,200 samples per channel), one new minute per round. Same
+computer. "Before" is commit 6240138 for 300 and 1,000 channels and d2c0b8a for 20 (live alerts that check every
+stored sample, then the watch's health note), whose rounds take as long as main's (20 channels, a year: 0.99 s
+against 1.03 s).
+
+| One round with a new minute | Before | Small last chunks (DEC-038 amendment) |
+|---|---|---|
+| 300 channels, 30 days | 7.8 s (median of 3) | **2.0 s** (median of 5) |
+| 1,000 channels, 30 days | 27.8 s (median of 3) | **7.0 s** (median of 3; 4.3 to 7.2 s) |
+| 20 channels, a year at 10 s | 0.99 s (median of 3) | **0.25 s** (median of 3) |
+| First round, which writes the report: 300 / 1,000 channels | 13.4 s / 46.2 s | 12.2 s / 41.3 s |
+
+Before, about two thirds of a round went to rewriting each channel's newest chunk (here 43,200 rows) and reading it
+back for the alert check, and splitting one new sample into numbers and words took 1.6 ms per channel. At about
+28 ms per channel, a round would have passed the default 60 s interval at about 2,000 channels (extrapolated);
+now it takes about 7 ms per channel. Times varied by up to about a sixth between runs on this shared computer. The cost moves to reports, which may read up to about 20 small files per channel at the end of a store:
+ranking a 30-minute window in 5 days of 1 Hz data for 40 channels took 2.7 s against 2.4 s with big chunks only.
+
+**What it does not show:** months of live rounds, where the small last chunk is at its largest (5,000 rows) and
+chunks are merged every 100,000 rows or so (tested for correctness, not timed over a long run); status channels;
+other computers.
+
 ---
 
 ## EXP-028: Can GitHub's runners record NASA's ISS Live feed?

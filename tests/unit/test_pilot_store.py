@@ -40,11 +40,22 @@ def _check_chunks(st, name, files=False):
         assert c["rows"] <= so.CHUNK_ROWS and c["first"] <= c["last"]
         if files:  # what meta.json says about each file is true
             assert {k: v for k, v in c.items() if k != "file"} == figures(pd.read_parquet(st.root / c["file"]))
+    k = 0
+    while k < len(cs):  # small chunks side by side are merged once they would make a big one, or are too many
+        e = k
+        while e < len(cs) and cs[e]["rows"] < so.CHUNK_ROWS // 2:
+            e += 1
+        if e - k >= 2:
+            assert sum(c["rows"] for c in cs[k:e]) < so.CHUNK_ROWS and e - k <= so.MAX_RUN
+        k = max(e, k + 1)
 
 
 @pytest.mark.parametrize("seed", [1, 2, 3])
-def test_random_appends_match_a_simple_model(tmp_path, monkeypatch, seed):
+@pytest.mark.parametrize("tail, max_run", [(12, 40), (3, 4)])  # join any neighbour with room / small ones only
+def test_random_appends_match_a_simple_model(tmp_path, monkeypatch, seed, tail, max_run):
     monkeypatch.setattr(so, "CHUNK_ROWS", 12)  # many chunks, merges and splits from a few samples
+    monkeypatch.setattr(so, "TAIL_ROWS", tail)
+    monkeypatch.setattr(so, "MAX_RUN", max_run)
     rng = np.random.default_rng(seed)
     st, model = Store(tmp_path / "s", create=True), {}
     for i in range(60):
@@ -75,6 +86,42 @@ def test_random_appends_match_a_simple_model(tmp_path, monkeypatch, seed):
         assert st.load("x", lo, hi)[1].equals(full.loc[lo:hi])
 
 
+def _split_values_before(s):
+    """split_values as it was written in pandas, before its NumPy rewrite: the reference."""
+    s = s[~pd.isna(s.to_numpy())]
+    if s.dtype == bool:
+        value, text = np.full(len(s), np.nan), s.map({True: "true", False: "false"}).to_numpy(dtype=object)
+    elif pd.api.types.is_numeric_dtype(s.dtype):
+        value, text = s.to_numpy(dtype=float), np.full(len(s), None, dtype=object)
+    else:
+        is_bool = np.array([isinstance(v, (bool, np.bool_)) for v in s], dtype=bool)
+        words = s.astype(str).str.strip()
+        value = pd.to_numeric(words.mask(is_bool), errors="coerce").to_numpy(dtype=float)
+        text = np.where(np.isnan(value), words.where(~is_bool, words.str.lower()).to_numpy(dtype=object), None)
+    df = pd.DataFrame({"timestamp": pd.DatetimeIndex(s.index).as_unit("ns"), "value": value,
+                       "text": pd.array(text, dtype=so.TEXT)})
+    df = df[~np.isinf(df["value"]) & ~(df["value"].isna() & df["text"].fillna("").eq("")) & df["timestamp"].notna()]
+    return df.sort_values("timestamp", kind="stable").drop_duplicates("timestamp", keep="last")
+
+
+@pytest.mark.parametrize("seed", range(8))
+def test_split_values_gives_what_it_gave_before(seed):
+    rng = np.random.default_rng(seed)
+    n = int(rng.integers(0, 60))
+    t = T0 + pd.to_timedelta(rng.integers(0, 40, n), unit="min")  # unsorted, with repeated times
+    t = pd.DatetimeIndex([pd.NaT if x < 0.05 else v for x, v in zip(rng.random(n), t)])
+    pick = rng.integers(0, 12, n)
+    mixed = [(1.5, -0.0, np.nan, np.inf, "SAFE", " safe ", "", "  ", None, True, "12.5", "-inf")[k] for k in pick]
+    numbers = rng.normal(size=n)
+    numbers[rng.random(n) < 0.2] = np.nan
+    numbers[rng.random(n) < 0.1] = -np.inf
+    for s in (pd.Series(mixed, index=t, dtype=object), pd.Series(numbers, index=t),
+              pd.Series(rng.random(n) < 0.5, index=t), pd.Series(pd.array(rng.integers(-5, 5, n), dtype="Int64"), index=t)
+              .mask(rng.random(n) < 0.2)):
+        got, want = split_values(s), _split_values_before(s)
+        pd.testing.assert_frame_equal(got.reset_index(drop=True), want.reset_index(drop=True))
+
+
 def test_the_kind_is_decided_on_all_samples(tmp_path, monkeypatch):
     monkeypatch.setattr(so, "CHUNK_ROWS", 5)
     st = Store(tmp_path / "s", create=True)
@@ -87,6 +134,43 @@ def test_the_kind_is_decided_on_all_samples(tmp_path, monkeypatch):
     assert st.kind("v") == "status" and st.load("v")[1].iloc[:5].tolist() == ["SAFE"] * 4 + ["4"]
     st.meta["numeric"] = ["v"]
     assert st.load("v")[0] == "numeric" and len(st.load("v")[1]) == 296
+
+
+def _files(st, name="v"):
+    return [c["file"] for c in st.meta["chunks"][name]]
+
+
+def test_new_samples_start_a_small_chunk_instead_of_rewriting_a_big_one(tmp_path, monkeypatch):
+    monkeypatch.setattr(so, "CHUNK_ROWS", 100)
+    monkeypatch.setattr(so, "TAIL_ROWS", 10)
+    st = Store(tmp_path / "s", create=True)
+    idx = pd.date_range(T0, periods=200, freq="min")
+    st.append({"v": pd.Series(np.arange(60.0), index=idx[:60])})
+    big = _files(st)
+    st.append({"v": pd.Series([60.0], index=idx[60:61])})
+    assert _files(st)[:1] == big and len(_files(st)) == 2  # the 60-row chunk is left alone
+    for k in range(61, 70):  # one sample a round: only the small last chunk is rewritten
+        last = _files(st)[-1]
+        st.append({"v": pd.Series([float(k)], index=idx[k:k + 1])})
+        assert _files(st)[:1] == big and _files(st)[-1] != last and len(_files(st)) == 2
+    assert st.meta["chunks"]["v"][-1]["rows"] == 10
+    st.append({"v": pd.Series([70.0], index=idx[70:71])})
+    assert len(_files(st)) == 3 and st.meta["chunks"]["v"][-1]["rows"] == 1  # full enough: the next one starts
+
+
+def test_small_chunks_are_merged_so_a_live_channel_keeps_few_files(tmp_path, monkeypatch):
+    monkeypatch.setattr(so, "CHUNK_ROWS", 100)
+    monkeypatch.setattr(so, "TAIL_ROWS", 10)
+    st = Store(tmp_path / "s", create=True)
+    idx = pd.date_range(T0, periods=3000, freq="min")
+    st.append({"v": pd.Series(np.arange(40.0), index=idx[:40])})
+    for k in range(40, 3000, 3):  # three samples a round, for 987 rounds
+        st.append({"v": pd.Series(np.arange(k, min(k + 3, 3000), dtype=float), index=idx[k:k + 3])})
+        _check_chunks(st, "v")
+    cs = st.meta["chunks"]["v"]
+    assert len(cs) <= 3000 // 50 + 100 // 10 + 1  # big chunks of at least 50 rows, then a few small ones
+    assert sum(c["rows"] for c in cs) == 3000 and st.load("v")[1].tolist() == list(np.arange(3000.0))
+    _check_chunks(st, "v", files=True)
 
 
 def test_a_live_round_rewrites_only_the_last_chunk(tmp_path, monkeypatch):

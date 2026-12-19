@@ -11,6 +11,7 @@ its minute to that file, as a logger that keeps writing to one file does.
     python scripts/store_benchmark.py --channels 20 --step 10 --days 365
     python scripts/store_benchmark.py --channels 20 --step 10 --days 365 --folder bench_store --keep
     python scripts/store_benchmark.py --channels 20 --step 10 --days 30 --one-file
+    python scripts/store_benchmark.py --channels 1000 --step 60 --days 30
 
 Only the times depend on the computer; run the same command before and after a change.
 """
