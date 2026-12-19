@@ -282,6 +282,7 @@ yourself: `docs/CHECK_IT_YOURSELF.md`.
 | OpenSky Network | Aircraft ADS-B telemetry | ✅ Ready |
 | ESA Anomalies Dataset (ESA-AD), Missions 1 to 3 | Real spacecraft telemetry with annotated anomalies | ✅ EXP-008, EXP-010, EXP-012 to EXP-017, EXP-024, EXP-025 |
 | OPSSAT-AD | Labelled telemetry segments from ESA's OPS-SAT CubeSat | ✅ EXP-018 |
+| NASA ISS Live (public feed) | About 300 live International Space Station channels, recorded every three hours; no anomaly labels | 🟡 Recorder in place ([DEC-037](docs/DECISIONS.md), [notes](docs/ISS_LIVE_DATA.md)); no recordings yet: the feed was silent in the first tests (EXP-028) |
 
 ### Citing the spacecraft datasets
 

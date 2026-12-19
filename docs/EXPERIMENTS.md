@@ -11,6 +11,45 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-028: Can GitHub's runners record NASA's ISS Live feed?
+
+**Date:** 2026-12-19
+**Status:** IN PROGRESS. Connecting, subscribing, stopping on silence and uploading work; the feed sent nothing in
+any test (2026-12-19, 02:26 to 04:23 UTC). Rates and volume are still to be measured (DEC-037).
+
+**Question:** Can a GitHub Actions job hold a connection to ISS Live, subscribe to every public channel and record
+every update? How many updates arrive, how big is a three-hour file, and how long after the feed's own time does an
+update arrive?
+
+**Setup:** `.github/workflows/iss-live.yml` on pull request #49; Python 3.12, `lightstreamer-client-lib` 2.2.3;
+server `https://push.lightstreamer.com`, adapter set `ISSLIVE`, the fields Lightstreamer's ISS Live demo asks for
+(TimeStamp, Value, Status.Class, Status.Indicator, Status.Color, CalibratedData). The channel list, fetched from the
+demo's `PUIList.xml` on the runner, has 298 channels.
+
+**Runs (2026-12-19, UTC):**
+
+| Run | Time | What was asked | What came back |
+|---|---|---|---|
+| 50431593442 | 02:26-02:31 | All 298 channels, MERGE with snapshot, unfiltered | Nothing in 5 minutes |
+| 50432302667 | 02:34-02:36 | The same, printing connection events | Connected (WS-STREAMING), subscription added; nothing in 2 minutes |
+| 50441379333 | 04:07-04:14 | `check --variants`, 60 s each: the demo's own request (8 channels, one subscription each, "unlimited"); TIME_000001 alone; all channels with 2 fields; all channels "unlimited"; all channels unfiltered | Every subscription added; nothing in any of them |
+| 50442400189 | 04:17-04:23 | `check`, then `record` with the silent-feed stop (5 minutes on pull requests) | Nothing; the run stopped itself, passed, and left its summary and the channel list in the draft release (`"feed_silent": true`, dispatching unfiltered, the server's maximum frequency "unlimited") |
+
+**What it means:**
+- The recorder's side works on GitHub's runners: the connection, the subscriptions (unfiltered dispatching was
+  accepted), the stop on silence and the upload.
+- The silence is the feed's: the demo's own request got nothing either, and not even a snapshot came, so the server
+  seemed to hold no recent values at all. Another project that reads the feed reports it silent from 2026-07-22 to
+  2026-07-28. How long this silence lasts is not known.
+
+**Still to measure, once the feed sends:** updates per hour and per channel, bytes per three-hour file, the share of
+time with the station's signal acquired, and the delay from the feed's time to receipt. The first scheduled runs
+after DEC-037 is on main will give them.
+
+**What it does not show:** anything about ChronoScope's answers on this data.
+
+---
+
 ## EXP-027: Do EXP-006's reverse edges (Kp -> Bz) come from how Kp is joined to the hours?
 
 **Date:** 2026-12-18
