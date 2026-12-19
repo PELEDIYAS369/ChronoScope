@@ -21,6 +21,8 @@ htmlcov/
 
 # Data
 data/raw/
+examples/pilot/iss_live/
+.cache/
 
 # OS
 .DS_Store
