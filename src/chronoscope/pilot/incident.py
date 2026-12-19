@@ -15,8 +15,8 @@ One zip per anomaly, for a customer, an insurer or an investigation board:
     report.html, report.md     the same report as 'pilot report'
     ranking.json               every channel's score, the window, the reference period, warnings, hints
     evidence/NN_<channel>.csv  the samples of the top channels, 3 days before the window to 1 day after
-    inputs.json                SHA-256, rows and time span of every input file in the store, so the exact
-                               data behind the answer can be shown later without shipping all of it
+    inputs.json                rows, time span and SHA-256 of every channel's files in the store, so the
+                               exact data behind the answer can be shown later without shipping all of it
     manifest.json              SHA-256 and size of each file above, what made the package, the signer
     manifest.sig               Ed25519 signature of manifest.json (when a signing key is given)
 
@@ -143,8 +143,7 @@ def evidence_csvs(store: Store, r: RankResult) -> dict[str, tuple[str, bytes]]:
     a, b = r.window[0] - EVIDENCE_BEFORE, r.window[1] + EVIDENCE_AFTER
     out = {}
     for i, x in enumerate(r.ranked[:EVIDENCE_CHANNELS], 1):
-        _kind, s = store.load(x.channel)
-        part = s.loc[a:b]
+        _kind, part = store.load(x.channel, a, b)
         if len(part) > EVIDENCE_MAX_ROWS:
             part = part.iloc[:EVIDENCE_MAX_ROWS]
         frame = pd.DataFrame({"timestamp_utc": [t.isoformat() for t in part.index], "value": part.to_numpy()})
@@ -153,14 +152,20 @@ def evidence_csvs(store: Store, r: RankResult) -> dict[str, tuple[str, bytes]]:
 
 
 def input_fingerprints(store: Store) -> dict:
-    import pyarrow.parquet as pq
-
+    """
+    Per channel: rows, first and last time, the SHA-256 of each chunk file, and one SHA-256 for the channel
+    (of its chunk digests in time order, each followed by a line break), so that the exact store can be
+    recognised later.
+    """
     channels = {}
     for name in store.channels:
-        path = store.root / store.meta["channels"][name]
-        ts = pq.read_table(path, columns=["timestamp"]).column("timestamp").to_pandas()
-        channels[name] = {"file": path.name, "sha256": _file_sha256(path), "rows": int(len(ts)),
-                          "first": _iso(ts.min()) if len(ts) else None, "last": _iso(ts.max()) if len(ts) else None}
+        chunks = [{"file": c["file"], "sha256": _file_sha256(store.root / c["file"]), "rows": c["rows"]}
+                  for c in store.chunks(name)]
+        cs = store.meta["chunks"][name]
+        channels[name] = {"sha256": _sha256("".join(c["sha256"] + "\n" for c in chunks).encode()),
+                          "rows": sum(c["rows"] for c in chunks),
+                          "first": _iso(pd.Timestamp(cs[0]["first"])) if cs else None,
+                          "last": _iso(pd.Timestamp(cs[-1]["last"])) if cs else None, "chunks": chunks}
     meta = store.root / "meta.json"
     return {"store": store.meta.get("name", store.root.name),
             "meta_sha256": _file_sha256(meta) if meta.exists() else None, "channels": channels}

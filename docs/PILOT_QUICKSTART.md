@@ -279,7 +279,8 @@ the XTCE file unless `channels.units` says otherwise.
 chronoscope pilot watch --store mysat_store --config mysat.yaml --interval 60
 ```
 
-It re-reads changed files, or asks the server for new data, every 60 seconds. When something goes
+It re-reads changed files, or asks the server for new data, every 60 seconds. A new file per pass or per day
+works best: a file that changed is read again whole, so one CSV that grows all the time costs more each round. When something goes
 wrong, tell it in a second terminal, and it writes the report once the data have arrived. If more data
 for that time arrive later (another file, or stored telemetry from a later pass), it writes the report again:
 
