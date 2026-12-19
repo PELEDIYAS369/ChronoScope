@@ -72,9 +72,10 @@ def feed_time(stamp: object, received: datetime) -> datetime | None:
         return None
     if not math.isfinite(hours) or not 0 <= hours <= _HOURS_IN_LEAP_YEAR_PLUS_DAY:
         return None
+    offset = timedelta(milliseconds=round(hours * 3_600_000))   # to the nearest millisecond, as written out
     best = None
     for year in (received.year - 1, received.year, received.year + 1):
-        t = datetime(year - 1, 12, 31, tzinfo=timezone.utc) + timedelta(hours=hours)
+        t = datetime(year - 1, 12, 31, tzinfo=timezone.utc) + offset
         if best is None or abs(t - received) < abs(best - received):
             best = t
     return best
