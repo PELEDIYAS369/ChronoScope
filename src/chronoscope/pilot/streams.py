@@ -73,6 +73,12 @@ def _tls(src: dict):
     return tls.context(src) if src.get("tls") else None
 
 
+def _said(e: BaseException) -> str:
+    """An error in a line, named once (some libraries put their class name in the message already)."""
+    text, name = str(e)[:200], type(e).__name__
+    return text if text.startswith(name) else f"{name}: {text}" if text else name
+
+
 def _need(name: str, extra: str):
     try:
         return __import__(name)
@@ -117,7 +123,7 @@ def _connect_postgres(src: dict):
                                     application_name="chronoscope")
     except Exception as e:  # pg8000 raises its own types; none should show the password
         said = e.args[0].get("M") if e.args and isinstance(e.args[0], dict) else None  # the server's own words
-        why = tls.explain(e) or said or f"{type(e).__name__}: {str(e)[:200]}"
+        why = tls.explain(e) or said or _said(e)
         raise PilotError(f"cannot connect to PostgreSQL at {host}: {why}") from None
     conn.run("SET TIME ZONE 'UTC'")
     conn.run("SET default_transaction_read_only = on")
@@ -309,7 +315,7 @@ class KafkaStream:
                                  enable_auto_commit=False, auto_offset_reset=src.get("from", "earliest"),
                                  client_id="chronoscope", **kw)
         except Exception as e:
-            why, found = f"{type(e).__name__}: {str(e)[:200]}", None
+            why, found = _said(e), None
             if src.get("tls"):  # the Kafka library only logs why a TLS connection failed; find out ourselves
                 host, sep, port = str(servers[0]).rpartition(":")
                 host, port = (host, port) if sep else (port, "9092")
@@ -391,7 +397,7 @@ class MqttStream:
         try:
             c.connect(host, port, keepalive=60)
         except Exception as e:
-            why = tls.explain(e) or f"{type(e).__name__}: {str(e)[:200]}"
+            why = tls.explain(e) or _said(e)
             raise PilotError(f"cannot reach MQTT broker {host}: {why}") from None
         c.loop_start()
         if not self.answered.wait(30) or not self.connected.is_set():
