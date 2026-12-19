@@ -52,7 +52,9 @@ Format: most recent decisions at the top.
   ones on random data.
 - A store holds more files (about 30 per channel for a year of 10 s data). An older ChronoScope cannot read a store
   once a newer one has written it.
-- A single CSV file that grows all the time is still read whole every round; a file per pass or per day is better.
+- A CSV file that a logger keeps appending to is read from where the last round stopped, after a SHA-256 check
+  that the part read before is unchanged (EXP-029 addendum). Any other change to a file, and any change to a
+  Parquet or packet file, means reading that file whole again; a file per pass or per day suits those better.
 
 ---
 

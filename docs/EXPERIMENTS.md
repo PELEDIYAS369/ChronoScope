@@ -44,6 +44,20 @@ year's range from meta.json.
 somewhat slower); a single CSV file that grows all the time, which is still read whole each round (one file per
 pass or per day is read once). Not run on Windows or macOS, where CI runs the pilot commands but not this script.
 
+**Addendum, 2026-12-19 (one CSV file that grows):** the case left out above, a logger that keeps appending to one
+file, after live mode was changed to read only the lines added since the last round once the part read before is
+found unchanged (a SHA-256 of it). Same script with `--one-file`: the whole history is one CSV file, which the
+first round reads, and each round appends its minute to that file. Same computer.
+
+| One round with a new minute | main (8e1752d) | Chunks (DEC-038) | Chunks, reading only new lines |
+|---|---|---|---|
+| 30 days of history in one 38 MB file | 11.9 s (median of 3) | 7.6 s (median of 3) | **1.0 s** (median of 3) |
+| A year in one 466 MB file | 148.8 s (median of 2) | 96.9 s (median of 3) | **1.3 s** (median of 5) |
+
+Before, every round read and parsed the whole file again and merged all of it into the store. Now a round hashes
+the part read before (about 0.4 s for 466 MB here) and reads the new lines. The first round still reads the whole
+file once: for the year 121 s on main, 86 s on the chunked store, 88 s with this change.
+
 ---
 
 ## EXP-028: Can GitHub's runners record NASA's ISS Live feed?
