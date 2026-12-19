@@ -1,0 +1,201 @@
+"""Live mode's own files: a cut-off line, a half-written file or a second writer must not stop the reports."""
+
+import json
+
+import pandas as pd
+import pytest
+from fastapi.testclient import TestClient
+
+from src.chronoscope.cli import main
+from src.chronoscope.pilot import alarms as al
+from src.chronoscope.pilot import notify as nt
+from src.chronoscope.pilot import watch as w
+from src.chronoscope.pilot.config import PilotError, load_config
+from src.chronoscope.pilot.state import append_line, read_json, read_lines
+from src.chronoscope.pilot.store import Store
+from tests.unit.test_pilot_alarms import SRC, _yalarm
+from tests.unit.test_pilot_cli import AT, _csv
+from tests.unit.test_pilot_notify import AUTH, TOKEN, Posted, _answer
+from tests.unit.test_pilot_sources import Resp, Session
+
+
+@pytest.fixture
+def sat(tmp_path):
+    _csv(tmp_path / "t.csv")
+    (tmp_path / "sat.yaml").write_text("name: DemoSat\nsource: {type: csv, path: t.csv, time_column: time}\n")
+    return tmp_path
+
+
+# -- the helpers -------------------------------------------------------------- #
+
+
+def test_a_line_after_a_cut_off_write_stands_alone(tmp_path):
+    p = tmp_path / "x.jsonl"
+    p.write_text('{"a": 1}\n{"a": 2, "b"')  # the second write was cut off
+    append_line(p, '{"a": 3}')
+    append_line(p, '{"a": 4}')
+    rows, bad = read_lines(p)
+    assert [r["a"] for r in rows] == [1, 3, 4] and bad == [2]
+    assert p.read_text().endswith('{"a": 3}\n{"a": 4}\n')
+
+
+def test_read_lines_checks_each_row(tmp_path):
+    p = tmp_path / "x.jsonl"
+    p.write_text('{"n": "1"}\n\n[1, 2]\n{"n": "x"}\n{"m": 1}\n{"n": "4"}\n')
+    rows, bad = read_lines(p, lambda r: int(r["n"]))
+    assert rows == [1, 4] and bad == [3, 4, 5]
+    assert read_lines(tmp_path / "none.jsonl") == ([], [])
+
+
+def test_an_unreadable_json_file_is_moved_aside(tmp_path):
+    log = []
+    p = tmp_path / "q.json"
+    for text in ('{"half": ', '{"a dict": "not a list"}'):
+        p.write_text(text)
+        assert read_json(p, [], log.append) == [] and not p.exists()
+    assert len(list(tmp_path.glob("q.json.bad-*"))) >= 1 and "could not be read" in log[0]
+    p.write_text("[1]")
+    assert read_json(p, [], log.append) == [1] and len(log) == 2
+
+
+# -- watch ---------------------------------------------------------------------- #
+
+
+def test_marks_survive_a_cut_off_line(sat):
+    st = Store(sat / "s", create=True)
+    (st.root / "anomalies.jsonl").write_text('{"start": "2026-01-19 12:00:00", "end": "2026-01-1')
+    w.mark(st, AT)
+    bad = []
+    assert w.marked(st, bad) == [(AT, AT + pd.Timedelta("30min"))] and bad == [1]
+
+
+def test_watch_skips_an_unreadable_mark_says_so_once_and_reports_the_rest(sat):
+    cfg, st, log = load_config(sat / "sat.yaml"), Store(sat / "s", create=True), []
+    (st.root / "anomalies.jsonl").write_text('garbage\n{"start": "not a time", "end": "x"}\n')
+    w.mark(st, AT)
+    w.watch(cfg, st, sat / "out", cycles=3, sleep=lambda s: None, log=log.append)
+    told = [x for x in log if "cannot be read and is skipped" in x]
+    assert len(told) == 1 and "line 1, 2 " in told[0]
+    assert sum("report written" in x for x in log) == 1
+    assert (sat / "out" / "anomaly_20260120T120000.html").exists()
+
+
+def test_a_half_written_reports_file_does_not_stop_the_watch(sat):
+    cfg, st, log = load_config(sat / "sat.yaml"), Store(sat / "s", create=True), []
+    w.mark(st, AT)
+    w.watch(cfg, st, sat / "out", cycles=1, log=log.append)
+    (st.root / "reports.json").write_text('{"2026-01-20 12:00:00": {"window": [')
+    w.watch(cfg, st, sat / "out", cycles=1, log=log.append)
+    assert any("reports.json could not be read" in x for x in log)
+    assert not any("unexpected problem" in x or "will retry" in x for x in log)
+    assert len(list(st.root.glob("reports.json.bad-*"))) == 1  # kept for a person to look at
+
+
+# -- notify --------------------------------------------------------------------- #
+
+
+TARGETS = [{"type": "webhook", "url": "https://a.example.org/h", "name": "ops"},
+           {"type": "webhook", "url": "https://b.example.org/h", "name": "flaky"}]
+
+
+def _flaky(monkeypatch, error):
+    """The 'flaky' target raises ``error``; 'ops' works."""
+    real = nt.SENDERS["webhook"]
+
+    def send(t, a, session):
+        if t["name"] == "flaky":
+            raise error
+        real(t, a, session)
+
+    monkeypatch.setitem(nt.SENDERS, "webhook", send)
+
+
+def test_an_unexpected_sending_error_waits_alone_and_nothing_is_sent_twice(tmp_path, monkeypatch):
+    st, log, s = Store(tmp_path / "s", create=True), [], Posted()
+    _flaky(monkeypatch, ValueError("port is not a number"))
+    nt.enqueue(st, TARGETS, _answer(sent_at=f"{pd.Timestamp.now('UTC'):%Y-%m-%dT%H:%M:%S}Z"))
+    assert nt.deliver(st, TARGETS, s, log.append) == 1
+    assert nt.deliver(st, TARGETS, s, log.append) == 0
+    assert len(s.calls) == 1  # 'ops' got it once, not once per round
+    q = json.loads((st.root / "notify_queue.json").read_text())
+    assert [j["target"] for j in q] == [1] and q[0]["tries"] == 2
+    assert sum("flaky failed, will retry: ValueError: port is not a number" in x for x in log) == 2
+
+
+def test_an_old_failing_message_is_given_up(tmp_path, monkeypatch):
+    st, log = Store(tmp_path / "s", create=True), []
+    _flaky(monkeypatch, RuntimeError("boom"))
+    nt.enqueue(st, TARGETS[1:], _answer(sent_at="2026-01-01T00:00:00Z"))
+    assert nt.deliver(st, TARGETS[1:], Posted(), log.append) == 0
+    assert "gave up on flaky after 1 tries: RuntimeError: boom" in log[0]
+    assert json.loads((st.root / "notify_queue.json").read_text()) == []
+    assert json.loads((st.root / "notify.log").read_text().splitlines()[-1])["failed"] == "flaky"
+
+
+def test_an_interrupted_round_keeps_what_was_delivered(tmp_path, monkeypatch):
+    st, s = Store(tmp_path / "s", create=True), Posted()
+    _flaky(monkeypatch, KeyboardInterrupt())
+    nt.enqueue(st, TARGETS, _answer(sent_at=f"{pd.Timestamp.now('UTC'):%Y-%m-%dT%H:%M:%S}Z"))
+    with pytest.raises(KeyboardInterrupt):
+        nt.deliver(st, TARGETS, s, lambda *_: None)
+    q = json.loads((st.root / "notify_queue.json").read_text())
+    assert len(s.calls) == 1 and [j["target"] for j in q] == [1]
+
+
+def test_a_broken_queue_is_moved_aside_and_queued_messages_still_go(tmp_path):
+    st, log, s = Store(tmp_path / "s", create=True), [], Posted()
+    (st.root / "notify_queue.json").write_text('[{"target": 0, "ty')
+    nt.enqueue(st, TARGETS[:1], _answer(sent_at=f"{pd.Timestamp.now('UTC'):%Y-%m-%dT%H:%M:%S}Z"), log.append)
+    assert "notify_queue.json could not be read" in log[0]
+    assert nt.deliver(st, TARGETS[:1], s, log.append) == 1
+    (st.root / "notify_queue.json").write_text('[{"target": 0}, "x"]')
+    assert nt.deliver(st, TARGETS[:1], s, log.append) == 0 and len(s.calls) == 1
+    assert log.count("notify: dropped a queued message that cannot be read") == 2
+
+
+# -- the listener and Yamcs polling ------------------------------------------- #
+
+
+def test_answers_skip_a_cut_off_line(tmp_path, monkeypatch):
+    monkeypatch.setattr(al, "now", lambda: pd.Timestamp("2026-03-01 12:00"))
+    st = Store(tmp_path / "s", create=True)
+    (st.root / "answers.jsonl").write_text(json.dumps(_answer()) + '\n{"satellite": "DemoSat", "anoma')
+    c = TestClient(al.build_app(st, TOKEN))
+    r = c.get("/answers", headers=AUTH)
+    assert r.status_code == 200 and len(r.json()["answers"]) == 1
+    assert len(c.get("/answers", params={"format": "table"}, headers=AUTH).json()) == 1
+
+
+def test_an_unreadable_poll_time_does_not_stop_yamcs_alarms(tmp_path, monkeypatch):
+    monkeypatch.setattr(al, "now", lambda: pd.Timestamp("2026-03-01 12:00"))
+    st, log = Store(tmp_path / "s", create=True), []
+    (st.root / "alarms_polled.txt").write_text("2026-03-0")
+    s = Session(Resp({"alarms": [_yalarm("2026-03-01T11:30:00Z")]}))
+    al.poll_yamcs(SRC, st, s, log.append)
+    assert "cannot be read" in log[0] and len(w.marked(st)) == 1
+    assert s.calls[0][2]["params"]["start"].startswith("2026-03-01T11:00")
+    assert (st.root / "alarms_polled.txt").read_text() == "2026-03-01 12:00:00"
+
+
+# -- one writer per store ------------------------------------------------------ #
+
+
+def test_one_writer_per_store(tmp_path):
+    st = Store(tmp_path / "s", create=True)
+    st.save()
+    with st.writer():
+        with pytest.raises(PilotError, match="another 'pilot watch' or 'pilot ingest' is writing"):
+            with Store(tmp_path / "s").writer():
+                pass
+        assert Store(tmp_path / "s").channels == []  # reading needs no lock
+    with Store(tmp_path / "s").writer():  # released when the first writer is done
+        pass
+
+
+def test_ingest_stops_while_a_watch_writes_the_store(sat, capsys):
+    args = ["pilot", "ingest", "--config", str(sat / "sat.yaml"), "--store", str(sat / "s")]
+    assert main(args) == 0
+    with Store(sat / "s").writer():
+        assert main(args) == 1
+    assert "is writing" in capsys.readouterr().err
+    assert main(args) == 0

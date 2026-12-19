@@ -289,6 +289,13 @@ chronoscope pilot mark --store mysat_store --time 2026-03-01T12:00:00Z
 
 Lines marked `UNVALIDATED ALERT` are simple range checks. Do not rely on them.
 
+- **One writer per store.** Only one `pilot watch` or `pilot ingest` can write a store at a time; a second one stops
+  with a message. Reports, ranks, packages and the fleet view can run meanwhile. To add older files while a watch
+  runs, put them where the mapping file's `path` points: the watch reads new and changed files by itself.
+- **When its own files go wrong.** If a crash or a full disk leaves a cut-off line in `anomalies.jsonl` or
+  `answers.jsonl`, that line is skipped and named once, and the rest still count. A state file that cannot be read
+  at all (`reports.json`, `notify_queue.json`) is moved aside as `NAME.bad-<time>` and started afresh.
+
 ### Let your own alarms start the report
 
 Your alarms only mark the time, as `pilot mark` does. Keep `pilot watch` running too: it writes the report.
@@ -344,8 +351,8 @@ notify:
 - **Webhook** messages are JSON (`satellite`, `anomaly_start`, `top` with channel, score and detail, `summary`,
   `caveat`). With `secret_env`, the header `X-ChronoScope-Signature: sha256=...` is the HMAC-SHA256 of
   `X-ChronoScope-Timestamp + "." + body`; check it, and refuse old timestamps.
-- A message that cannot be delivered waits in `STORE/notify_queue.json` and is tried every round for a day.
-  `STORE/notify.log` lists what was sent.
+- A message that cannot be delivered, for any reason, waits in `STORE/notify_queue.json` and is tried every round
+  for a day; the others are not held up or sent twice. `STORE/notify.log` lists what was sent.
 - A console can also ask: `GET /answers` (and `?since=2026-03-01T00:00:00Z`) on the listener, with the same
   token, returns every answer written.
 

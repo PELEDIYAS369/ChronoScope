@@ -25,6 +25,7 @@ import pandas as pd
 
 from src.chronoscope.pilot.config import PilotError, utc
 from src.chronoscope.pilot.sources import _auth, _call, _iso, _json, _session, now
+from src.chronoscope.pilot.state import read_lines, write_text
 from src.chronoscope.pilot.store import Store
 from src.chronoscope.pilot.watch import mark, marked
 
@@ -89,6 +90,15 @@ def flat(a: dict) -> dict:
     return row
 
 
+def _answer_row(r: dict) -> dict:
+    """An answers.jsonl row, checked enough for the endpoint to use it."""
+    utc(r["sent_at"])
+    if not isinstance(r.get("report", ""), str) or not isinstance(r.get("top", []), list):
+        raise ValueError("not an answer")
+    r.setdefault("report", "")
+    return r
+
+
 def build_app(store: Store, token: str, fleet_json=None, origins: tuple[str, ...] = (), read_token: str = ""):
     from starlette.applications import Starlette
     from starlette.exceptions import HTTPException
@@ -148,9 +158,8 @@ def build_app(store: Store, token: str, fleet_json=None, origins: tuple[str, ...
     async def answers(request):
         """The answers written so far, newest last; ?since=2026-03-01T00:00:00Z for newer ones only."""
         check(request, read_only=True)
-        path = store.root / "answers.jsonl"
-        rows = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()] \
-            if path.exists() else []
+        # a line cut off by a crash is skipped, not a reason to fail every dashboard refresh
+        rows, _bad = read_lines(store.root / "answers.jsonl", _answer_row)
         since = request.query_params.get("since")
         if since:
             try:
@@ -257,11 +266,16 @@ def poll_yamcs(src: dict, store: Store, session=None, log=print) -> None:
     """Mark alarms since the last successful poll (the first time: the last hour)."""
     stop = now()
     path = store.root / "alarms_polled.txt"
-    last = utc(path.read_text()) if path.exists() else stop
+    last = stop
+    if path.exists():
+        try:
+            last = min(utc(path.read_text(encoding="utf-8").strip()), stop)
+        except (PilotError, ValueError):  # a cut-off write must not stop the polling for good
+            log("alarms_polled.txt cannot be read; asking Yamcs for the last hour again")
     for t, name in yamcs_alarms(src, last - pd.Timedelta(hours=1), stop, session):
         try:
             if mark_alarm(store, t):
                 log(f"Yamcs alarm {name} at {t} UTC: report requested")
         except PilotError as e:
             log(f"Yamcs alarm {name} ignored: {e}")
-    path.write_text(str(stop))
+    write_text(path, str(stop))
