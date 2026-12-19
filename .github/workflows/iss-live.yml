@@ -1,0 +1,90 @@
+name: ISS live feed
+
+# Records NASA's public ISS telemetry feed (ISS Live) around the clock (DEC-037, docs/ISS_LIVE_DATA.md).
+# A run starts every three hours (00:41, 03:41, ... UTC) and records to the end of its slot plus 30 minutes,
+# so runs overlap even when GitHub starts one late; then it adds its file to this month's iss-live-YYYY-MM
+# release. The development sandbox cannot reach the feed; GitHub's runners can.
+# A pull request that changes the recorder records 10 minutes into a draft release (iss-live-test).
+on:
+  schedule:
+    - cron: "41 */3 * * *"
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: "Minutes to record (0: to the end of the current three-hour slot plus 30 minutes)"
+        default: "0"
+  pull_request:
+    paths:
+      - scripts/iss_feed.py
+      - src/chronoscope/ingestion/iss_live.py
+      - src/chronoscope/ingestion/iss_live_channels.csv
+      - .github/workflows/iss-live.yml
+
+permissions:
+  contents: write   # to add files to the data releases
+
+concurrency:
+  # a newer push replaces a pull request's test run; scheduled runs may overlap each other
+  group: ${{ github.event_name == 'pull_request' && format('iss-live-pr-{0}', github.event.pull_request.number) || format('iss-live-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      GH_REPO: ${{ github.repository }}
+      RELEASE_NOTES: >-
+        Recordings of NASA's public ISS Live telemetry feed (Lightstreamer server push.lightstreamer.com,
+        adapter set ISSLIVE): one gzip CSV per three-hour run, named by the run's UTC start and end, with its
+        summary (.json) and the channel list (channels.csv). Runs overlap by about 30 minutes; to get a time
+        span with each update once, use `python scripts/iss_feed.py get --start ... --end ... --out ...`.
+        Columns, gaps and limits are described in docs/ISS_LIVE_DATA.md. The values are NASA's.
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install lightstreamer-client-lib==2.2.3
+      - name: Is the feed sending?
+        if: github.event_name != 'schedule'
+        timeout-minutes: 5
+        continue-on-error: true
+        run: python scripts/iss_feed.py check --seconds 30
+      - name: Record
+        id: rec
+        timeout-minutes: 225
+        env:
+          MINUTES: ${{ github.event_name == 'pull_request' && '10' || inputs.minutes || '0' }}
+          EXTRA: ${{ github.event_name == 'pull_request' && '--all-fields --silent-minutes 5' || '' }}
+        run: python scripts/iss_feed.py record --out "$RUNNER_TEMP/iss-live" --minutes "$MINUTES" $EXTRA
+      - name: Keep what was written if the recording was cut off
+        id: finish
+        if: always()
+        run: python scripts/iss_feed.py finish "$RUNNER_TEMP/iss-live"
+      - name: Add the files to the release
+        if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event_name == 'pull_request' && 'iss-live-test' || steps.rec.outputs.tag || steps.finish.outputs.tag }}
+          DRAFT: ${{ github.event_name == 'pull_request' }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/iss-live"
+          shopt -s nullglob
+          files=(iss-live_*.csv.gz iss-live_*.json)   # a silent or failed run still leaves its summary
+          [ ${#files[@]} -gt 0 ] || { echo "::warning title=ISS live feed::nothing to upload"; exit 0; }
+          tag=${TAG:-iss-live-$(date -u +%Y-%m)}
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            if [ "$DRAFT" = "true" ]; then
+              gh release create "$tag" --draft --title "ISS live feed: test recordings from pull requests" \
+                --notes "Short recordings made by pull requests that change the recorder. $RELEASE_NOTES"
+            else
+              month=$(date -u -d "${tag#iss-live-}-01" '+%B %Y')
+              gh release create "$tag" --title "ISS live telemetry, $month" --notes "$RELEASE_NOTES" \
+                --prerelease --latest=false --target "$GITHUB_SHA" || gh release view "$tag" >/dev/null
+            fi
+          fi
+          [ -f channels.csv ] && files+=(channels.csv)
+          gh release upload "$tag" "${files[@]}" --clobber
+          echo "::notice title=ISS live feed::added ${files[*]} to release $tag"

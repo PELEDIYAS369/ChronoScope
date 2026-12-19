@@ -6,6 +6,58 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-037: Record NASA's public ISS Live feed in GitHub Actions, into one release per month
+
+**Date:** 2026-12-19
+
+**Status:** Accepted. Recording starts once this is on main. The feed sent nothing during every test run so far
+(EXP-028).
+
+**Context:**
+- Every real-data result so far comes from archived datasets (ESA-AD, OPSSAT-AD). None shows ChronoScope on a
+  spacecraft's telemetry as it arrives, over weeks, with a live feed's gaps and oddities, and no team's data is
+  available yet.
+- NASA's ISS Live streams about 300 public channels of the International Space Station's telemetry through
+  Lightstreamer's public server (`push.lightstreamer.com`, adapter set `ISSLIVE`). It keeps nothing: a history
+  exists only if someone records it.
+- The machine where the code is written cannot reach the feed; GitHub's runners can.
+
+**Decision:**
+- `scripts/iss_feed.py record` subscribes to every channel in the feed's channel list (the ISS Live demo's
+  `PUIList.xml`, or the saved copy `iss_live_channels.csv` if that cannot be fetched) in MERGE mode with a snapshot,
+  and asks for unfiltered dispatching so that no update is merged away (if the server refuses, it records with a
+  queue and its summary says so). It writes one row per update: feed time, channel, value and status as sent, the
+  raw TimeStamp, the time received, and whether the row came in the snapshot. Nothing is converted.
+- `.github/workflows/iss-live.yml` runs it every three hours (at minute 41), each run to the end of its slot plus 30
+  minutes, and adds a gzipped CSV, a summary JSON and the channel list to that month's prerelease,
+  `iss-live-YYYY-MM` (never marked latest).
+- A run that connects but gets nothing at all for 20 minutes stops and leaves only its summary
+  (`"feed_silent": true`); a run that cannot connect within 5 minutes fails, so it shows on the Actions tab.
+- `iss_feed.py get --start --end` downloads the files that overlap a span and merges them (one row per channel, time
+  and value; the first one received is kept). `examples/pilot/iss_live.yaml` reads the result with the pilot kit.
+- Pull requests that change the recorder record for 10 minutes into a draft release, `iss-live-test`.
+
+**Alternatives considered:**
+- *Commit the recordings to a data branch:* every clone of the repository would carry them, more each month.
+- *Workflow artifacts:* deleted after 90 days at most.
+- *An always-on machine (a paid host or a home PC):* steadier, but it costs money or depends on one machine staying
+  on. The same script runs there unchanged if the recorder has to move.
+- *Record one hour in every three:* lighter, but leaves two thirds of each day empty.
+- *py-iss-telemetry:* speaks an old version of Lightstreamer's protocol and was last released in 2020;
+  Lightstreamer's own Python client (`lightstreamer-client-lib` 2.2.3, Apache-2.0) is maintained.
+
+**Consequences:**
+- A growing, public history of real spacecraft telemetry without anomaly labels: it can show that the pipeline runs
+  on a real spacecraft's channels and how often its answers are noise, not how accurate they are.
+- About 27 runner-hours a day while the feed is on (free for a public repository). GitHub's terms allow Actions for
+  building and testing the project and ask that a workflow not load GitHub out of proportion to its use; a
+  continuous recorder is close to that line. If it has to move, the script moves as it is.
+- GitHub turns off scheduled workflows after 60 days without activity in the repository; the workflow then has to
+  be enabled again.
+- The feed's own outages become gaps in the history (EXP-028, [ISS_LIVE_DATA.md](ISS_LIVE_DATA.md)).
+
+---
+
 ## DEC-036: A sealed incident package per anomaly, and a one-file checker anyone can run
 
 **Date:** 2026-12-18

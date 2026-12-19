@@ -1,0 +1,364 @@
+"""NASA's ISS Live feed: TimeStamp to UTC, run slots, the channel list, merging recorded files, and the recorder."""
+
+import csv
+import gzip
+import importlib.util
+import json
+import sys
+import threading
+import time
+import types
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+
+from src.chronoscope.ingestion import iss_live
+
+ROOT = Path(__file__).resolve().parents[2]
+_SPEC = importlib.util.spec_from_file_location("iss_feed", ROOT / "scripts" / "iss_feed.py")
+iss_feed = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(iss_feed)
+
+UTC = timezone.utc
+
+
+def t(*a):
+    return datetime(*a, tzinfo=UTC)
+
+
+# -- times ---------------------------------------------------------------------------------------------- #
+
+def test_feed_time_counts_hours_from_31_december():
+    # 19 December 2026 is day 353: 353 * 24 + 2 h 41 min
+    assert iss_live.feed_time("8474.683333333333", t(2026, 12, 19, 2, 41, 5)) == pytest.approx(
+        t(2026, 12, 19, 2, 41), abs=timedelta(milliseconds=1))
+    assert iss_live.feed_time(24.0, t(2026, 1, 1, 0, 0, 3)) == t(2026, 1, 1)
+
+
+def test_feed_time_picks_the_year_nearest_the_receipt():
+    last_second = 365 * 24 + 23 + 59 / 60 + 59 / 3600              # 2026-12-31 23:59:59, received in 2027
+    assert iss_live.feed_time(last_second, t(2027, 1, 1, 0, 0, 5)) == pytest.approx(
+        t(2026, 12, 31, 23, 59, 59), abs=timedelta(milliseconds=1))
+    first_second = 24 + 1 / 3600                                       # 2027-01-01 00:00:01, received just before
+    assert iss_live.feed_time(first_second, t(2026, 12, 31, 23, 59, 58)) == pytest.approx(
+        t(2027, 1, 1, 0, 0, 1), abs=timedelta(milliseconds=1))
+
+
+@pytest.mark.parametrize("bad", [None, "", "abc", "nan", "inf", "-1", "9000"])
+def test_feed_time_rejects_what_is_not_a_timestamp(bad):
+    assert iss_live.feed_time(bad, t(2026, 12, 19)) is None
+
+
+def test_names_tags_and_times():
+    a, b = t(2026, 12, 19, 2, 41, 3), t(2026, 12, 19, 6, 11, 0)
+    name = iss_live.file_name(a, b)
+    assert name == "iss-live_20261219T024103Z_20261219T061100Z.csv.gz"
+    assert iss_live.file_span(name) == (a, b)
+    assert iss_live.file_span("some/dir/" + name) == (a, b)
+    assert iss_live.file_span(name.replace(".csv.gz", ".json")) == (a, b)   # the run's summary
+    assert iss_live.file_span("iss-live_20261219T024103Z.csv.gz") is None
+    assert iss_live.file_span("channels.csv") is None
+    assert iss_live.release_tag(t(2026, 12, 31, 23, 59)) == "iss-live-2026-12"
+    assert iss_live.iso(t(2026, 12, 19, 2, 41, 3, 456789)) == "2026-12-19T02:41:03.456Z"
+
+
+@pytest.mark.parametrize("now, stop", [
+    (t(2026, 12, 19, 0, 41), t(2026, 12, 19, 4, 11)),          # on time
+    (t(2026, 12, 19, 1, 20), t(2026, 12, 19, 4, 11)),          # 39 minutes late: same stop
+    (t(2026, 12, 19, 3, 41), t(2026, 12, 19, 7, 11)),          # next slot
+    (t(2026, 12, 19, 0, 30), t(2026, 12, 19, 1, 11)),          # before 00:41: yesterday's 21:41 slot
+    (t(2026, 12, 31, 22, 0), t(2027, 1, 1, 1, 11)),
+])
+def test_slot_end(now, stop):
+    assert iss_live.slot_end(now) == stop
+
+
+# -- rows ----------------------------------------------------------------------------------------------- #
+
+def test_update_row():
+    received = t(2026, 12, 19, 2, 41, 5, 250000)
+    row = iss_live.update_row("S0000004", {"TimeStamp": "8474.683333333333", "Value": "187.4", "Status.Class": "24"},
+                              received, snapshot=True)
+    assert row == ["2026-12-19T02:41:00.000Z", "S0000004", "187.4", "24", "8474.683333333333",
+                   "2026-12-19T02:41:05.250Z", "1"]
+    row = iss_live.update_row("X", {"TimeStamp": None, "Value": None}, received)
+    assert row == ["", "X", "", "", "", "2026-12-19T02:41:05.250Z", "0"]
+
+
+def test_aos_share():
+    t0 = t(2026, 12, 19, 3)
+    changes = [(t0, "24"), (t0 + timedelta(minutes=30), "0"), (t0 + timedelta(minutes=45), "24")]
+    assert iss_live.aos_share(changes, t0, t0 + timedelta(hours=1)) == pytest.approx(0.75)
+    # before the first status the state is unknown, so that time does not count
+    assert iss_live.aos_share(changes, t0 - timedelta(minutes=20), t0 + timedelta(hours=1)) == pytest.approx(0.75)
+    assert iss_live.aos_share([], t0, t0 + timedelta(hours=1)) is None
+
+
+PUI_XML = """<?xml version="1.0"?>
+<PUIList>
+  <Discipline name="ADCO">
+    <Symbol><PUI>x</PUI><Public_PUI>USLAB000001</Public_PUI><Description>Control Moment Gyroscope (CMG)-1
+      On-Line</Description><OPS_NOM>A</OPS_NOM><ENG_NOM>B</ENG_NOM><UNITS>N/A</UNITS>
+      <ENUM>0=NOT IN USE; 1=IN USE</ENUM><Format_Spec>x</Format_Spec></Symbol>
+  </Discipline>
+  <Discipline name="ETHOS">
+    <Symbol><Public_PUI>NODE2000007</Public_PUI><Description>Avionics Cooling Fluid Temp</Description>
+      <UNITS>CNT</UNITS><ENUM/></Symbol>
+    <Symbol><Public_PUI>USLAB000001</Public_PUI><Description>again</Description></Symbol>
+    <Symbol><Public_PUI></Public_PUI></Symbol>
+  </Discipline>
+</PUIList>"""
+
+
+def test_channel_list(tmp_path):
+    rows = iss_live.parse_channel_list(PUI_XML)
+    assert [r["channel"] for r in rows] == ["USLAB000001", "NODE2000007"]
+    assert rows[0] == {"channel": "USLAB000001", "discipline": "ADCO",
+                       "description": "Control Moment Gyroscope (CMG)-1 On-Line", "units": "N/A",
+                       "enum": "0=NOT IN USE; 1=IN USE", "ops_name": "A", "eng_name": "B"}
+    assert rows[1]["enum"] == "" and rows[1]["ops_name"] == ""
+    iss_live.write_channels(rows, tmp_path / "c.csv")
+    assert iss_live.read_channels(tmp_path / "c.csv") == rows
+
+
+def test_saved_channel_list_is_usable():
+    rows = iss_live.read_channels()
+    names = [r["channel"] for r in rows]
+    assert len(names) >= 250 and len(set(names)) == len(names)
+    assert iss_live.TIME_CHANNEL in names and "S0000004" in names
+    assert all(n and " " not in n for n in names)
+
+
+# -- merging recorded files ------------------------------------------------------------------------------ #
+
+def _gz(path, rows):
+    with gzip.open(path, "wt", newline="", encoding="utf-8") as f:
+        w = csv.writer(f, lineterminator="\n")
+        w.writerow(iss_live.COLUMNS)
+        w.writerows(rows)
+    return path
+
+
+def test_merge_keeps_each_update_once(tmp_path):
+    a = _gz(tmp_path / iss_live.file_name(t(2026, 12, 19, 0, 41), t(2026, 12, 19, 4, 11)), [
+        ["2026-12-19T04:00:00.000Z", "S0000004", "10.5", "", "", "2026-12-19T04:00:01.000Z", "0"],
+        ["2026-12-19T04:05:00.000Z", "S0000004", "11.0", "", "", "2026-12-19T04:05:01.000Z", "0"],
+        ["2026-12-19T04:05:00.000Z", "TIME_000001", "x", "24", "", "2026-12-19T04:05:01.000Z", "0"],
+        ["", "S0000003", "1", "", "", "2026-12-19T04:06:00.000Z", "0"],                        # no time: dropped
+    ])
+    b = _gz(tmp_path / iss_live.file_name(t(2026, 12, 19, 3, 41), t(2026, 12, 19, 7, 11)), [
+        ["2026-12-19T04:05:00.000Z", "S0000004", "11.0", "", "", "2026-12-19T03:41:20.000Z", "1"],  # snapshot, earlier
+        ["2026-12-19T04:05:00.000Z", "S0000004", "11.0", "", "", "2026-12-19T04:05:01.200Z", "0"],
+        ["2026-12-19T05:00:00.000Z", "S0000004", "12.0", "", "", "2026-12-19T05:00:01.000Z", "0"],
+        ["2026-12-19T04:02:00.000Z", "S0000003", "7", "", "", "2026-12-19T04:02:01.000Z", "0"],
+    ])
+    df = iss_live.merge([a, b])
+    assert list(df.columns) == list(iss_live.COLUMNS)
+    assert df[["time_utc", "channel", "value"]].values.tolist() == [
+        ["2026-12-19T04:00:00.000Z", "S0000004", "10.5"],
+        ["2026-12-19T04:02:00.000Z", "S0000003", "7"],
+        ["2026-12-19T04:05:00.000Z", "S0000004", "11.0"],
+        ["2026-12-19T04:05:00.000Z", "TIME_000001", "x"],
+        ["2026-12-19T05:00:00.000Z", "S0000004", "12.0"],
+    ]
+    assert df.loc[2, "received_utc"] == "2026-12-19T03:41:20.000Z"   # the first one received is kept
+    cut = iss_live.merge([a, b], start=datetime(2026, 12, 19, 4, 1), end=t(2026, 12, 19, 5))
+    assert cut["time_utc"].tolist() == ["2026-12-19T04:02:00.000Z", "2026-12-19T04:05:00.000Z",
+                                        "2026-12-19T04:05:00.000Z"]
+    assert iss_live.merge([]).empty
+
+
+def test_merge_command_writes_a_file_pilot_can_read(tmp_path):
+    a = _gz(tmp_path / iss_live.file_name(t(2026, 12, 19, 0, 41), t(2026, 12, 19, 4, 11)), [
+        ["2026-12-19T04:00:00.000Z", "S0000004", "10.5", "", "", "2026-12-19T04:00:01.000Z", "0"],
+        ["2026-12-19T04:00:00.000Z", "S0000004", "10.5", "", "", "2026-12-19T04:00:01.500Z", "0"],
+    ])
+    out = tmp_path / "out" / "merged.csv.gz"
+    assert iss_feed.main(["merge", str(a), "--out", str(out)]) == 0
+    with gzip.open(out, "rt") as f:
+        assert len(f.read().strip().splitlines()) == 2
+
+    from src.chronoscope.pilot.config import load_config
+    from src.chronoscope.pilot.files import read_file
+    cfg = load_config(ROOT / "examples" / "pilot" / "iss_live.yaml")
+    cfg.source["path"] = str(out)
+    channels, dropped = read_file(out, cfg)
+    assert dropped == 0 and list(channels) == ["S0000004"] and channels["S0000004"].iloc[0] == "10.5"
+
+
+# -- the recorder, against a stand-in for the Lightstreamer client ----------------------------------------- #
+
+class _Update:
+    def __init__(self, name, values, snapshot=False):
+        self.name, self.values, self.snapshot = name, values, snapshot
+
+    def getItemName(self):
+        return self.name
+
+    def getValue(self, field):
+        return self.values.get(field)
+
+    def isSnapshot(self):
+        return self.snapshot
+
+
+def _fake_lightstreamer(refuse_unfiltered: bool = False, silent: bool = False, connects: bool = True):
+    mod = types.ModuleType("lightstreamer.client")
+    log = {"subscriptions": [], "status": []}
+
+    class ClientListener:
+        pass
+
+    class SubscriptionListener:
+        pass
+
+    class Subscription:
+        def __init__(self, mode, items, fields):
+            self.mode, self.items, self.fields = mode, items, fields
+            self.freq = self.buffer = self.snapshot = None
+            self.listeners = []
+
+        def setRequestedSnapshot(self, v):
+            self.snapshot = v
+
+        def setRequestedMaxFrequency(self, v):
+            self.freq = v
+
+        def setRequestedBufferSize(self, v):
+            self.buffer = v
+
+        def addListener(self, listener):
+            self.listeners.append(listener)
+
+    class _Options:
+        def setSlowingEnabled(self, v):
+            log["slowing"] = v
+
+    class LightstreamerClient:
+        def __init__(self, server, adapter):
+            log["server"], log["adapter"] = server, adapter
+            self.connectionOptions = _Options()
+            self.listeners = []
+
+        def addListener(self, listener):
+            self.listeners.append(listener)
+
+        def connect(self):
+            for listener in self.listeners:
+                listener.onStatusChange("CONNECTED:WS-STREAMING" if connects else "DISCONNECTED:WILL-RETRY")
+
+        def disconnect(self):
+            for listener in self.listeners:
+                listener.onStatusChange("DISCONNECTED")
+
+        def unsubscribe(self, sub):
+            pass
+
+        def subscribe(self, sub):
+            log["subscriptions"].append(sub)
+
+            def feed():
+                time.sleep(0.05)
+                (lst,) = sub.listeners
+                if refuse_unfiltered and sub.freq == "unfiltered":
+                    lst.onSubscriptionError(24, "unfiltered dispatching not allowed")
+                    return
+                lst.onSubscription()
+                if silent or not connects:
+                    return
+                now = datetime.now(UTC)
+                hours = (now - datetime(now.year - 1, 12, 31, tzinfo=UTC)).total_seconds() / 3600
+                lst.onItemUpdate(_Update("TIME_000001", {"TimeStamp": f"{hours:.9f}", "Value": "353:02:41",
+                                                         "Status.Class": "24"}, snapshot=True))
+                lst.onItemUpdate(_Update("S0000004", {"TimeStamp": f"{hours - 1:.9f}", "Value": "187.4"},
+                                         snapshot=True))
+                for i in range(5):
+                    lst.onItemUpdate(_Update("S0000004", {"TimeStamp": f"{hours + i / 3600:.9f}",
+                                                          "Value": f"{188 + i}"}))
+                lst.onItemLostUpdates("S0000004", 2, 3)
+
+            threading.Thread(target=feed, daemon=True).start()
+
+    for c in (ClientListener, SubscriptionListener, Subscription, LightstreamerClient):
+        setattr(mod, c.__name__, c)
+    pkg = types.ModuleType("lightstreamer")
+    pkg.client = mod
+    return pkg, mod, log
+
+
+@pytest.mark.parametrize("refuse", [False, True])
+def test_record_with_a_stand_in_client(tmp_path, monkeypatch, refuse):
+    pkg, mod, log = _fake_lightstreamer(refuse)
+    monkeypatch.setitem(sys.modules, "lightstreamer", pkg)
+    monkeypatch.setitem(sys.modules, "lightstreamer.client", mod)
+    monkeypatch.setattr(iss_feed, "POLL_SECONDS", 0.02)
+    monkeypatch.setattr(iss_feed, "SETTLE_SECONDS", 0.05)
+    monkeypatch.setattr(iss_feed, "load_channels", lambda: ([{"channel": "S0000004"}], "test"))
+    out_file = tmp_path / "gh_output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(out_file))
+
+    assert iss_feed.main(["record", "--out", str(tmp_path / "rec"), "--minutes", "0.01"]) == 0
+
+    assert log["server"] == iss_live.SERVER and log["adapter"] == iss_live.ADAPTER_SET and log["slowing"] is False
+    subs = log["subscriptions"]
+    assert subs[0].freq == "unfiltered" and subs[0].items == ["S0000004", "TIME_000001"]
+    assert len(subs) == (2 if refuse else 1)
+    if refuse:
+        assert subs[1].freq is None and subs[1].buffer == "unlimited"
+    outputs = dict(line.split("=", 1) for line in out_file.read_text().splitlines())
+    gz = tmp_path / "rec" / outputs["file"]
+    assert iss_live.file_span(gz.name) and outputs["tag"].startswith("iss-live-")
+    assert not (tmp_path / "rec" / "recording.csv").exists()
+    with gzip.open(gz, "rt", newline="") as f:
+        rows = list(csv.DictReader(f))
+    assert len(rows) == 7 and [r["snapshot"] for r in rows[:2]] == ["1", "1"]
+    assert {r["channel"] for r in rows} == {"S0000004", "TIME_000001"}
+    assert all(r["time_utc"].endswith("Z") for r in rows)
+    summary = json.loads((tmp_path / "rec" / outputs["summary"]).read_text())
+    assert summary["rows"] == 7 and summary["snapshot_rows"] == 2 and summary["lost_updates"] == 3
+    assert summary["dispatching"] == ("buffered" if refuse else "unfiltered")
+    assert summary["signal_acquired_share"] == pytest.approx(1.0)
+    assert summary["channels_with_updates"] == 2 and summary["failed"] is None
+    assert (tmp_path / "rec" / "channels.csv").exists()
+
+
+@pytest.mark.parametrize("silent, connects, code", [(True, True, 0), (False, False, 1)])
+def test_record_when_the_feed_is_silent_or_unreachable(tmp_path, monkeypatch, silent, connects, code):
+    pkg, mod, log = _fake_lightstreamer(silent=silent, connects=connects)
+    monkeypatch.setitem(sys.modules, "lightstreamer", pkg)
+    monkeypatch.setitem(sys.modules, "lightstreamer.client", mod)
+    monkeypatch.setattr(iss_feed, "POLL_SECONDS", 0.02)
+    monkeypatch.setattr(iss_feed, "SETTLE_SECONDS", 0.05)
+    monkeypatch.setattr(iss_feed, "load_channels", lambda: ([{"channel": "S0000004"}], "test"))
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "gh_output"))
+
+    args = ["record", "--out", str(tmp_path / "rec"), "--minutes", "5", "--connect-minutes", "0.005",
+            "--silent-minutes", "0.005"]
+    t0 = time.monotonic()
+    assert iss_feed.main(args) == code
+    assert time.monotonic() - t0 < 30   # stopped early, not after 5 minutes
+    files = sorted(p.name for p in (tmp_path / "rec").iterdir())
+    assert not any(f.endswith(".csv.gz") for f in files)
+    (summary,) = [f for f in files if f.endswith(".json")]
+    assert iss_live.file_span(summary)
+    s = json.loads((tmp_path / "rec" / summary).read_text())
+    assert s["rows"] == 0 and s["file"] is None
+    assert s["feed_silent"] is silent
+    assert (s["failed"] is None) is connects
+    if not connects:
+        assert "could not connect" in s["failed"]
+
+
+def test_finish_keeps_a_cut_off_recording(tmp_path):
+    out = tmp_path / "rec"
+    out.mkdir()
+    with open(out / "recording.csv", "w", newline="") as f:
+        w = csv.writer(f, lineterminator="\n")
+        w.writerow(iss_live.COLUMNS)
+        w.writerow(["2026-12-19T04:00:00.000Z", "S0000004", "1", "", "", "2026-12-19T04:00:01.000Z", "0"])
+        w.writerow(["2026-12-19T04:10:00.000Z", "S0000004", "2", "", "", "2026-12-19T04:10:02.000Z", "0"])
+    assert iss_feed.main(["finish", str(out)]) == 0
+    assert [p.name for p in out.iterdir()] == ["iss-live_20261219T040001Z_20261219T041002Z.csv.gz"]
+    assert iss_feed.main(["finish", str(out)]) == 0   # nothing left to do
+    assert iss_feed.main(["tag", "iss-live_20261219T040001Z_20261219T041002Z.csv.gz"]) == 0

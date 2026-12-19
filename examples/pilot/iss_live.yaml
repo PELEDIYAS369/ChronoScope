@@ -1,0 +1,15 @@
+# Mapping file for NASA's public ISS Live feed, as recorded by scripts/iss_feed.py (docs/ISS_LIVE_DATA.md).
+# Get a span of the recordings first, for example (from the repository's folder):
+#   python scripts/iss_feed.py get --start 2026-12-20 --end 2026-12-27 \
+#       --out examples/pilot/iss_live/2026-12-20_week.csv.gz
+name: ISS (public ISS Live channels)
+source:
+  type: csv
+  path: iss_live/*.csv.gz        # next to this file; made by "iss_feed.py get" or "iss_feed.py merge"
+  layout: long                   # one row per update
+  time_column: time_utc
+  channel_column: channel
+  value_column: value
+channels:
+  include: ["*"]
+  exclude: [TIME_000001, TIME_000002]   # the feed's clock and signal status, not station telemetry
