@@ -151,7 +151,8 @@ def _run(args: argparse.Namespace) -> None:
 
         cfg = load_config(args.config)
         store = Store(args.store, create=True)
-        got = ingest(cfg, store)
+        with store.writer():
+            got = ingest(cfg, store)
         print(f"{got['new']:,} new samples; the store has {len(store.channels)} channels")
         if got.get("same_time"):
             print(f"Warning: {got['same_time']:,} samples had the same time as another sample of the same channel; "
@@ -164,9 +165,11 @@ def _run(args: argparse.Namespace) -> None:
         from src.chronoscope.pilot.watch import watch
 
         cfg = load_config(args.config)
-        print("Watching. Ctrl-C stops. Alerts are unvalidated range checks.")
-        watch(cfg, Store(args.store, create=True), args.out or args.store / "reports", interval=args.interval,
-              baseline_days=args.baseline_days, cycles=args.cycles)
+        store = Store(args.store, create=True)
+        with store.writer():
+            print("Watching. Ctrl-C stops. Alerts are unvalidated range checks.")
+            watch(cfg, store, args.out or args.store / "reports", interval=args.interval,
+                  baseline_days=args.baseline_days, cycles=args.cycles)
         return
     if args.cmd == "fleet":
         _fleet(args)

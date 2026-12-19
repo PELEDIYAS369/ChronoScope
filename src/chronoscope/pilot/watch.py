@@ -17,6 +17,7 @@ from src.chronoscope.pilot.config import PilotConfig, PilotError, utc
 from src.chronoscope.pilot.ranking import DAY, DEFAULT_LENGTH, MAX_STATES, rank
 from src.chronoscope.pilot.report import write_report
 from src.chronoscope.pilot.sources import ingest, now
+from src.chronoscope.pilot.state import append_line, read_json, read_lines, write_json
 from src.chronoscope.pilot.store import Store
 
 PREFIX = "UNVALIDATED ALERT"
@@ -30,16 +31,15 @@ def mark(store: Store, start, end=None) -> None:
     end = utc(end) if end is not None else start + DEFAULT_LENGTH
     if end < start:
         raise PilotError("the end of the anomaly is before its start")
-    with open(store.root / "anomalies.jsonl", "a", encoding="utf-8") as fh:
-        fh.write(json.dumps({"start": str(start), "end": str(end)}) + "\n")
+    append_line(store.root / "anomalies.jsonl", json.dumps({"start": str(start), "end": str(end)}))
 
 
-def marked(store: Store) -> list[tuple[pd.Timestamp, pd.Timestamp]]:
-    path = store.root / "anomalies.jsonl"
-    if not path.exists():
-        return []
-    rows = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]
-    return [(utc(r["start"]), utc(r["end"])) for r in rows]
+def marked(store: Store, bad: list[int] | None = None) -> list[tuple[pd.Timestamp, pd.Timestamp]]:
+    """The marked anomalies. Lines that cannot be read are skipped; their numbers go to ``bad``."""
+    rows, unreadable = read_lines(store.root / "anomalies.jsonl", lambda r: (utc(r["start"]), utc(r["end"])))
+    if bad is not None:
+        bad.extend(unreadable)
+    return rows
 
 
 def alerts(store: Store, since: pd.Timestamp | None, baseline_days: float) -> list[str]:
@@ -78,8 +78,10 @@ def alerts(store: Store, since: pd.Timestamp | None, baseline_days: float) -> li
     return out
 
 
-def cycle(cfg: PilotConfig, store: Store, out: Path, *, baseline_days: float = 365, session=None, log=print) -> None:
-    """One round: fetch, alert, report."""
+def cycle(cfg: PilotConfig, store: Store, out: Path, *, baseline_days: float = 365, session=None, log=print,
+          state: dict | None = None) -> None:
+    """One round: fetch, alert, report. ``state`` carries what a long watch remembers between rounds."""
+    state = {} if state is None else state
     got = ingest(cfg, store, session=session, log=log)
     if got["new"]:
         log(f"{now():%Y-%m-%d %H:%M:%S} UTC: {got['new']:,} new samples")
@@ -91,8 +93,7 @@ def cycle(cfg: PilotConfig, store: Store, out: Path, *, baseline_days: float = 3
         for a in found:
             log(a)
         if found:
-            with open(store.root / "alerts.log", "a", encoding="utf-8") as fh:
-                fh.writelines(a + "\n" for a in found)
+            append_line(store.root / "alerts.log", "\n".join(found))
     if cfg.source.get("alarms"):
         from src.chronoscope.pilot.alarms import poll_yamcs
 
@@ -101,8 +102,15 @@ def cycle(cfg: PilotConfig, store: Store, out: Path, *, baseline_days: float = 3
         except PilotError as e:  # never holds up the reports
             log(f"cannot read the alarms, will retry: {e}")
     latest = store.last_time()
-    written = _written(store)
-    for start, end in marked(store):
+    written = _written(store, log)
+    bad: list[int] = []
+    anomalies = marked(store, bad)
+    told = state.setdefault("unreadable_marks", set())
+    if set(bad) - told:  # said once, not every round
+        log(f"anomalies.jsonl: line {', '.join(map(str, sorted(set(bad) - told)))} cannot be read and is skipped; "
+            "mark that time again with 'pilot mark'")
+        told.update(bad)
+    for start, end in anomalies:
         key = str(start)
         page = out / f"anomaly_{start:%Y%m%dT%H%M%S}.html"
         if page.exists():
@@ -126,7 +134,7 @@ def cycle(cfg: PilotConfig, store: Store, out: Path, *, baseline_days: float = 3
             written[key] = {"window": [str(a), str(b)], "counts": _window_counts(store, a, b)}
             _save_written(store, written)
             log(f"report {why}: {page}")
-            _answered(cfg, store, res, page, why)
+            _answered(cfg, store, res, page, why, log)
         except PilotError as e:
             log(f"anomaly {start} UTC: no report, {e}")
     if cfg.notify:
@@ -138,25 +146,23 @@ def cycle(cfg: PilotConfig, store: Store, out: Path, *, baseline_days: float = 3
             log(f"notify: unexpected problem, will retry: {type(e).__name__}: {e}")
 
 
-def _answered(cfg: PilotConfig, store: Store, res, page: Path, why: str) -> None:
+def _answered(cfg: PilotConfig, store: Store, res, page: Path, why: str, log=print) -> None:
     """Keep the answer for the API (answers.jsonl) and queue it for the notify targets."""
     from src.chronoscope.pilot.notify import answer, enqueue
 
     a = answer(store, res, page, why)
-    with open(store.root / "answers.jsonl", "a", encoding="utf-8") as fh:
-        fh.write(json.dumps(a) + "\n")
+    append_line(store.root / "answers.jsonl", json.dumps(a))
     if cfg.notify:
-        enqueue(store, cfg.notify, a)
+        enqueue(store, cfg.notify, a, log)
 
 
-def _written(store: Store) -> dict:
+def _written(store: Store, log=print) -> dict:
     """Reports written so far: the examined window and how many samples each channel had in it."""
-    path = store.root / "reports.json"
-    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    return read_json(store.root / "reports.json", {}, log)
 
 
 def _save_written(store: Store, written: dict) -> None:
-    (store.root / "reports.json").write_text(json.dumps(written, indent=1), encoding="utf-8")
+    write_json(store.root / "reports.json", written)
 
 
 def _window_counts(store: Store, a: pd.Timestamp, b: pd.Timestamp) -> dict[str, int]:
@@ -170,10 +176,10 @@ def _window_counts(store: Store, a: pd.Timestamp, b: pd.Timestamp) -> dict[str, 
 def watch(cfg: PilotConfig, store: Store, out: str | Path, *, interval: float = 60, baseline_days: float = 365,
           cycles: int | None = None, sleep=time.sleep, log=print) -> None:
     """Run ``cycle`` every ``interval`` seconds; a failed round is reported and retried."""
-    done = 0
+    done, state = 0, {}
     while True:
         try:
-            cycle(cfg, store, Path(out), baseline_days=baseline_days, log=log)
+            cycle(cfg, store, Path(out), baseline_days=baseline_days, log=log, state=state)
         except (PilotError, OSError) as e:
             log(f"problem, will retry: {e}")
         except Exception as e:  # one odd answer must not end days of watching
