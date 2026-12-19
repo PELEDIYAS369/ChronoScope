@@ -41,6 +41,7 @@ NUMERIC_SHARE = 0.99
 LOCK_FILE = "writer.lock"
 FORMAT = 2
 CHUNK_ROWS = 100_000  # most rows in one chunk file; a live round rewrites at most one such file per channel
+ARRIVED_CAP = 2_000_000  # rows that one live round keeps of what it stores, all channels together (Arrivals)
 STATE_CAP = 50  # distinct words kept per chunk, as many as the ranking takes for a status channel (MAX_STATES)
 TEXT = pd.StringDtype("pyarrow")  # words stay in Arrow: copying, sorting and saving them is then fast
 _CHUNK_NAME = re.compile(r"^\d{6}\.(parquet|tmp)$")
@@ -123,6 +124,63 @@ def figures(df: pd.DataFrame) -> dict:
             "states": states}
 
 
+def as_series(df: pd.DataFrame, kind: str, name: str) -> pd.Series:
+    """Samples (timestamp, value, text) as floats ('numeric', numbers only) or words ('status')."""
+    idx = pd.DatetimeIndex(df["timestamp"])
+    if kind == "numeric":
+        num = df["value"].notna().to_numpy()
+        return pd.Series(df["value"].to_numpy(dtype=float), index=idx, name=name)[num]
+    words = [t if isinstance(t, str) else f"{v:.15g}" for t, v in zip(df["text"], df["value"])]
+    return pd.Series(words, index=idx, name=name, dtype=object)
+
+
+def changed(old: pd.DataFrame, new: pd.DataFrame) -> pd.DataFrame:
+    """The rows of ``new`` that add a time to ``old`` or change the sample at one of its times (both sorted,
+    one row per time)."""
+    if old.empty or new.empty:
+        return new
+    ot, nt = old["timestamp"].to_numpy(), new["timestamp"].to_numpy()
+    k = np.searchsorted(ot, nt).clip(max=len(ot) - 1)
+    hit = ot[k] == nt
+    if not hit.any():
+        return new
+    ov, nv = old["value"].to_numpy(dtype=float)[k], new["value"].to_numpy(dtype=float)
+    same = hit & ((ov == nv) | (np.isnan(ov) & np.isnan(nv)))
+    if "text" in old and "text" in new:
+        a, b = old["text"].iloc[k].reset_index(drop=True), new["text"].reset_index(drop=True)
+        same &= ((a == b).fillna(False) | (a.isna() & b.isna())).to_numpy(dtype=bool)
+    return new[~same]
+
+
+class Arrivals:
+    """
+    What ``Store.append`` adds or changes during one live round, for the alerts: per channel the rows
+    (``rows``), until ARRIVED_CAP rows are kept in all. A channel that would pass that is only noted, with the
+    earliest time it brought (``over``), and its rows are let go, so that a large backfill cannot fill the memory.
+    """
+
+    def __init__(self):
+        self.rows: dict[str, list[pd.DataFrame]] = {}
+        self.over: dict[str, pd.Timestamp] = {}
+        self.kept, self.cap = 0, ARRIVED_CAP
+
+    def __bool__(self) -> bool:
+        return bool(self.rows or self.over)
+
+    def add(self, name: str, rows: pd.DataFrame) -> None:
+        if not len(rows):
+            return
+        if name not in self.over and self.kept + len(rows) <= self.cap:
+            self.rows.setdefault(name, []).append(rows)
+            self.kept += len(rows)
+            return
+        first = rows["timestamp"].min()
+        for r in self.rows.pop(name, []):
+            self.kept -= len(r)
+            first = min(first, r["timestamp"].min())
+        self.over[name] = min(self.over.get(name, first), first)
+
+
 def combine(parts: list[dict]) -> dict:
     """The figures of several runs of samples taken together."""
     out = {"rows": 0, "numbers": 0, "min": None, "max": None, "states": set()}
@@ -144,6 +202,7 @@ class Store:
         self.root = Path(root)
         self.same_time = 0  # samples dropped by append() because their channel already had that timestamp
         self.earliest: pd.Timestamp | None = None  # earliest sample given to append() since this was reset
+        self.arrived: Arrivals | None = None  # set to Arrivals() to collect what append() adds or changes
         self._meta_path = self.root / "meta.json"
         if self._meta_path.exists():
             self.meta = self._read_meta()
@@ -264,8 +323,12 @@ class Store:
         run = chunks[i:j]
         if run:
             old = self._read([c["file"] for c in run])
+            if self.arrived is not None:
+                self.arrived.add(name, changed(old, df))
             df = (pd.concat([old, df], ignore_index=True).sort_values("timestamp", kind="stable")
                   .drop_duplicates("timestamp", keep="last"))
+        elif self.arrived is not None:
+            self.arrived.add(name, df)
         added = len(df) - sum(c["rows"] for c in run)
         pieces = np.array_split(np.arange(len(df)), -(-len(df) // CHUNK_ROWS))
         chunks[i:j] = [self._write_chunk(cid, df.iloc[p[0]:p[-1] + 1]) for p in pieces]
@@ -343,15 +406,9 @@ class Store:
     def load(self, name: str, start=None, end=None) -> tuple[str, pd.Series]:
         """('numeric', floats) or ('status', words), indexed by naive-UTC time; all, or between start and end."""
         kind = self.kind(name)
-        if kind == "numeric":  # the words are not needed, and turning them into Python objects is the slow part
-            df = self.frame(name, start, end, ["timestamp", "value"])
-            num = df["value"].notna().to_numpy()
-            return kind, pd.Series(df["value"].to_numpy(dtype=float), index=pd.DatetimeIndex(df["timestamp"]),
-                                   name=name)[num]
-        df = self.frame(name, start, end)
-        idx = pd.DatetimeIndex(df["timestamp"])
-        words = [t if isinstance(t, str) else f"{v:.15g}" for t, v in zip(df["text"], df["value"])]
-        return kind, pd.Series(words, index=idx, name=name, dtype=object)
+        # numbers: the words are not needed, and turning them into Python objects is the slow part
+        df = self.frame(name, start, end, ["timestamp", "value"] if kind == "numeric" else None)
+        return kind, as_series(df, kind, name)
 
     def summary(self, name: str, start=None, end=None) -> dict:
         """

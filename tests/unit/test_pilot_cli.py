@@ -122,7 +122,7 @@ def test_a_failing_alert_check_does_not_stop_reports(sat, monkeypatch):
     def broken(*a, **k):
         raise ValueError("bad limits")
 
-    monkeypatch.setattr(w, "alerts", broken)
+    monkeypatch.setattr(w, "arrival_alerts", broken)  # what a live round calls
     _csv(sat / "t.csv", upto=AT - pd.Timedelta("1h"))
     cfg, st, log = load_config(sat / "sat.yaml"), Store(sat / "s", create=True), []
     w.cycle(cfg, st, sat / "out", log=log.append)

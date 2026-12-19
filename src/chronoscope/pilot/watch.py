@@ -18,11 +18,12 @@ from src.chronoscope.pilot.ranking import DAY, DEFAULT_LENGTH, rank
 from src.chronoscope.pilot.report import write_report
 from src.chronoscope.pilot.sources import ingest, now
 from src.chronoscope.pilot.state import append_line, read_json, read_lines, write_json
-from src.chronoscope.pilot.store import Store
+from src.chronoscope.pilot.store import Arrivals, Store, as_series
 
 PREFIX = "UNVALIDATED ALERT"
 MIN_PAST = 100  # samples before a range means anything
 MARGIN = 0.10  # of the past range
+FUTURE = pd.Timedelta(days=1)  # samples dated further ahead of this computer's clock are reported
 
 
 def mark(store: Store, start, end=None) -> None:
@@ -54,51 +55,117 @@ def alerts(store: Store, since: pd.Timestamp | None, baseline_days: float) -> li
     out = []
     for c in store.channels:
         kind, new = store.load(c, start=since + pd.Timedelta(1))
-        if new.empty:
-            continue
-        past = store.summary(c, since - baseline_days * DAY, since)
-        if kind == "numeric":
-            if c in store.meta["limits"]:
-                low, high = (float(x) if x is not None else None for x in store.meta["limits"][c])
-                why = "your limits"
-            elif past["numbers"] >= MIN_PAST:
-                pad = MARGIN * float(past["max"] - past["min"])
-                low, high = float(past["min"]) - pad, float(past["max"]) + pad
-                why = f"its range over the last {baseline_days:g} days"
-            else:
-                continue
-            outside = pd.Series(False, index=new.index)
-            if low is not None:
-                outside |= new < low
-            if high is not None:
-                outside |= new > high
-            bad = new[outside]
-            what = f"{bad.iloc[0]:.4g} is outside {why} ({low} to {high})" if len(bad) else ""
-        else:
-            known = past["states"]  # None: over STATE_CAP (the ranking's MAX_STATES) words, so no "new state" alerts
-            bad = new[~new.isin(known)] if past["rows"] >= MIN_PAST and known is not None else new[:0]
-            what = f"new state {bad.iloc[0]!r}" if len(bad) else ""
-        if len(bad):
-            out.append(f"{PREFIX} {bad.index[0]:%Y-%m-%d %H:%M:%S} UTC {c}: {what}")
+        if not new.empty and (line := _check(store, c, kind, new, since - baseline_days * DAY, since, baseline_days)):
+            out.append(line)
     return out
+
+
+def arrival_alerts(store: Store, arrived: Arrivals, before: dict[str, int], baseline_days: float,
+                   log=print) -> list[str]:
+    """
+    Like ``alerts``, for the samples that one round added or changed (``Store.arrived``), whatever their time:
+    a file that brings some channels later than others, or a stored-telemetry dump older than the samples
+    already in, is checked too. Each channel's samples are measured against its baseline before the earliest
+    of them. For a channel past the round's cap (``Arrivals``), the samples after its end before the round
+    (``before``, in nanoseconds) are checked instead, and older ones it brought are said to be unchecked.
+    """
+    out, unchecked = [], []
+    for c in sorted(arrived.rows.keys() | arrived.over.keys()):
+        if c in arrived.over:
+            start = pd.Timestamp(before[c]) + pd.Timedelta(1) if c in before else None
+            kind, new = store.load(c, start=start)
+            if start is not None and arrived.over[c] < start:
+                unchecked.append(c)
+        else:
+            kind = store.kind(c)
+            rows = pd.concat(arrived.rows[c]).sort_values("timestamp", kind="stable").drop_duplicates("timestamp",
+                                                                                                      keep="last")
+            new = as_series(rows, kind, c)
+        t0 = new.index[0] if not new.empty else None
+        if t0 is not None and (line := _check(store, c, kind, new, t0 - baseline_days * DAY, t0 - pd.Timedelta(1),
+                                              baseline_days)):
+            out.append(line)
+    if unchecked:
+        log(f"this round stored more than {arrived.cap:,} samples, too many to check each against the alert limits: "
+            f"samples older than the previous newest one were not checked in {len(unchecked)} channel(s) "
+            f"({', '.join(unchecked[:5])}{', ...' if len(unchecked) > 5 else ''})")
+    return out
+
+
+def _check(store: Store, c: str, kind: str, new: pd.Series, start: pd.Timestamp, end: pd.Timestamp,
+           baseline_days: float) -> str | None:
+    """The alert for one channel's new samples, measured against its samples from start to end; None if none."""
+    past = store.summary(c, start, end)
+    if kind == "numeric":
+        if c in store.meta["limits"]:
+            low, high = (float(x) if x is not None else None for x in store.meta["limits"][c])
+            why = "your limits"
+        elif past["numbers"] >= MIN_PAST:
+            pad = MARGIN * float(past["max"] - past["min"])
+            low, high = float(past["min"]) - pad, float(past["max"]) + pad
+            why = f"its range over the last {baseline_days:g} days"
+        else:
+            return None
+        outside = pd.Series(False, index=new.index)
+        if low is not None:
+            outside |= new < low
+        if high is not None:
+            outside |= new > high
+        bad = new[outside]
+        what = f"{bad.iloc[0]:.4g} is outside {why} ({low} to {high})" if len(bad) else ""
+    else:
+        known = past["states"]  # None: over STATE_CAP (the ranking's MAX_STATES) words, so no "new state" alerts
+        bad = new[~new.isin(known)] if past["rows"] >= MIN_PAST and known is not None else new[:0]
+        what = f"new state {bad.iloc[0]!r}" if len(bad) else ""
+    return f"{PREFIX} {bad.index[0]:%Y-%m-%d %H:%M:%S} UTC {c}: {what}" if len(bad) else None
+
+
+def _alert(store: Store, arrived: Arrivals | None, before: dict[str, int], baseline_days: float, log) -> None:
+    """Check what a round stored against the alert limits; log what is found and add it to alerts.log."""
+    if not arrived:
+        return
+    try:
+        found = arrival_alerts(store, arrived, before, baseline_days, log)
+        if note := _ahead(store, before):
+            log(note)
+    except Exception as e:  # an alert problem must never stop the reports
+        log(f"cannot check the alert limits: {e}")
+        return
+    for a in found:
+        log(a)
+    if found:
+        append_line(store.root / "alerts.log", "\n".join(found))
+
+
+def _ahead(store: Store, before: dict[str, int]) -> str | None:
+    """A note on channels whose newest sample, new this round, is dated well after this computer's clock."""
+    limit = now() + FUTURE
+    far = {c: pd.Timestamp(cs[-1]["last"]) for c, cs in store.meta["chunks"].items()
+           if cs and cs[-1]["last"] != before.get(c) and pd.Timestamp(cs[-1]["last"]) > limit}
+    if not far:
+        return None
+    c = max(far, key=far.get)
+    return (f"{len(far)} channel(s) now have samples dated more than {FUTURE.days} day after this computer's clock "
+            f"(latest {far[c]:%Y-%m-%d %H:%M:%S} UTC in {c}). A wrong clock or time zone? They are kept; live mode "
+            "may then think data for a marked anomaly have arrived when they have not.")
 
 
 def cycle(cfg: PilotConfig, store: Store, out: Path, *, baseline_days: float = 365, session=None, log=print,
           state: dict | None = None) -> None:
     """One round: fetch, alert, report. ``state`` carries what a long watch remembers between rounds."""
     state = {} if state is None else state
-    got = ingest(cfg, store, session=session, log=log)
+    before = {c: cs[-1]["last"] for c, cs in store.meta["chunks"].items() if cs}
+    store.arrived = Arrivals() if before else None  # the first import is history: nothing to alert on
+    try:
+        got = ingest(cfg, store, session=session, log=log)
+    except Exception:
+        _alert(store, store.arrived, before, baseline_days, log)  # files read before the failure are not read again
+        raise
+    finally:
+        arrived, store.arrived = store.arrived, None
     if got["new"]:
         log(f"{now():%Y-%m-%d %H:%M:%S} UTC: {got['new']:,} new samples")
-        try:
-            found = alerts(store, got["since"], baseline_days)
-        except Exception as e:  # an alert problem must never stop the reports
-            log(f"cannot check the alert limits: {e}")
-            found = []
-        for a in found:
-            log(a)
-        if found:
-            append_line(store.root / "alerts.log", "\n".join(found))
+    _alert(store, arrived, before, baseline_days, log)
     if cfg.source.get("alarms"):
         from src.chronoscope.pilot.alarms import poll_yamcs
 
