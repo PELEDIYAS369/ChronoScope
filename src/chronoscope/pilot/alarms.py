@@ -9,6 +9,7 @@ data have arrived. Alarms within 30 minutes of a marked time are taken as the sa
         POST /alarm     any system: {"time": "...", "end": "..." optional}
         GET  /answers   ranked channels of each report written by 'pilot watch' (?since=..., ?format=table)
         GET  /fleet     the latest fleet.json, when started with --fleet FILE
+        GET  /health    whether 'pilot watch' is running: 200 if so, else 503 (?max_data_age=3h also wants new data)
     Dashboards can use a second, read-only token (CHRONOSCOPE_READ_TOKEN): GET only, it cannot mark alarms.
     Browser consoles on another address (OpenMCT) need --allow-origin https://that.address
 """
@@ -24,6 +25,7 @@ from urllib.parse import quote
 import pandas as pd
 
 from src.chronoscope.pilot.config import PilotError, utc
+from src.chronoscope.pilot.health import data_age, status
 from src.chronoscope.pilot.sources import _auth, _call, _iso, _json, _session, now
 from src.chronoscope.pilot.state import read_lines, write_text
 from src.chronoscope.pilot.store import Store
@@ -202,8 +204,19 @@ def build_app(store: Store, token: str, fleet_json=None, origins: tuple[str, ...
             return JSONResponse(rows)
         return JSONResponse(data)
 
+    async def health(request):
+        """Is 'pilot watch' doing its job (health.status)? 200 if so, 503 if not, for uptime monitors."""
+        check(request, read_only=True)
+        try:
+            age = data_age(request.query_params.get("max_data_age"))
+        except PilotError as err:
+            raise HTTPException(400, str(err)) from None
+        st = status(store.root, age)
+        return JSONResponse(st, status_code=200 if st["ok"] else 503)
+
     routes = [Route("/grafana", hook, methods=["POST"]), Route("/alarm", alarm, methods=["POST"]),
-              Route("/answers", answers, methods=["GET"]), Route("/fleet", fleet, methods=["GET"])]
+              Route("/answers", answers, methods=["GET"]), Route("/fleet", fleet, methods=["GET"]),
+              Route("/health", health, methods=["GET"])]
     middleware = []
     if origins:
         from starlette.middleware import Middleware

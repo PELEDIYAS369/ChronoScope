@@ -306,6 +306,13 @@ time zone, a report could be written before its data are in.
 - **When its own files go wrong.** If a crash or a full disk leaves a cut-off line in `anomalies.jsonl` or
   `answers.jsonl`, that line is skipped and named once, and the rest still count. A state file that cannot be read
   at all (`reports.json`, `notify_queue.json`) is moved aside as `NAME.bad-<time>` and started afresh.
+- **Is it still running?** `chronoscope pilot status --store mysat_store` says whether the watch is running, late,
+  failing or stopped, when its last round ended and how old the newest sample is. It exits with 0 only when all is
+  well, so a scheduled task or a monitoring script can use it; add `--max-data-age 3h` to also count a feed that has
+  gone quiet for 3 hours. The listener gives the same answer at `GET /health`, with either token: status 200 when all
+  is well, 503 when not, for an uptime monitor (`?max_data_age=3h` works there too). The watch counts as late when no
+  round has started for two intervals plus two minutes, or one round has run for over an hour. `systemctl stop` and
+  `docker stop` end the watch as Ctrl-C does; a crash or a power cut leaves no word, so the watch then shows as late.
 
 ### Let your own alarms start the report
 

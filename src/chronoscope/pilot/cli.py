@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import signal
 import sys
+import threading
 from pathlib import Path
 
 from src.chronoscope.pilot.config import PilotError, load_config
@@ -74,6 +76,10 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--allow-origin", action="append", default=[],
                    help="Address of a browser console (e.g. OpenMCT) allowed to read the answers. Repeatable.")
     add("mark", "Tell a running watch about an anomaly, so that it writes a report.", when=True)
+    s = add("status", "Is 'pilot watch' still running? Exit code 0 if so, 1 if not.")
+    s.add_argument("--max-data-age", help="Also count it as not OK when the newest sample is older than this, "
+                                          "e.g. 3h, 90min or 2d.")
+    s.add_argument("--json", action="store_true", help="Print the status as JSON.")
     text = "One page for several satellites: which ones have unusual channels, now or at a given time."
     s = sub.add_parser("fleet", help=text, description=text)
     s.add_argument("--stores", required=True, nargs="+", type=Path,
@@ -145,7 +151,7 @@ def _fleet_once(args: argparse.Namespace) -> None:
     print(f"saved {page}\nsaved {data}")
 
 
-def _run(args: argparse.Namespace) -> None:
+def _run(args: argparse.Namespace) -> int | None:
     if args.cmd == "ingest":
         from src.chronoscope.pilot.sources import ingest
 
@@ -166,10 +172,17 @@ def _run(args: argparse.Namespace) -> None:
 
         cfg = load_config(args.config)
         store = Store(args.store, create=True)
+        main_thread = threading.current_thread() is threading.main_thread()
         with store.writer():
-            print("Watching. Ctrl-C stops. Alerts are unvalidated range checks.")
-            watch(cfg, store, args.out or args.store / "reports", interval=args.interval,
-                  baseline_days=args.baseline_days, cycles=args.cycles)
+            # systemctl stop, docker stop: end as Ctrl-C does, so that 'pilot status' says it stopped
+            before = signal.signal(signal.SIGTERM, _stop) if main_thread else None
+            try:
+                print("Watching. Ctrl-C stops. Alerts are unvalidated range checks.")
+                watch(cfg, store, args.out or args.store / "reports", interval=args.interval,
+                      baseline_days=args.baseline_days, cycles=args.cycles)
+            finally:
+                if main_thread:
+                    signal.signal(signal.SIGTERM, before)
         return
     if args.cmd == "fleet":
         _fleet(args)
@@ -221,6 +234,12 @@ def _run(args: argparse.Namespace) -> None:
         print(f"saved {got['path']} ({got['files']} files, manifest {got['manifest_sha256'][:16]})")
         print(f"signed by {got['signer']}" if got["signer"] else
               "UNSIGNED: no key given (--key or CHRONOSCOPE_PACKAGE_KEY); the hashes show changes, not the author")
+    elif args.cmd == "status":
+        from src.chronoscope.pilot.health import data_age, describe, status
+
+        st = status(store.root, data_age(args.max_data_age))
+        print(json.dumps(st, indent=1) if args.json else describe(st))
+        return 0 if st["ok"] else 1
     elif args.cmd == "listen":
         from src.chronoscope.pilot.alarms import listen
 
@@ -251,13 +270,18 @@ def main(argv: list[str] | None = None) -> int:
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="replace")
     try:
-        _run(_parser().parse_args(argv))
+        code = _run(_parser().parse_args(argv))
     except PilotError as e:
         print(f"Error: {e}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
         print("stopped")
-    return 0
+        return 0
+    return code or 0
+
+
+def _stop(signum, frame):
+    raise KeyboardInterrupt
 
 
 if __name__ == "__main__":

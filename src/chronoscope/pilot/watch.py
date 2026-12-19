@@ -14,6 +14,7 @@ from pathlib import Path
 import pandas as pd
 
 from src.chronoscope.pilot.config import PilotConfig, PilotError, utc
+from src.chronoscope.pilot.health import Heartbeat
 from src.chronoscope.pilot.ranking import DAY, DEFAULT_LENGTH, rank
 from src.chronoscope.pilot.report import write_report
 from src.chronoscope.pilot.sources import ingest, now
@@ -151,8 +152,11 @@ def _ahead(store: Store, before: dict[str, int]) -> str | None:
 
 
 def cycle(cfg: PilotConfig, store: Store, out: Path, *, baseline_days: float = 365, session=None, log=print,
-          state: dict | None = None) -> None:
-    """One round: fetch, alert, report. ``state`` carries what a long watch remembers between rounds."""
+          state: dict | None = None) -> dict:
+    """
+    One round: fetch, alert, report; returns what ``ingest`` did. ``state`` carries what a long watch
+    remembers between rounds.
+    """
     state = {} if state is None else state
     before = {c: cs[-1]["last"] for c, cs in store.meta["chunks"].items() if cs}
     store.arrived = Arrivals() if before else None  # the first import is history: nothing to alert on
@@ -218,6 +222,7 @@ def cycle(cfg: PilotConfig, store: Store, out: Path, *, baseline_days: float = 3
             deliver(store, cfg.notify, None, log)
         except Exception as e:  # sending must never stop the watching
             log(f"notify: unexpected problem, will retry: {type(e).__name__}: {e}")
+    return got
 
 
 def _answered(cfg: PilotConfig, store: Store, res, page: Path, why: str, log=print) -> None:
@@ -245,16 +250,27 @@ def _window_counts(store: Store, a: pd.Timestamp, b: pd.Timestamp) -> dict[str, 
 
 def watch(cfg: PilotConfig, store: Store, out: str | Path, *, interval: float = 60, baseline_days: float = 365,
           cycles: int | None = None, sleep=time.sleep, log=print) -> None:
-    """Run ``cycle`` every ``interval`` seconds; a failed round is reported and retried."""
-    done, state = 0, {}
-    while True:
-        try:
-            cycle(cfg, store, Path(out), baseline_days=baseline_days, log=log, state=state)
-        except (PilotError, OSError) as e:
-            log(f"problem, will retry: {e}")
-        except Exception as e:  # one odd answer must not end days of watching
-            log(f"unexpected problem, will retry: {type(e).__name__}: {e}")
-        done += 1
-        if cycles is not None and done >= cycles:
-            return
-        sleep(interval)
+    """
+    Run ``cycle`` every ``interval`` seconds; a failed round is reported and retried. Each round is noted in
+    the store's watch.json, for ``pilot status`` and GET /health (``health.Heartbeat``).
+    """
+    done, state, beat = 0, {}, Heartbeat(store, interval, log)
+    try:
+        while True:
+            beat.start()
+            try:
+                got = cycle(cfg, store, Path(out), baseline_days=baseline_days, log=log, state=state)
+            except (PilotError, OSError) as e:
+                log(f"problem, will retry: {e}")
+                beat.end(problem=str(e))
+            except Exception as e:  # one odd answer must not end days of watching
+                log(f"unexpected problem, will retry: {type(e).__name__}: {e}")
+                beat.end(problem=f"{type(e).__name__}: {e}")
+            else:
+                beat.end(new=got["new"])
+            done += 1
+            if cycles is not None and done >= cycles:
+                return
+            sleep(interval)
+    finally:
+        beat.stop()
