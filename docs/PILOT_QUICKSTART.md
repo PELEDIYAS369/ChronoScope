@@ -89,6 +89,11 @@ example only shows that the tool runs; it says nothing about accuracy.
 
 Copy `examples/pilot/demosat.yaml` and change it. Paths are relative to the mapping file.
 
+**A CubeSat's housekeeping:** `examples/pilot/cubesat_housekeeping.yaml` is a template with the channels worth
+sending, by subsystem (power, attitude, comms, computer, thermal), their units, the mode channels, and subsystem
+groups so that a report counts unusual channels per subsystem. Keep the channels your satellite has, rename them to
+your column names, and delete the rest; nothing in it is required.
+
 **CSV or Parquet, one column per channel:**
 
 ```yaml
