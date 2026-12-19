@@ -115,7 +115,8 @@ def explain(exc: BaseException, where: str = "source") -> str | None:
             return f"the server's certificate has expired ({msg})"
         return (f"the server's certificate is not trusted ({msg}). If your organisation signs its own "
                 f"certificates, set {where}.ca_file to its certificate authority (a PEM file)")
-    text, up = str(e)[:200], str(e).upper()
+    text = str(e)[:200]
+    up = str(e).upper().replace(" ", "_")  # OpenSSL versions word the same failure differently
     if any(k in up for k in ("CERTIFICATE_REQUIRED", "UNKNOWN_CA", "BAD_CERTIFICATE", "CERTIFICATE_UNKNOWN")):
         return (f"the server refused the connection without a client certificate it trusts ({text}): "
                 f"set {where}.cert_file and {where}.key_file")
@@ -124,19 +125,30 @@ def explain(exc: BaseException, where: str = "source") -> str | None:
     return f"TLS failed: {text}"
 
 
-def probe(host: str, port: int, ctx: ssl.SSLContext, where: str = "source", timeout: float = 10) -> str | None:
+def probe(host: str, port: int, ctx: ssl.SSLContext, where: str = "source", timeout: float = 10,
+          client_cert: bool = False) -> str | None:
     """
-    Open a TLS connection and wait a moment, to explain a failure that a library only logged (Kafka).
-    None if nothing went wrong at the TLS level.
+    Open a TLS connection and wait a moment, to explain a failure that a library only logged (Kafka) or did not
+    see (an MQTT broker that drops the connection). None if nothing went wrong at the TLS level.
     """
     try:
         with socket.create_connection((host, port), timeout=timeout) as raw:
             with ctx.wrap_socket(raw, server_hostname=host) as s:
                 s.settimeout(1)
                 try:
-                    s.recv(1)  # a refused client certificate shows up here (TLS 1.3)
+                    if s.recv(1):
+                        return None
                 except (TimeoutError, socket.timeout):
+                    return None  # the server waits for the client to speak, as it should
+                except ssl.SSLError as e:
+                    return explain(e, where)  # with TLS 1.3 a refused client certificate shows up here
+                except OSError:
                     pass
+                # closed (or reset, as on Windows) right after the handshake
+                if client_cert:
+                    return ("the server closed the connection right after the TLS handshake: it may not trust "
+                            f"the client certificate in {where}.cert_file")
+                return ("the server closed the connection right after the TLS handshake, which servers do without "
+                        f"a client certificate they trust: set {where}.cert_file and {where}.key_file")
     except OSError as e:
         return explain(e, where)
-    return None

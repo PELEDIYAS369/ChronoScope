@@ -384,7 +384,17 @@ def timescale():
     seen = c.run("SELECT ssl, version, client_dn FROM pg_stat_ssl WHERE pid = pg_backend_pid()")
     say("as the server saw it:", seen)
     assert seen[0][0] is True and "chronoscope" in seen[0][2], seen
-    refused(lambda: _connect_postgres({**db, **reader}), "no encryption")  # the server wants TLS
+    # the server refuses a login without TLS ...
+    try:
+        pg8000.native.Connection("reader", host="localhost", database="postgres", password="live-test-read-password",
+                                 ssl_context=False)
+        raise AssertionError("the server let a login in without TLS")
+    except pg8000.exceptions.DatabaseError as e:
+        say("without TLS, refused as expected:", e.args[0].get("M"))
+        assert "no encryption" in e.args[0].get("M", "")
+    # ... and without tls: true, pg8000 still encrypts when the server offers it, without checking the certificate
+    seen = _connect_postgres({**db, **reader}).run("SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()")
+    assert seen[0][0] is True, seen
     refused(lambda: _connect_postgres({**db, **reader, "tls": True}), r"not trusted .*set source\.ca_file")
     refused(lambda: _connect_postgres({**db, **reader, "host": "127.0.0.2", "tls": True, "ca_file": CA}),
             "certificate is for another name")
@@ -454,7 +464,7 @@ def kafka():
     def connect(name, **source):
         cfg, _ = _cfg(name, {"type": "kafka", "topics": ["sat1.hk"], "tls": True, **source})
         KafkaStream(cfg).close()
-    refused(lambda: connect("k-nocert", servers=["localhost:9095"], ca_file=CA), "without a client certificate it trusts")
+    refused(lambda: connect("k-nocert", servers=["localhost:9095"], ca_file=CA), "client certificate .*trust")
     refused(lambda: connect("k-noca", **scram), r"not trusted .*set source\.ca_file")
     os.environ["KAFKA_PASSWORD"] = "not-the-password"
     refused(lambda: connect("k-wrong", **scram, ca_file=CA), "check the user and password")
@@ -513,7 +523,7 @@ def mqtt():
             assert list(got["sat1/eps/volt"]) == [7.25], got
         finally:
             s.close()
-    refused(lambda: stream("m-nocert", port=8884, ca_file=CA), "without a client certificate it trusts")
+    refused(lambda: stream("m-nocert", port=8884, ca_file=CA), "client certificate .*trust")
     refused(lambda: stream("m-noca", **password), r"not trusted .*set source\.ca_file")
     refused(lambda: stream("m-name", **password, ca_file=CA, host="127.0.0.2"), "certificate is for another name")
     os.environ["MQTT_PASSWORD"] = "not-the-password"

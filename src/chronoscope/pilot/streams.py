@@ -309,12 +309,14 @@ class KafkaStream:
                                  enable_auto_commit=False, auto_offset_reset=src.get("from", "earliest"),
                                  client_id="chronoscope", **kw)
         except Exception as e:
-            why = f"{type(e).__name__}: {str(e)[:200]}"
+            why, found = f"{type(e).__name__}: {str(e)[:200]}", None
             if src.get("tls"):  # the Kafka library only logs why a TLS connection failed; find out ourselves
                 host, sep, port = str(servers[0]).rpartition(":")
                 host, port = (host, port) if sep else (port, "9092")
-                why = tls.probe(host.strip("[]"), int(port), kw["ssl_context"]) or why
-            if user and "NoBrokersAvailable" in why:
+                found = tls.probe(host.strip("[]"), int(port), kw["ssl_context"], client_cert="cert_file" in src)
+            if found:
+                why = found
+            elif user:  # a refused login, too, is only logged
                 why += f"; if the brokers are reachable, check the user and password ({kw['sasl_mechanism']})"
             raise PilotError(f"cannot reach Kafka at {', '.join(servers)}: {why}") from None
 
@@ -395,7 +397,7 @@ class MqttStream:
         if not self.answered.wait(30) or not self.connected.is_set():
             c.loop_stop()
             # a broker that wants a client certificate drops the connection without an MQTT answer
-            why = self.error or (ctx and tls.probe(host, port, ctx)) or "no answer in 30 s"
+            why = self.error or (ctx and tls.probe(host, port, ctx, client_cert="cert_file" in src)) or "no answer in 30 s"
             raise PilotError(f"MQTT broker {host} did not accept the connection: {why}")
         return c
 

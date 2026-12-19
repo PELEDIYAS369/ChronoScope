@@ -195,7 +195,8 @@ source:
   database: ops
   user: chronoscope_reader         # or user_env:
   password_env: PGPASSWORD
-  tls: true                        # needed for a password over the network
+  tls: true                        # needed for a password over the network: encrypts and checks the server
+                                   # (without it the link is encrypted only if the server offers it, unchecked)
   table: public.telemetry
   time_column: time
   layout: wide                     # one column per channel (columns: [...] to pick some), or
@@ -238,7 +239,9 @@ CCSDS packets, decoded with `xtce:` and `time:` as below.
 are stored, so nothing is lost if it stops. MQTT does not: under `pilot watch` ChronoScope stays subscribed
 and stores what arrived at each round, but messages that arrive while it is not running wait at the broker
 only up to the broker's limit (Mosquitto: 1,000), and a round that is received but not yet stored is lost if
-ChronoScope stops. Use Kafka, or a database, where every sample counts.
+ChronoScope stops. With `per_listener_settings true`, our Mosquitto 2.0.20 test broker kept none of them (0 of 100);
+Mosquitto's 2.0.23 release notes list a fix for disconnected sessions with that setting, so use 2.0.23 or later, or
+leave the setting off. Use Kafka, or a database, where every sample counts.
 
 - **OpenC3 COSMOS:** export CSV with its Data Extractor, then use `type: csv`. Not tried yet.
 - **Raw CCSDS packets:** see below.

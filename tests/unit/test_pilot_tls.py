@@ -124,6 +124,18 @@ def test_https_to_a_plain_server_is_explained(server, certs):
         list(so.fetch_influxdb(_influx1(url, ca_file=certs["ca.pem"]), A, B))
 
 
+@pytest.mark.parametrize("said,means", [
+    ("[SSL: WRONG_VERSION_NUMBER] wrong version number (_ssl.c:1035)", "does not use TLS on this port"),
+    ("[SSL] record layer failure (_ssl.c:1018)", "does not use TLS on this port"),  # newer OpenSSL
+    ("[SSL: TLSV13_ALERT_CERTIFICATE_REQUIRED] tlsv13 alert certificate required", "without a client certificate"),
+    ("[SSL: SSLV3_ALERT_BAD_CERTIFICATE] sslv3 alert bad certificate", "without a client certificate"),
+    ("[SSL: TLSV1_ALERT_UNKNOWN_CA] tlsv1 alert unknown ca", "without a client certificate"),
+    ("[SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol", "TLS failed: "),
+])
+def test_openssl_wordings(said, means):
+    assert means in tls.explain(ssl.SSLError(1, said))
+
+
 def test_yamcs_with_the_teams_own_authority(server, certs):
     srv, url = server(body={"parameter": [{"generationTime": "2026-01-01T00:00:00Z",
                                             "engValue": {"type": "FLOAT", "floatValue": 1.5}}]})
@@ -189,7 +201,48 @@ def test_client_certificate(wants_client_cert, certs):
 def test_no_client_certificate_is_explained(wants_client_cert, certs):
     port, _ = wants_client_cert
     why = tls.probe("127.0.0.1", port, tls.context({"ca_file": certs["ca.pem"]}))
-    assert "without a client certificate it trusts" in why and "source.cert_file" in why
+    # an alert on most systems; on Windows the server's close can arrive first as a reset
+    assert "client certificate" in why and "trust" in why and "source.cert_file" in why, why
+
+
+def test_a_server_that_hangs_up_after_the_handshake(certs):
+    """What a refused client certificate can look like on Windows: the close arrives as a reset or an end."""
+    ctx = _server_ctx(certs)
+    lsock = socket.create_server(("127.0.0.1", 0))
+
+    def run():
+        while True:
+            try:
+                c, _ = lsock.accept()
+            except OSError:
+                return
+            try:
+                ctx.wrap_socket(c, server_side=True).close()
+            except OSError:
+                pass
+    threading.Thread(target=run, daemon=True).start()
+    try:
+        port, client = lsock.getsockname()[1], tls.context({"ca_file": certs["ca.pem"]})
+        assert "right after the TLS handshake" in tls.probe("127.0.0.1", port, client)
+        assert "may not trust the client certificate" in tls.probe("127.0.0.1", port, client, client_cert=True)
+    finally:
+        lsock.close()
+
+
+def test_a_server_that_waits_is_fine(certs):
+    lsock = socket.create_server(("127.0.0.1", 0))
+    ctx, held = _server_ctx(certs), []
+
+    def run():
+        c, _ = lsock.accept()
+        held.append(ctx.wrap_socket(c, server_side=True))  # and says nothing, like Kafka and MQTT brokers
+    threading.Thread(target=run, daemon=True).start()
+    try:
+        assert tls.probe("127.0.0.1", lsock.getsockname()[1], tls.context({"ca_file": certs["ca.pem"]})) is None
+    finally:
+        lsock.close()
+        for h in held:
+            h.close()
 
 
 def test_key_with_a_passphrase(wants_client_cert, certs, monkeypatch):
