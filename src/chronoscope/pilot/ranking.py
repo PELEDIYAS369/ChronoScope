@@ -78,8 +78,7 @@ def rank(store: Store, start, end=None, *, baseline_days: float | None = None) -
     a, b = rc.event_window(AnomalyEvent("pilot", "Anomaly", (), start, end))
     loaded, firsts = {}, []
     for c in store.channels:
-        kind, s = store.load(c)
-        s = s.loc[:b]
+        kind, s = store.load(c, end=b)
         if len(s):
             firsts.append(s.index[0])
             loaded[c] = (kind, s)

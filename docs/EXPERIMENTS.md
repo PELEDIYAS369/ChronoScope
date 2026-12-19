@@ -11,6 +11,41 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-029: How long a live round takes once a store holds a year of telemetry
+
+**Date:** 2026-12-19
+**Status:** COMPLETE. A software measurement with invented telemetry on one computer, not an accuracy test. No pass
+bar was set beforehand: the first run showed the problem, the second measures the change made for it (DEC-038).
+
+**Question:** `pilot watch` reads new data, checks alerts and writes reports every round (default every 60 s). Does
+a round stay short when the store holds months of history, as a team's would after a while?
+
+**Setup:** `scripts/store_benchmark.py --channels 20 --step 10 --days 365` (and `--days 30`): a store of 20 numeric
+channels with a sample every 10 s for a year (3,153,600 samples each), one anomaly marked a week before the end,
+then rounds that each bring one new minute in a new CSV file. Same script, same computer (4 cores), Python 3.13;
+main at 8e1752d against the chunked store.
+
+**Results:**
+
+| | One file per channel (main) | Chunks (DEC-038) |
+|---|---|---|
+| One round with a new minute, a year of history | **39.8 s** (median of 3) | **1.0 s** (median of 5) |
+| One round with a new minute, 30 days of history | 4.1 s | 0.8 s |
+| First round, which writes the report | 48.4 s | 7.0 s |
+| Building the store | 37.0 s | 27.5 s |
+
+Where a year's round went before (measured separately on the same store): rewriting every channel's whole file to
+add a minute, 27 s; the alert check reading a year per channel, 6.6 s; the late-data check, 5.6 s per marked
+anomaly, each round; finding the latest sample, 1.1 s. A round grew with the history and passed the 60 s interval
+at about 30 channels. With chunks a round rewrites one file of at most 100,000 rows per channel and reads the
+year's range from meta.json.
+
+**What it does not show:** a team's data or computer; channels with words (status channels read and write
+somewhat slower); a single CSV file that grows all the time, which is still read whole each round (one file per
+pass or per day is read once). Not run on Windows or macOS, where CI runs the pilot commands but not this script.
+
+---
+
 ## EXP-028: Can GitHub's runners record NASA's ISS Live feed?
 
 **Date:** 2026-12-19

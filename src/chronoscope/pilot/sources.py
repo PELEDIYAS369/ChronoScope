@@ -292,10 +292,11 @@ def ingest(cfg: PilotConfig, store: Store, *, session=None, log=print) -> dict:
     """
     Bring the store up to date: files that changed, or everything since the last complete fetch.
 
-    ``since`` in the result is the latest sample time before this call (None the first time).
+    ``since`` in the result is the latest sample time before this call (None the first time); ``earliest``
+    the earliest time of any sample read in this call (new or not), None if none was.
     """
     since, new, dropped, files = store.last_time(), 0, 0, 0
-    store.same_time = 0
+    store.same_time, store.earliest = 0, None
     if cfg.source["type"] == "ccsds":
         from src.chronoscope.pilot.ccsds import definition, units
 
@@ -374,4 +375,5 @@ def ingest(cfg: PilotConfig, store: Store, *, session=None, log=print) -> dict:
         # only now: a fetch that failed halfway is repeated in full
         store.meta["synced_to"], store.meta["looked_back"] = str(stop), looked_back
         store.save()
-    return {"new": new, "dropped_rows": dropped, "files": files, "since": since, "same_time": store.same_time}
+    return {"new": new, "dropped_rows": dropped, "files": files, "since": since, "same_time": store.same_time,
+            "earliest": store.earliest}

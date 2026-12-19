@@ -1,18 +1,34 @@
 """
-Telemetry store: one Parquet file per channel (timestamp, value, text) and a meta.json.
+Telemetry store: every channel's samples (timestamp, value, text) in time-ordered Parquet chunks, and a meta.json.
 
 ``value`` is the sample as a number, ``text`` the original word when it is not one. A channel
 is numeric if at least 99% of its samples are numbers, otherwise a status channel, unless the
 mapping file says. New samples replace old ones with the same timestamp.
 
-One process writes a store at a time (``Store.writer``); any number may read it meanwhile, because
-every file is replaced in one step.
+**Chunks** (store format 2, DEC-038). A channel's samples are kept in files of at most ``CHUNK_ROWS`` rows
+(``c00001/000001.parquet``, ...) whose time spans do not overlap. meta.json lists them in time order, each with
+its first and last time (nanoseconds since 1970) and a few figures: how many samples, how many are numbers,
+the smallest and largest number, and its distinct words if there are at most ``STATE_CAP``. New samples are
+merged only into the chunks whose span they touch, or into a neighbouring chunk that has room, so a live
+round rewrites one small file per channel instead of the channel's whole history, and the figures answer
+"what was the range over the last year?" without reading the year.
+
+Stores written before chunks (format 1: one file per channel) are read as they are: each file becomes its
+channel's first chunk, in memory, and in meta.json the next time the store is written.
+
+One process writes a store at a time (``Store.writer``); any number may read it meanwhile. New chunks get
+new file names, meta.json is replaced in one step, and the files a write replaced are deleted only by the
+next write, so a reader that loaded meta.json just before a write still finds its files (and a reader that
+does not reloads meta.json and tries again).
 """
 
 from __future__ import annotations
 
+import bisect
 import json
 import os
+import re
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -23,6 +39,11 @@ from src.chronoscope.pilot.config import PilotConfig, PilotError
 
 NUMERIC_SHARE = 0.99
 LOCK_FILE = "writer.lock"
+FORMAT = 2
+CHUNK_ROWS = 100_000  # most rows in one chunk file; a live round rewrites at most one such file per channel
+STATE_CAP = 50  # distinct words kept per chunk, as many as the ranking takes for a status channel (MAX_STATES)
+TEXT = pd.StringDtype("pyarrow")  # words stay in Arrow: copying, sorting and saving them is then fast
+_CHUNK_NAME = re.compile(r"^\d{6}\.(parquet|tmp)$")
 
 
 def _try_lock(fh) -> bool:
@@ -55,24 +76,109 @@ def split_values(s: pd.Series) -> pd.DataFrame:
         value = pd.to_numeric(words.mask(is_bool), errors="coerce").to_numpy(dtype=float)
         text = np.where(np.isnan(value), words.where(~is_bool, words.str.lower()).to_numpy(dtype=object), None)
     df = pd.DataFrame({"timestamp": pd.DatetimeIndex(s.index).as_unit("ns"), "value": value,
-                       "text": pd.array(text, dtype="string")})
+                       "text": pd.array(text, dtype=TEXT)})
     df = df[~np.isinf(df["value"]) & ~(df["value"].isna() & df["text"].fillna("").eq("")) & df["timestamp"].notna()]
     return df.sort_values("timestamp", kind="stable").drop_duplicates("timestamp", keep="last")
+
+
+def _empty() -> pd.DataFrame:
+    return pd.DataFrame({"timestamp": pd.Series(dtype="datetime64[ns]"), "value": pd.Series(dtype=float),
+                         "text": pd.Series(dtype=TEXT)})
+
+
+def _ns(t) -> int:
+    return int(pd.Timestamp(t).value)
+
+
+def _between(df: pd.DataFrame, start, end) -> pd.DataFrame:
+    """Rows of a time-sorted frame with start <= timestamp <= end (either may be None)."""
+    t = df["timestamp"]
+    a = t.searchsorted(pd.Timestamp(start), "left") if start is not None else 0
+    b = t.searchsorted(pd.Timestamp(end), "right") if end is not None else len(df)
+    return df.iloc[a:b]
+
+
+def figures(df: pd.DataFrame) -> dict:
+    """
+    What meta.json keeps about a run of samples (``df`` sorted, one row per time): first and last time,
+    rows, how many are numbers, smallest and largest number, and the distinct words as the status view
+    shows them (numbers written as ``Store.load`` writes them), or None if there are more than STATE_CAP.
+    """
+    v = df["value"].to_numpy(dtype=float)
+    has = ~np.isnan(v)
+    nums = v[has]
+    words = set(df["text"].dropna().unique().tolist()) if "text" in df else set()  # no column: numbers only
+    states = None
+    if len(words) <= STATE_CAP:
+        u = np.unique(nums)
+        if len(words) + len(u) <= STATE_CAP:
+            words |= {f"{x:.15g}" for x in u if x != 0}
+            if (u == 0).any():  # 0.0 and -0.0 are equal numbers but different words
+                words |= {"-0" if neg else "0" for neg in np.unique(np.signbit(nums[nums == 0]))}
+            states = sorted(words) if len(words) <= STATE_CAP else None
+    t = df["timestamp"]
+    return {"first": _ns(t.iloc[0]) if len(df) else None, "last": _ns(t.iloc[-1]) if len(df) else None,
+            "rows": int(len(df)), "numbers": int(has.sum()),
+            "min": float(nums.min()) if len(nums) else None, "max": float(nums.max()) if len(nums) else None,
+            "states": states}
+
+
+def combine(parts: list[dict]) -> dict:
+    """The figures of several runs of samples taken together."""
+    out = {"rows": 0, "numbers": 0, "min": None, "max": None, "states": set()}
+    for f in parts:
+        out["rows"] += f["rows"]
+        out["numbers"] += f["numbers"]
+        for k, pick in (("min", min), ("max", max)):
+            if f[k] is not None:
+                out[k] = f[k] if out[k] is None else pick(out[k], f[k])
+        if out["states"] is not None:
+            out["states"] = None if f["states"] is None else out["states"] | set(f["states"])
+            if out["states"] is not None and len(out["states"]) > STATE_CAP:
+                out["states"] = None
+    return out
 
 
 class Store:
     def __init__(self, root: str | Path, create: bool = False) -> None:
         self.root = Path(root)
         self.same_time = 0  # samples dropped by append() because their channel already had that timestamp
+        self.earliest: pd.Timestamp | None = None  # earliest sample given to append() since this was reset
         self._meta_path = self.root / "meta.json"
         if self._meta_path.exists():
-            self.meta = json.loads(self._meta_path.read_text(encoding="utf-8"))
+            self.meta = self._read_meta()
         elif create:
             self.root.mkdir(parents=True, exist_ok=True)
-            self.meta = {"name": self.root.name, "channels": {}, "files": {}, "units": {}, "status": [],
-                         "numeric": [], "limits": {}, "known_events": []}
+            self.meta = {"format": FORMAT, "name": self.root.name, "channels": {}, "chunks": {}, "next_file": 1,
+                         "trash": [], "files": {}, "units": {}, "status": [], "numeric": [], "limits": {},
+                         "known_events": []}
         else:
             raise PilotError(f"no telemetry store at {self.root}; run 'pilot ingest' first")
+
+    def _read_meta(self) -> dict:
+        meta = json.loads(self._meta_path.read_text(encoding="utf-8"))
+        fmt = meta.get("format", 1)
+        if fmt > FORMAT:
+            raise PilotError(f"{self.root} was written by a newer ChronoScope (store format {fmt}); update "
+                             "ChronoScope to read it")
+        if fmt == 1:  # one file per channel: each file becomes the channel's first chunk
+            chunks = {}
+            for name, file in meta["channels"].items():
+                df = pd.read_parquet(self.root / file)
+                chunks[name] = [{"file": file, **figures(df)}] if len(df) else []
+                meta["channels"][name] = Path(file).stem
+            meta.update(format=FORMAT, chunks=chunks, next_file=1, trash=[])
+        return meta
+
+    def _retry(self, read):
+        """Run ``read``; if a writer replaced the files meanwhile, load meta.json again and repeat."""
+        for attempt in range(3):
+            try:
+                return read()
+            except FileNotFoundError:
+                if attempt == 2 or not self._meta_path.exists():
+                    raise
+                self.meta = self._read_meta()
 
     # -- writing ------------------------------------------------------------- #
 
@@ -81,7 +187,7 @@ class Store:
         """
         Hold the store for writing, for one ``pilot ingest`` or ``pilot watch``.
 
-        Two writers would each rewrite a channel's file from what they had read, and the samples of one
+        Two writers would each rewrite a channel's chunks from what they had read, and the samples of one
         could be lost without a word, so a second writer is refused. Readers (rank, report, fleet,
         package) need no lock. The lock ends with the process, so a crash never leaves the store locked.
         """
@@ -91,9 +197,22 @@ class Store:
             raise PilotError(f"another 'pilot watch' or 'pilot ingest' is writing {self.root}; stop it first "
                              "(one writer per store; reports, ranks and the fleet view may run meanwhile)")
         try:
+            if self._meta_path.exists():
+                self.meta = self._read_meta()  # what another writer left, not what this object saw earlier
+            self._tidy()
             yield self
         finally:
             fh.close()  # closing releases the lock
+
+    def _tidy(self) -> None:
+        """Delete chunk files that meta.json does not list (left by a write that was cut off)."""
+        keep = {c["file"] for cs in self.meta.get("chunks", {}).values() for c in cs} | set(self.meta.get("trash", []))
+        for cid in set(self.meta["channels"].values()):
+            folder = self.root / cid
+            if folder.is_dir():
+                for f in folder.iterdir():
+                    if _CHUNK_NAME.match(f.name) and f"{cid}/{f.name}" not in keep:
+                        f.unlink(missing_ok=True)
 
     def configure(self, cfg: PilotConfig) -> None:
         for k in ("name", "units", "status", "numeric", "limits", "groups", "known_events"):
@@ -107,27 +226,68 @@ class Store:
 
     def append(self, batch: dict[str, pd.Series]) -> int:
         """Add samples; returns how many timestamps are new."""
-        new = 0
+        new, replaced = 0, []
         for name, s in batch.items():
             # samples of one channel that share a timestamp: only the last is kept, so count them
             self.same_time += int(pd.Index(s.index[~pd.isna(s.to_numpy())]).duplicated().sum())
             df = split_values(s)
             if df.empty:
                 continue
-            fname = self.meta["channels"].setdefault(name, f"c{len(self.meta['channels']) + 1:05d}.parquet")
-            path = self.root / fname
-            before = 0
-            if path.exists():
-                old = pd.read_parquet(path)
-                before = len(old)
-                df = (pd.concat([old, df]).sort_values("timestamp", kind="stable")
-                      .drop_duplicates("timestamp", keep="last"))
-            tmp = path.with_suffix(".tmp")
-            df.to_parquet(tmp, index=False)
-            os.replace(tmp, path)
-            new += len(df) - before
+            first = df["timestamp"].iloc[0]
+            self.earliest = first if self.earliest is None else min(self.earliest, first)
+            cid = self.meta["channels"].setdefault(name, f"c{len(self.meta['channels']) + 1:05d}")
+            added, gone = self._merge(name, cid, df)
+            new += added
+            replaced += gone
+        doomed = self.meta.get("trash", [])
+        self.meta["trash"] = replaced  # deleted by the next write, so that readers of the last meta.json finish
         self.save()
+        left = [f for f in doomed if not self._delete(f)]
+        if left:  # Windows refuses to delete a file that a reader has open: try again next time
+            self.meta["trash"] = replaced + left
+            self.save()
         return new
+
+    def _merge(self, name: str, cid: str, df: pd.DataFrame) -> tuple[int, list[str]]:
+        """Merge sorted, de-duplicated samples into the channel's chunks; (new timestamps, files replaced)."""
+        chunks = self.meta["chunks"].setdefault(name, [])
+        lo, hi = _ns(df["timestamp"].iloc[0]), _ns(df["timestamp"].iloc[-1])
+        i = bisect.bisect_left([c["last"] for c in chunks], lo)  # first chunk that ends at or after lo
+        j = i
+        while j < len(chunks) and chunks[j]["first"] <= hi:
+            j += 1
+        if i == j:  # the samples fall between chunks (or after the last): join a neighbour that has room
+            if i > 0 and chunks[i - 1]["rows"] + len(df) <= CHUNK_ROWS:
+                i -= 1
+            elif i < len(chunks) and chunks[i]["rows"] + len(df) <= CHUNK_ROWS:
+                j += 1
+        run = chunks[i:j]
+        if run:
+            old = self._read([c["file"] for c in run])
+            df = (pd.concat([old, df], ignore_index=True).sort_values("timestamp", kind="stable")
+                  .drop_duplicates("timestamp", keep="last"))
+        added = len(df) - sum(c["rows"] for c in run)
+        pieces = np.array_split(np.arange(len(df)), -(-len(df) // CHUNK_ROWS))
+        chunks[i:j] = [self._write_chunk(cid, df.iloc[p[0]:p[-1] + 1]) for p in pieces]
+        return added, [c["file"] for c in run]
+
+    def _write_chunk(self, cid: str, df: pd.DataFrame) -> dict:
+        n = self.meta["next_file"]
+        self.meta["next_file"] = n + 1
+        file = f"{cid}/{n:06d}.parquet"
+        path = self.root / file
+        path.parent.mkdir(exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        df.to_parquet(tmp, index=False)
+        os.replace(tmp, path)
+        return {"file": file, **figures(df)}
+
+    def _delete(self, file: str) -> bool:
+        try:
+            (self.root / file).unlink(missing_ok=True)
+        except OSError:
+            return False
+        return True
 
     # -- reading ------------------------------------------------------------- #
 
@@ -135,24 +295,86 @@ class Store:
     def channels(self) -> list[str]:
         return sorted(self.meta["channels"])
 
-    def frame(self, name: str) -> pd.DataFrame:
+    def chunks(self, name: str, start=None, end=None) -> list[dict]:
+        """The channel's chunks (in time order) that hold samples between start and end (both included)."""
         if name not in self.meta["channels"]:
             raise PilotError(f"no channel {name!r} in the store")
-        return pd.read_parquet(self.root / self.meta["channels"][name])
+        cs = self.meta["chunks"].get(name, [])
+        lo = _ns(start) if start is not None else None
+        hi = _ns(end) if end is not None else None
+        return [c for c in cs if (lo is None or c["last"] >= lo) and (hi is None or c["first"] <= hi)]
 
-    def load(self, name: str) -> tuple[str, pd.Series]:
-        """('numeric', floats) or ('status', words), indexed by naive-UTC time."""
-        df = self.frame(name)
-        num = df["value"].notna()
-        kind = ("status" if name in self.meta["status"] else
-                "numeric" if name in self.meta["numeric"] or num.mean() >= NUMERIC_SHARE else "status")
+    def _read(self, files: list[str], columns: list[str] | None = None) -> pd.DataFrame:
+        if not files:
+            return _empty() if columns is None else _empty()[columns]
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+
+        def one(f):
+            return pq.read_table(self.root / f, columns=columns)
+
+        if len(files) == 1:
+            tables = [one(files[0])]
+        else:  # Arrow reads without holding Python's lock, so files are read side by side, in order
+            with ThreadPoolExecutor(min(8, len(files))) as pool:
+                tables = list(pool.map(one, files))
+        table = tables[0] if len(tables) == 1 else pa.concat_tables(tables, promote_options="permissive")
+        return table.to_pandas(types_mapper=lambda t: TEXT if pa.types.is_string(t) or pa.types.is_large_string(t)
+                               else None)
+
+    def frame(self, name: str, start=None, end=None, columns: list[str] | None = None) -> pd.DataFrame:
+        """The channel's samples (timestamp, value, text), all of them or those between start and end."""
+        def read():
+            df = self._read([c["file"] for c in self.chunks(name, start, end)], columns)
+            return df if start is None and end is None else _between(df, start, end)
+
+        return self._retry(read)
+
+    def kind(self, name: str) -> str:
+        """'numeric' or 'status', decided on all of the channel's samples (and the mapping file)."""
+        if name in self.meta["status"]:
+            return "status"
+        if name in self.meta["numeric"]:
+            return "numeric"
+        cs = self.meta["chunks"].get(name, [])
+        rows = sum(c["rows"] for c in cs)
+        return "numeric" if rows and sum(c["numbers"] for c in cs) / rows >= NUMERIC_SHARE else "status"
+
+    def load(self, name: str, start=None, end=None) -> tuple[str, pd.Series]:
+        """('numeric', floats) or ('status', words), indexed by naive-UTC time; all, or between start and end."""
+        kind = self.kind(name)
+        if kind == "numeric":  # the words are not needed, and turning them into Python objects is the slow part
+            df = self.frame(name, start, end, ["timestamp", "value"])
+            num = df["value"].notna().to_numpy()
+            return kind, pd.Series(df["value"].to_numpy(dtype=float), index=pd.DatetimeIndex(df["timestamp"]),
+                                   name=name)[num]
+        df = self.frame(name, start, end)
         idx = pd.DatetimeIndex(df["timestamp"])
-        if kind == "numeric":
-            return kind, pd.Series(df["value"].to_numpy(dtype=float), index=idx, name=name)[num.to_numpy()]
         words = [t if isinstance(t, str) else f"{v:.15g}" for t, v in zip(df["text"], df["value"])]
         return kind, pd.Series(words, index=idx, name=name, dtype=object)
 
+    def summary(self, name: str, start=None, end=None) -> dict:
+        """
+        rows, numbers, min, max and states (None if more than STATE_CAP) of the samples between start and end.
+
+        Chunks that lie inside the span answer from meta.json; only the chunks that an end cuts are read.
+        """
+        lo = _ns(start) if start is not None else None
+        hi = _ns(end) if end is not None else None
+
+        def read():
+            inside, cut = [], []
+            for c in self.chunks(name, start, end):
+                full = (lo is None or c["first"] >= lo) and (hi is None or c["last"] <= hi)
+                (inside if full else cut).append(c)
+            parts = list(inside)
+            for c in cut:
+                cols = ["timestamp", "value"] if c["numbers"] == c["rows"] else None  # no words in it
+                parts.append(figures(_between(self._read([c["file"]], cols), start, end)))
+            return combine(parts)
+
+        return self._retry(read)
+
     def last_time(self) -> pd.Timestamp | None:
-        t = [pd.read_parquet(self.root / f, columns=["timestamp"])["timestamp"].max()
-             for f in self.meta["channels"].values()]
-        return max(t) if t else None
+        t = [cs[-1]["last"] for cs in self.meta["chunks"].values() if cs]
+        return pd.Timestamp(max(t)) if t else None
