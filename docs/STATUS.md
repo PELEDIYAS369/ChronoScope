@@ -62,9 +62,9 @@ Live detection stays research (DEC-020, DEC-032): do not promise it. Missions 1,
 
 ## Next
 
-- Ut to decide: release the incident checker (`incident_verify.py`) alone under a permissive licence, so a company
+- Open question: release the incident checker (`incident_verify.py`) alone under a permissive licence, so a company
   receiving a package may check it without a ChronoScope licence (DEC-036).
-- Ut to decide: keep the live feed's "dscovr" id (it now carries SOLAR-1's data, named in each packet) or rename it,
+- Open question: keep the live feed's "dscovr" id (it now carries SOLAR-1's data, named in each packet) or rename it,
   which breaks stored sessions and dashboards (DEC-034). Find where SOLAR-1's definitive data will be archived.
 - All six operator gaps are merged (PRs #34 to #39).
 - Pilot emails went to four Indian space companies on 2026-12-11 (from the project's Gmail; who is in E:\ChronoScope-outreach\OUTREACH_LOG.md, not in git).
@@ -76,4 +76,4 @@ Live detection stays research (DEC-020, DEC-032): do not promise it. Missions 1,
   EXPERIMENTS.md. The first reply came the same day: the data is now called ESA-AD and both dataset papers are
   cited (DEC-033), and EXP-018's comparison has a dated clarification. One point about ESA-AD's channel labels
   waits for the researcher's clarification before anything changes. One follow-up to the others around
-  2027-01-11 if there's no reply, approved by Ut first.
+  2027-01-11 if there's no reply, approved first.

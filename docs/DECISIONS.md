@@ -11,7 +11,7 @@ Format: most recent decisions at the top.
 **Date:** 2026-12-18
 
 **Status:** Accepted (board task p09, "sealed incident export plus a free tool to verify it"). The checker's licence is
-Ut's call (below).
+an open question (below).
 
 **Context:**
 - A team that shows ChronoScope's answer to someone outside (a customer, an insurer, an investigation board) has to
@@ -43,7 +43,7 @@ Ut's call (below).
 - A valid package shows who sealed it and that nothing changed since. It does not show when it was made, or that the
   data in the store was right. The reader must get the public key by another channel, or a re-sealed package
   passes; the checker says this whenever `--expect-key` is not given.
-- **For Ut to decide:** the checker carries the repository's PolyForm Noncommercial licence like everything else, so
+- **Open question:** the checker carries the repository's PolyForm Noncommercial licence like everything else, so
   a company receiving a package may need a licence just to check it. Releasing `incident_verify.py` alone under a
   permissive licence (MIT or Apache-2.0) would make "free tool" literally true. Not changed here.
 
@@ -140,7 +140,7 @@ Ut's call (below).
 - *OMNI (merged, propagated to Earth):* a different product (time-shifted, several spacecraft), and SPDF, like CDAWeb,
   is unreachable from both the sandbox and GitHub's runners.
 - *Rename the live feed's spacecraft id to SOLAR1 or "L1":* more exact, but it breaks stored sessions, the corpus
-  partitions and dashboards. Left for Ut to decide; `source_spacecraft` already says which instrument measured a value.
+  partitions and dashboards. Left open; `source_spacecraft` already says which instrument measured a value.
 - *Make NOAA's files the default for MAG too:* they are 1-minute averages, not CDAWeb's 1-second samples, so an hourly
   minimum of Bz is less extreme; changing the default would change every derived matrix.
 
@@ -190,7 +190,7 @@ published methods gets a dated clarification in the same change.
 
 **Status:** Accepted
 
-**Context:** EXP-015 tied a tuned threshold on F0.5. Ut chose to try a heads-up feed with a rolling reference and a
+**Context:** EXP-015 tied a tuned threshold on F0.5. Utsav chose to try a heads-up feed with a rolling reference and a
 shape score (EXP-025). On development data the feed found 35 of 53 Mission1 anomalies against 17 for the same limit
 alarm alone, at 1.3 extra false alerts a month (tuned, optimistic). On fresh Mission3 both found all 32 events: a tie.
 
