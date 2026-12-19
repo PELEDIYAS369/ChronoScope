@@ -273,7 +273,7 @@ that wants a client certificate, or a port that does not speak TLS.
 
 Tested on every change: InfluxDB 2 over HTTPS; PostgreSQL that refuses unencrypted logins, with a password and
 with a client certificate; Kafka with SCRAM-SHA-512 over TLS and with client certificates; Mosquitto with a
-password over TLS and with client certificates. All with certificates from a throwaway test authority.
+password over TLS and with client certificates. All with certificates from a throwaway test authority (DEC-039).
 
 ### Raw CCSDS packets with your XTCE file
 

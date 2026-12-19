@@ -6,6 +6,65 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-039: Encrypted connections: trust the authority the mapping file names, always check the server
+
+**Date:** 2026-12-19
+
+**Status:** Proposed (pull request)
+
+**Context:**
+- Ground systems usually run on internal networks. Their servers' certificates often come from the organisation's
+  own certificate authority, and some Kafka and MQTT brokers (and PostgreSQL servers) log clients in with a client
+  certificate instead of a password.
+- The InfluxDB and Yamcs readers and the webhook, Grafana, Yamcs and e-mail notify targets could only trust the
+  public authorities, so a server with an in-house certificate could not be used at all. PostgreSQL, Kafka and MQTT
+  had `ca_file` but no client certificates, and a relative `ca_file` was read from wherever the command ran.
+- A refused certificate showed as `cannot reach host: SSLError`, or for Kafka as a timeout, which says nothing
+  about what to change.
+- None of the TLS or login paths had run against a real server: InfluxDB 1 and Yamcs logins were tested with
+  made-up answers only, PostgreSQL, Kafka and MQTT only without TLS or passwords.
+
+**Decision:**
+- `ca_file` on every source that reaches a server and on the webhook, grafana, yamcs and email notify targets:
+  the certificate (PEM) of the authority that signed the server's certificate. It replaces the computer's list of
+  trusted authorities for that connection.
+- `cert_file`, `key_file` and `key_password_env` on PostgreSQL, Kafka and MQTT. A key with a passphrase and no
+  `key_password_env` is refused with a message (OpenSSL would otherwise wait for someone to type it).
+- Paths are relative to the mapping file. Certificate files on a connection that is not encrypted are refused as a
+  mistake.
+- The server's certificate and name are always checked. There is no setting to turn that off.
+- Failures name what to change: an authority ChronoScope was not told to trust (set `ca_file`), a certificate for
+  another name, a server that wants (or refuses) a client certificate, a port that does not speak TLS. The Kafka
+  library only logs these, so ChronoScope opens a TLS connection itself to find out.
+- The live CI job runs every reader against real servers with TLS and logins, with certificates from a throwaway
+  test authority (`tests/certs.py`), and checks the refusals (no `ca_file`, another authority, another name, no
+  client certificate, a wrong password).
+
+**Alternatives considered:**
+- *A setting that skips the certificate check:* the usual fix for self-signed certificates, and the usual way
+  passwords end up sent to whoever answers. A self-signed certificate can be given as `ca_file` instead.
+- *The operating system's own list of authorities for HTTPS (the `truststore` package):* would pick up authorities
+  that IT installs on Windows and macOS without any setting, but adds a dependency and behaves differently on every
+  computer; `ca_file` is explicit and the same everywhere. Can be added later if teams ask.
+- *The `REQUESTS_CA_BUNDLE` environment variable:* already works for HTTPS, but applies to every connection of the
+  process and is invisible in the mapping file.
+- *Client certificates for InfluxDB and Yamcs:* neither server checks client certificates itself (that is done by a
+  proxy in front of them); not added until a team needs it.
+
+**Consequences:**
+- A team with its own authority connects every reader and notify target with one setting, and a failure says what
+  to change.
+- Without `ca_file`, HTTPS connections trust the public authorities bundled with `requests` (certifi), while
+  PostgreSQL, Kafka and MQTT trust the computer's own list; an authority installed on the computer is used by the
+  second group only.
+- Without `tls: true`, pg8000 still encrypts a PostgreSQL connection when the server offers it, but checks nothing;
+  passwords therefore still need `tls: true` (except to this computer).
+- While testing MQTT: with `per_listener_settings true`, Mosquitto 2.0.20 kept none of the messages that arrived for
+  a client that was away; its 2.0.23 release notes list a fix (PILOT_QUICKSTART.md).
+- The live job has two more servers (InfluxDB 1.8, Yamcs with logins) and longer PostgreSQL, Kafka and MQTT checks.
+
+---
+
 ## DEC-038: Keep each channel of a pilot store in time-ordered chunks
 
 **Date:** 2026-12-19
