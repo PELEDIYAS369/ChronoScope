@@ -51,7 +51,10 @@ RECEIVED, SNAPSHOT = COLUMNS.index("received_utc"), COLUMNS.index("snapshot")
 CHANNEL_COLUMNS = ("channel", "discipline", "description", "units", "enum", "ops_name", "eng_name")
 FALLBACK_CHANNELS = Path(__file__).with_name("iss_live_channels.csv")
 
-TAG_PREFIX = "iss-live-"
+# One release per month. Releases cannot change once published in this repository, so the month being
+# recorded stays a draft, and is published when the month is over (.github/workflows/iss-live.yml).
+TAG_PREFIX = "iss-live-recordings-"
+TAG_RE = re.compile(r"^iss-live-recordings-\d{4}-\d{2}$")
 FILE_RE = re.compile(r"^iss-live_(\d{8}T\d{6}Z)_(\d{8}T\d{6}Z)\.(csv\.gz|json)$")  # a run's data and summary
 _STAMP = "%Y%m%dT%H%M%SZ"
 _HOURS_IN_LEAP_YEAR_PLUS_DAY = 367 * 24

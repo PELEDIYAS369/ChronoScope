@@ -10,8 +10,9 @@ Record NASA's public ISS telemetry feed (ISS Live), and get recorded spans back 
   record   connect to the feed and write every update to a CSV file until a stop time, then gzip it
   finish   gzip a recording that was cut off before ``record`` could (run after it in CI, always)
   tag      print the monthly release tag for a recorded file
-  get      download the recorded files that overlap a time span from the repository's iss-live-YYYY-MM
-           releases, and merge them into one file (each update once)
+  get      download the recorded files that overlap a time span from the repository's monthly
+           iss-live-recordings-YYYY-MM releases, and merge them into one file (each update once). The month
+           being recorded is a draft release: reading it needs GH_TOKEN or GITHUB_TOKEN with push access
   merge    the same for files already on disk
 
     python scripts/iss_feed.py record --out /tmp/iss --minutes 10
@@ -507,22 +508,22 @@ def _write(df, out: str) -> None:
 def cmd_get(args) -> int:
     start, end = _when(args.start), _when(args.end)
     token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
-    if args.drafts and not token:
-        print("--drafts needs GH_TOKEN or GITHUB_TOKEN", file=sys.stderr)
-        return 2
+    if not token:
+        print("no GH_TOKEN or GITHUB_TOKEN: reading only the months already published (the month being "
+              "recorded is a draft)", file=sys.stderr)
     cache = Path(args.cache)
     cache.mkdir(parents=True, exist_ok=True)
-    wanted = []
+    wanted = {}
     page = 1
     while True:
         rels = _api(f"https://api.github.com/repos/{args.repo}/releases?per_page=100&page={page}", token)
         for rel in rels:
-            if not rel["tag_name"].startswith(iss_live.TAG_PREFIX) or (rel["draft"] and not args.drafts):
+            if not iss_live.TAG_RE.match(rel["tag_name"]):   # not the pull requests' test release
                 continue
             for a in rel["assets"]:
                 span = iss_live.file_span(a["name"])
                 if span and a["name"].endswith(".csv.gz") and span[0] < end and span[1] > start:
-                    wanted.append({**a, "_draft": rel["draft"]})
+                    wanted.setdefault(a["name"], {**a, "_draft": rel["draft"]})
         if len(rels) < 100:
             break
         page += 1
@@ -530,7 +531,7 @@ def cmd_get(args) -> int:
         print(f"no recorded file overlaps {iss_live.iso(start)} to {iss_live.iso(end)} in {args.repo}")
         return 1
     paths = []
-    for a in sorted(wanted, key=lambda a: a["name"]):
+    for a in sorted(wanted.values(), key=lambda a: a["name"]):
         dest = cache / a["name"]
         if not (dest.exists() and dest.stat().st_size == a["size"]):
             print(f"downloading {a['name']} ({a['size'] / 1e6:.1f} MB)", flush=True)
@@ -574,7 +575,6 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--out", required=True, help="output CSV (.csv.gz to compress)")
     g.add_argument("--repo", default=DEFAULT_REPO)
     g.add_argument("--cache", default=".cache/iss-live", help="where downloaded files are kept")
-    g.add_argument("--drafts", action="store_true", help="also read draft releases (needs a token)")
     m = sub.add_parser("merge", help="merge recorded files on disk")
     m.add_argument("files", nargs="+")
     m.add_argument("--out", required=True)

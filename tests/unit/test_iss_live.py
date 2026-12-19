@@ -59,7 +59,10 @@ def test_names_tags_and_times():
     assert iss_live.file_span(name.replace(".csv.gz", ".json")) == (a, b)   # the run's summary
     assert iss_live.file_span("iss-live_20261219T024103Z.csv.gz") is None
     assert iss_live.file_span("channels.csv") is None
-    assert iss_live.release_tag(t(2026, 12, 31, 23, 59)) == "iss-live-2026-12"
+    assert iss_live.release_tag(t(2026, 12, 31, 23, 59)) == "iss-live-recordings-2026-12"
+    assert iss_live.TAG_RE.match(iss_live.release_tag(t(2027, 1, 1)))
+    for other in ("iss-live-test", "iss-live-2026-12", "iss-live-recordings-2026-12-x"):
+        assert not iss_live.TAG_RE.match(other)
     assert iss_live.iso(t(2026, 12, 19, 2, 41, 3, 456789)) == "2026-12-19T02:41:03.456Z"
 
 
@@ -185,6 +188,52 @@ def test_merge_command_writes_a_file_pilot_can_read(tmp_path):
     cfg.source["path"] = str(out)
     channels, dropped = read_file(out, cfg)
     assert dropped == 0 and list(channels) == ["S0000004"] and channels["S0000004"].iloc[0] == "10.5"
+
+
+@pytest.mark.parametrize("token", [None, "secret"])
+def test_get_reads_the_monthly_releases_and_the_draft_month_with_a_token(tmp_path, monkeypatch, token):
+    def rec(start, end):
+        return {"name": iss_live.file_name(start, end), "size": 1, "url": "api", "browser_download_url": "dl"}
+
+    nov = rec(t(2026, 11, 30, 23, 41), t(2026, 12, 1, 3, 11))
+    dec = rec(t(2026, 12, 19, 6, 41), t(2026, 12, 19, 10, 11))
+    test_run = rec(t(2026, 12, 19, 4, 0), t(2026, 12, 19, 4, 10))
+    late = rec(t(2026, 12, 25, 0, 41), t(2026, 12, 25, 4, 11))
+    releases = [
+        {"tag_name": "iss-live-test", "draft": True, "assets": [test_run]},
+        {"tag_name": "iss-live-recordings-2026-12", "draft": True, "assets": [dec, late]},
+        {"tag_name": "iss-live-recordings-2026-12", "draft": True, "assets": [dec]},     # a second draft
+        {"tag_name": "iss-live-recordings-2026-11", "draft": False, "assets": [nov]},
+    ]
+    seen = []
+
+    def api(url, tok):
+        assert tok == token
+        # GitHub lists drafts only to a token with push access
+        return [r for r in releases if tok or not r["draft"]] if url.endswith("page=1") else []
+
+    def download(asset, dest, tok):
+        seen.append((asset["name"], asset["_draft"]))
+        _, end = iss_live.file_span(asset["name"])
+        _gz(dest, [[iss_live.iso(end - timedelta(minutes=6)), "S0000004", "1", "", "",
+                    iss_live.iso(end - timedelta(minutes=5)), "0"]])
+
+    monkeypatch.setattr(iss_feed, "_api", api)
+    monkeypatch.setattr(iss_feed, "_download", download)
+    for name in ("GH_TOKEN", "GITHUB_TOKEN"):
+        monkeypatch.delenv(name, raising=False)
+    if token:
+        monkeypatch.setenv("GH_TOKEN", token)
+    out = tmp_path / "span.csv.gz"
+    code = iss_feed.main(["get", "--start", "2026-12-01", "--end", "2026-12-20", "--out", str(out),
+                          "--cache", str(tmp_path / "cache")])
+    assert code == 0
+    if token:   # the draft month once, the test release and files outside the span never
+        assert sorted(seen) == [(nov["name"], False), (dec["name"], True)]
+    else:
+        assert seen == [(nov["name"], False)]
+    with gzip.open(out, "rt") as f:
+        assert len(f.read().strip().splitlines()) == 1 + len(seen)
 
 
 # -- the recorder, against a stand-in for the Lightstreamer client ----------------------------------------- #
