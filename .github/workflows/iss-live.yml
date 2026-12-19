@@ -51,7 +51,7 @@ jobs:
         timeout-minutes: 225
         env:
           MINUTES: ${{ github.event_name == 'pull_request' && '10' || inputs.minutes || '0' }}
-          EXTRA: ${{ github.event_name == 'pull_request' && '--all-fields' || '' }}
+          EXTRA: ${{ github.event_name == 'pull_request' && '--all-fields --log-level INFO --connect-minutes 2' || '' }}
         run: python scripts/iss_feed.py record --out "$RUNNER_TEMP/iss-live" --minutes "$MINUTES" $EXTRA
       - name: Keep what was written if the recording was cut off
         id: finish

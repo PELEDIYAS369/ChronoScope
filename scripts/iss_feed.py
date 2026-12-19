@@ -105,6 +105,7 @@ class Recorder:
         self.batch_first: datetime | None = None   # first update of the latest flush
         self.aos_changes: list[tuple[datetime, str]] = []
         self.events: list[list[str]] = []
+        self._printed = 0
         self.subscription_error: tuple[int, str] | None = None
         self.max_frequency: str | None = None
 
@@ -124,6 +125,12 @@ class Recorder:
     def event(self, kind: str, detail: object = "") -> None:
         with self._lock:
             self.events.append([iss_live.iso(now_utc()), kind, str(detail)])
+
+    def new_events(self) -> list[list[str]]:
+        """Events since the last call, to print as the run goes."""
+        with self._lock:
+            out, self._printed = self.events[self._printed:], len(self.events)
+        return out
 
     def lost(self, name: str, count: int) -> None:
         with self._lock:
@@ -207,7 +214,12 @@ def _finish(out: Path, start: datetime | None = None, end: datetime | None = Non
 
 
 def cmd_record(args) -> int:
-    from lightstreamer.client import LightstreamerClient, Subscription
+    from lightstreamer.client import ConsoleLoggerProvider, ConsoleLogLevel, LightstreamerClient, Subscription
+
+    if args.log_level:   # the client library's own log, for a connection that does not come up
+        import logging
+        logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s", stream=sys.stdout)
+        LightstreamerClient.setLoggerProvider(ConsoleLoggerProvider(getattr(ConsoleLogLevel, args.log_level)))
 
     start = now_utc()
     stop = (start + timedelta(minutes=args.minutes) if args.minutes > 0
@@ -258,6 +270,8 @@ def cmd_record(args) -> int:
         time.sleep(POLL_SECONDS)
         n = rec.flush()
         now = now_utc()
+        for e in rec.new_events():
+            print(" ".join(e), flush=True)
         if n and silent_since is not None:
             gap(silent_since, rec.batch_first)
             silent_since = None
@@ -287,6 +301,8 @@ def cmd_record(args) -> int:
     time.sleep(SETTLE_SECONDS)
     rec.close()
     end = now_utc()
+    for e in rec.new_events():
+        print(" ".join(e), flush=True)
     if silent_since is not None:
         gap(silent_since, end, "(still silent at stop)")
 
@@ -450,6 +466,7 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--connect-minutes", type=float, default=5.0, help="give up if nothing arrives by then")
     r.add_argument("--all-fields", action="store_true", help="also keep Status.Indicator, Status.Color, "
                                                               "CalibratedData")
+    r.add_argument("--log-level", choices=["DEBUG", "INFO", "WARN"], help="print the client library's log")
     f = sub.add_parser("finish", help="gzip a recording that was cut off")
     f.add_argument("out")
     t = sub.add_parser("tag", help="monthly release tag of a recorded file")
