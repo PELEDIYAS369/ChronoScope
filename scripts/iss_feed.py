@@ -214,10 +214,12 @@ def _finish(out: Path, start: datetime | None = None, end: datetime | None = Non
 
 
 def cmd_record(args) -> int:
-    from lightstreamer.client import ConsoleLoggerProvider, ConsoleLogLevel, LightstreamerClient, Subscription
+    from lightstreamer.client import LightstreamerClient, Subscription
 
     if args.log_level:   # the client library's own log, for a connection that does not come up
         import logging
+
+        from lightstreamer.client import ConsoleLoggerProvider, ConsoleLogLevel
         logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s", stream=sys.stdout)
         LightstreamerClient.setLoggerProvider(ConsoleLoggerProvider(getattr(ConsoleLogLevel, args.log_level)))
 
