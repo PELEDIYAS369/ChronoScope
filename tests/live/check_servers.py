@@ -128,7 +128,9 @@ def influx():
 def influx1():
     """InfluxDB 1.8 with logins on: ChronoScope reads as a user that may only read."""
     base, admin = "http://localhost:8086", ("admin", "live-test-admin-password")
-    wait(lambda: requests.get(f"{base}/ping", timeout=5).status_code == 204)
+    # The image first runs a set-up server on 127.0.0.1:8086 only (users, database), then stops it and starts the
+    # real one on every address: a write in between is refused. Only the real one answers on 127.0.0.2.
+    wait(lambda: requests.get("http://127.0.0.2:8086/ping", timeout=5).status_code == 204)
     wait(lambda: requests.get(f"{base}/query", params={"q": "SHOW DATABASES"}, auth=admin, timeout=5).json()
          ["results"][0]["series"][0]["values"])
     idx, at, rows = _sample_data()

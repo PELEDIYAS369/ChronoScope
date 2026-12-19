@@ -64,8 +64,10 @@ def _plural(n: int, word: str) -> str:
 
 
 def _span(a: pd.Timestamp, b: pd.Timestamp) -> str:
-    end = f"{b:%H:%M}" if a.date() == b.date() else f"{b:%Y-%m-%d %H:%M}"
-    return f"{a:%Y-%m-%d %H:%M} to {end} UTC"
+    start, end = f"{a:%Y-%m-%d %H:%M}", f"{b:%Y-%m-%d %H:%M}"
+    if start == end:
+        return f"{start} UTC"
+    return f"{start} to {end[11:] if a.date() == b.date() else end} UTC"
 
 
 def _iso(t: pd.Timestamp) -> str:

@@ -253,7 +253,8 @@ def test_mqtt_listens_with_a_fresh_client_and_a_clean_session(tmp_path, monkeypa
     t = _run(p, seconds=0)
     c = FakeMqttClient.made[0]
     assert c.client_id.startswith("chronoscope-try-") and c.clean_session is True and c.gone
-    assert "ok source: MQTT broker localhost, topics sat/#: 1 message in 0 s, 1 sample of 1 channel" in "\n".join(_lines(t))
+    assert ("ok source: MQTT broker localhost, topics sat/#: 1 message in 0 s, 1 sample of 1 channel, 2026-01-01 00:00 "
+            "UTC (own client id") in "\n".join(_lines(t))
     st._MQTT.clear()
 
 
