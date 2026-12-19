@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import json
 import re
+import secrets
 import threading
 import time
 from collections import deque
@@ -287,44 +288,45 @@ class Messages:
 # --------------------------------------------------------------------------- #
 
 
+def _kafka_consumer(src: dict, topics: list, **settings):
+    """A KafkaConsumer with the mapping file's servers, TLS and login; a failure says why, if it can."""
+    _need("kafka", "kafka")
+    from kafka import KafkaConsumer
+
+    servers = src["servers"] if isinstance(src["servers"], list) else [src["servers"]]
+    hosts = {str(s).rsplit(":", 1)[0] for s in servers}
+    _secret_ok(src, next(iter(hosts)) if len(hosts) == 1 else "", bool(src.get("tls")))
+    user, password = _env(src, "user_env"), _env(src, "password_env")
+    kw = {"security_protocol": ("SASL_SSL" if src.get("tls") else "SASL_PLAINTEXT") if user else
+          ("SSL" if src.get("tls") else "PLAINTEXT")}
+    if src.get("tls"):
+        kw["ssl_context"] = _tls(src)
+    if user:
+        kw.update(sasl_mechanism=src.get("sasl", "SCRAM-SHA-512"), sasl_plain_username=user,
+                  sasl_plain_password=password or "")
+    try:
+        return KafkaConsumer(*topics, bootstrap_servers=servers, enable_auto_commit=False, **settings, **kw)
+    except Exception as e:
+        why, found = _said(e), None
+        if src.get("tls"):  # the Kafka library only logs why a TLS connection failed; find out ourselves
+            host, sep, port = str(servers[0]).rpartition(":")
+            host, port = (host, port) if sep else (port, "9092")
+            found = tls.probe(host.strip("[]"), int(port), kw["ssl_context"], client_cert="cert_file" in src)
+        if found:
+            why = found
+        elif user:  # a refused login, too, is only logged
+            why += f"; if the brokers are reachable, check the user and password ({kw['sasl_mechanism']})"
+        raise PilotError(f"cannot reach Kafka at {', '.join(servers)}: {why}") from None
+
+
 class KafkaStream:
     """Read what is waiting in the topics, then commit once the caller has stored it."""
 
     def __init__(self, cfg: PilotConfig, consumer=None) -> None:
         self.cfg, self.src = cfg, cfg.source
-        self.consumer = consumer or self._consumer()
-
-    def _consumer(self):
-        _need("kafka", "kafka")
-        from kafka import KafkaConsumer
-
-        src = self.src
-        servers = src["servers"] if isinstance(src["servers"], list) else [src["servers"]]
-        hosts = {str(s).rsplit(":", 1)[0] for s in servers}
-        _secret_ok(src, next(iter(hosts)) if len(hosts) == 1 else "", bool(src.get("tls")))
-        user, password = _env(src, "user_env"), _env(src, "password_env")
-        kw = {"security_protocol": ("SASL_SSL" if src.get("tls") else "SASL_PLAINTEXT") if user else
-              ("SSL" if src.get("tls") else "PLAINTEXT")}
-        if src.get("tls"):
-            kw["ssl_context"] = _tls(src)
-        if user:
-            kw.update(sasl_mechanism=src.get("sasl", "SCRAM-SHA-512"), sasl_plain_username=user,
-                      sasl_plain_password=password or "")
-        try:
-            return KafkaConsumer(*src["topics"], bootstrap_servers=servers, group_id=src.get("group", "chronoscope"),
-                                 enable_auto_commit=False, auto_offset_reset=src.get("from", "earliest"),
-                                 client_id="chronoscope", **kw)
-        except Exception as e:
-            why, found = _said(e), None
-            if src.get("tls"):  # the Kafka library only logs why a TLS connection failed; find out ourselves
-                host, sep, port = str(servers[0]).rpartition(":")
-                host, port = (host, port) if sep else (port, "9092")
-                found = tls.probe(host.strip("[]"), int(port), kw["ssl_context"], client_cert="cert_file" in src)
-            if found:
-                why = found
-            elif user:  # a refused login, too, is only logged
-                why += f"; if the brokers are reachable, check the user and password ({kw['sasl_mechanism']})"
-            raise PilotError(f"cannot reach Kafka at {', '.join(servers)}: {why}") from None
+        self.consumer = consumer or _kafka_consumer(
+            self.src, self.src["topics"], group_id=self.src.get("group", "chronoscope"),
+            auto_offset_reset=self.src.get("from", "earliest"), client_id="chronoscope")
 
     def batches(self, idle: float | None = None, most: float | None = None) -> Iterator[Batch]:
         idle = float(self.src.get("idle_seconds", 5) if idle is None else idle)
@@ -356,6 +358,50 @@ class KafkaStream:
         self.consumer.close()
 
 
+def peek_kafka(cfg: PilotConfig, last: int = 100, seconds: float = 20) -> dict:
+    """
+    The last ``last`` messages of each partition (``pilot try``). Read without a consumer group, so nothing
+    is committed and the group's place, where ``pilot watch`` goes on, does not move.
+    """
+    _need("kafka", "kafka")
+    from kafka import TopicPartition
+
+    src = cfg.source
+    c = _kafka_consumer(src, [], group_id=None, client_id="chronoscope-try")
+    try:
+        have = c.topics()
+        missing = [t for t in src["topics"] if t not in have]
+        if missing:
+            listed = sorted(t for t in have if not t.startswith("_"))
+            raise PilotError(f"topic {', '.join(missing)} is not on the brokers"
+                             + (f" (they have: {', '.join(listed[:20])})" if listed else ""))
+        parts = [TopicPartition(t, p) for t in src["topics"] for p in sorted(c.partitions_for_topic(t) or ())]
+        c.assign(parts)
+        begin, end = c.beginning_offsets(parts), c.end_offsets(parts)
+        left = {}
+        for tp in parts:
+            first = max(begin[tp], end[tp] - last)
+            c.seek(tp, first)
+            if end[tp] > first:
+                left[tp] = end[tp]
+        msgs, begun, quiet = Messages(cfg), time.monotonic(), 0
+        while left and time.monotonic() - begun < seconds:
+            got = c.poll(timeout_ms=1000, max_records=5000)
+            quiet = 0 if got else quiet + 1
+            if quiet >= 3:  # nothing more comes: the last offsets hold no message (transaction markers, compaction)
+                left.clear()
+            for tp, records in got.items():
+                for r in records:
+                    stamp = pd.Timestamp(r.timestamp, unit="ms") if r.timestamp and r.timestamp > 0 else None
+                    msgs.add(r.value or b"", r.topic, stamp)
+                    if r.offset + 1 >= left.get(tp, 0):
+                        left.pop(tp, None)
+        return {"batch": msgs.batch(), "messages": msgs.count, "skipped": msgs.skipped, "partitions": len(parts),
+                "kept": sum(end[tp] - begin[tp] for tp in parts), "unread": len(left)}
+    finally:
+        c.close()
+
+
 # --------------------------------------------------------------------------- #
 # MQTT
 # --------------------------------------------------------------------------- #
@@ -366,8 +412,9 @@ _MQTT: dict[str, "MqttStream"] = {}
 class MqttStream:
     """Stays subscribed; each round takes what arrived since the last one."""
 
-    def __init__(self, cfg: PilotConfig, client=None) -> None:
+    def __init__(self, cfg: PilotConfig, client=None, trial: bool = False) -> None:
         self.cfg, self.src = cfg, cfg.source
+        self.trial = trial  # pilot try: a fresh client id and a clean session, so 'pilot watch' loses nothing
         self.buffer: deque = deque()
         self.lock = threading.Lock()
         self.dropped = 0
@@ -384,8 +431,8 @@ class MqttStream:
         src = self.src
         host = str(src["host"])
         _secret_ok(src, host, bool(src.get("tls")))
-        c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=src.get("client_id", "chronoscope"),
-                        clean_session=False)
+        name = f"chronoscope-try-{secrets.token_hex(4)}" if self.trial else src.get("client_id", "chronoscope")
+        c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=name, clean_session=self.trial)
         user = _env(src, "user_env")
         if user:
             c.username_pw_set(user, _env(src, "password_env"))
@@ -446,6 +493,19 @@ class MqttStream:
     def close(self) -> None:
         self.client.loop_stop()
         self.client.disconnect()
+
+
+def peek_mqtt(cfg: PilotConfig, seconds: float = 20) -> dict:
+    """
+    What arrives in ``seconds`` (retained messages at once), for ``pilot try``: with a client id of its own
+    and a clean session, so the persistent session of ``pilot watch`` keeps the messages queued for it.
+    """
+    s = MqttStream(cfg, trial=True)
+    try:
+        batch = next(s.batches(most=seconds))
+        return {"batch": batch, "messages": s.messages, "skipped": s.skipped}
+    finally:
+        s.close()
 
 
 def stream(cfg: PilotConfig):

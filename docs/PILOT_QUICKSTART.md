@@ -139,6 +139,30 @@ Words such as ON/OFF are recognised as status channels by themselves. Then run t
 step 2 with your own file. `--end` is optional (default: 30 minutes after `--time`); at most the first
 24 hours are examined, plus the 2 hours before.
 
+**Try the mapping file first:** `pilot try` reads a sample and stores nothing.
+
+```bash
+chronoscope pilot try --config mysat.yaml               # add --send-test to send each notify target a test message
+```
+
+```text
+Trying mysat.yaml (MySat). Nothing is stored.
+OK    source    hk.csv: 8 samples of 4 channels, 2026-12-19 00:00 to 00:01 UTC
+OK    channels  the mapping file keeps all 4 channels in the sample
+WARN  channels  channels.include names PANEL_I, which is not in the sample
+WARN  channels  channels.limits names BATT_VOLT, which is not in the sample (did you mean BATT_V?)
+FAIL  notify[0] slack: environment variable SLACK_WEBHOOK_URL (notify slack.url_env) is not set
+1 problem to fix; 2 warnings to look at.
+```
+
+It reads the newest file, the last 24 hours of a database (`--hours`, `--until` for an archive that ended
+earlier), the last 100 messages of each Kafka partition or 20 seconds of MQTT (`--seconds`). Kafka is read without
+the consumer group and MQTT with a client of its own and a clean session, so `pilot watch` misses nothing. A name in
+the mapping file that matches no channel would otherwise be skipped without a word (a misspelt limit is never
+checked); a channel that was quiet during the sample shows up here too, so these are warnings. It also warns about
+samples in the future (usually `timezone`) and rows whose time cannot be read. The exit code is 1 when something
+must be fixed, and `--json FILE` writes the findings and every channel found.
+
 **How much data:** about 5 days is the minimum, months are better. `pilot check` tells you. On real ESA
 telemetry, 60 days of history ranked about as well as years (EXP-024); shorter histories are not tested.
 
@@ -407,6 +431,11 @@ notify:
   token, returns every answer written.
 - Servers with certificates from your organisation's own authority: add `ca_file:` to the webhook, grafana, yamcs or
   email target (see "Encrypted connections" above).
+- **Before the first anomaly**, `pilot try --config mysat.yaml --send-test` sends every target a test message and
+  says which ones failed and why. The test is marked as one: webhook `status` is `"test"` (otherwise `"written"`,
+  or `"updated with data that arrived late"`), the Grafana annotation is tagged `test`, and the Yamcs event has
+  severity INFO.
+  Tested on real Grafana, Yamcs and SMTP (Mailpit, STARTTLS with a login) servers; Slack with a stand-in only.
 
 **How fast:** in our end-to-end test (EXP-021), a Grafana alert became a signed webhook message and a Grafana
 annotation **8.5 seconds** later, with `--interval 10`. The time is mostly the wait for the next round: with
