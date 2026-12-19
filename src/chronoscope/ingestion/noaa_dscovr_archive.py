@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import math
 from datetime import datetime, timezone
 from typing import Iterator
@@ -82,6 +83,39 @@ DSCOVR_H1_FC_END_DATE = datetime(2019, 6, 28, tzinfo=timezone.utc)
 
 # HAPI time format — restricted ISO 8601 with millisecond precision and Z
 _HAPI_TIME_FMT = "%Y-%m-%dT%H:%M:%S.%fZ"
+
+# HAPI status codes (HAPI spec, "Status Codes"). 1201 means the request was fine but the server has no
+# data for that time range. Definitive DSCOVR data lags real time by a week or two, so a backfill that
+# walks up to today gets 1201 for its last days: that is expected, not an error.
+HAPI_OK = 1200
+HAPI_OK_NO_DATA = 1201
+
+
+def _hapi_status(body: str) -> tuple[int, str] | None:
+    """
+    The HAPI status (code, message) if ``body`` is a HAPI JSON status object, else None.
+
+    Servers answer a request that has no data with a small JSON document instead of CSV rows, e.g.
+    ``{"HAPI": "3.1", "status": {"code": 1201, "message": "OK - no data for time range"}}``, sometimes with
+    each line prefixed by ``#`` (the CSV header form). Before this was recognised, each line of that JSON
+    was parsed as a telemetry row and logged as a parse failure.
+    """
+    text = body.lstrip()
+    if text.startswith("#"):
+        text = "\n".join(line[1:] for line in text.splitlines() if line.startswith("#")).lstrip()
+    if not text.startswith("{"):
+        return None
+    try:
+        doc = json.loads(text)
+    except ValueError:
+        return None
+    status = doc.get("status") if isinstance(doc, dict) else None
+    if not isinstance(status, dict):
+        return None
+    try:
+        return int(status["code"]), str(status.get("message", ""))
+    except (KeyError, TypeError, ValueError):
+        return None
 
 
 def _to_hapi_time(t: datetime) -> str:
@@ -160,9 +194,15 @@ class NOAADscovrArchiveIngester(BaseIngester):
     replay relies on (timestamp, parameters), not packet_id.
     """
 
-    def __init__(self, timeout_seconds: int = 60):
+    def __init__(self, timeout_seconds: int = 60, *, plasma_after_h1_fc: BaseIngester | None = None):
+        """
+        plasma_after_h1_fc: where to read plasma for the part of a window on or after the H1_FC end
+        date (DEC-006). None (the default) keeps the old behaviour: no plasma after 2019-06-27.
+        Pass NCEIDscovrIngester(("f1m",)) to fill the gap from NOAA's daily files (DEC-034).
+        """
         super().__init__(source_name="noaa_dscovr_archive")
         self.timeout = timeout_seconds
+        self.plasma_after_h1_fc = plasma_after_h1_fc
 
     # ------------------------------------------------------------------
     # BaseIngester contract
@@ -231,9 +271,18 @@ class NOAADscovrArchiveIngester(BaseIngester):
         end_time: datetime,
     ) -> Iterator[TelemetryPacket]:
         """Fetch and parse Faraday Cup plasma records."""
-        # DSCOVR_H1_FC ends 2019-06-27. If the entire requested window is past
-        # that date, save the HTTP round-trip and surface a clear warning so
-        # nobody thinks they got an empty corpus due to a bug.
+        # DSCOVR_H1_FC ends 2019-06-27. Later plasma comes from the fallback source if one is set
+        # (NOAA's daily f1m files, DEC-034); otherwise the request is skipped with a clear warning
+        # so nobody thinks they got an empty corpus due to a bug.
+        if end_time > DSCOVR_H1_FC_END_DATE and self.plasma_after_h1_fc is not None:
+            later = max(start_time, DSCOVR_H1_FC_END_DATE)
+            if start_time < DSCOVR_H1_FC_END_DATE:
+                rows = self._fetch_hapi_csv(DATASET_FC, start_time, DSCOVR_H1_FC_END_DATE)
+                yield from self._parse_rows(rows, self._parse_plasma_row, "plasma", DATASET_FC)
+            for packet in self.plasma_after_h1_fc.fetch_packets(SPACECRAFT_DSCOVR, later, end_time):
+                if packet.parameters.get("data_type") == "plasma":
+                    yield packet
+            return
         if start_time >= DSCOVR_H1_FC_END_DATE:
             self.logger.warning(
                 "plasma_request_after_h1_fc_end_date",
@@ -247,16 +296,7 @@ class NOAADscovrArchiveIngester(BaseIngester):
             return
 
         rows = self._fetch_hapi_csv(DATASET_FC, start_time, end_time)
-        sequence = 0
-        for row in rows:
-            try:
-                packet = self._parse_plasma_row(row, sequence)
-            except PacketParseError as e:
-                self.logger.warning("plasma_parse_failed", error=str(e), row=row)
-                continue
-            if packet is not None:
-                yield packet
-                sequence += 1
+        yield from self._parse_rows(rows, self._parse_plasma_row, "plasma", DATASET_FC)
 
     def _parse_plasma_row(
         self,
@@ -351,16 +391,25 @@ class NOAADscovrArchiveIngester(BaseIngester):
     ) -> Iterator[TelemetryPacket]:
         """Fetch and parse fluxgate magnetometer records."""
         rows = self._fetch_hapi_csv(DATASET_MAG, start_time, end_time)
+        yield from self._parse_rows(rows, self._parse_magnetic_row, "magnetic", DATASET_MAG)
+
+    def _parse_rows(self, rows, parse, kind: str, dataset: str) -> Iterator[TelemetryPacket]:
+        """Parse rows into packets; unreadable rows are skipped and reported once per request, not once per row."""
         sequence = 0
+        failed, first_error = 0, None
         for row in rows:
             try:
-                packet = self._parse_magnetic_row(row, sequence)
+                packet = parse(row, sequence)
             except PacketParseError as e:
-                self.logger.warning("magnetic_parse_failed", error=str(e), row=row)
+                failed += 1
+                first_error = first_error or (str(e), row)
                 continue
             if packet is not None:
                 yield packet
                 sequence += 1
+        if failed:
+            self.logger.warning(f"{kind}_parse_failed", dataset=dataset, rows_failed=failed, rows_parsed=sequence,
+                                first_error=first_error[0], first_row=first_error[1])
 
     def _parse_magnetic_row(
         self,
@@ -463,11 +512,28 @@ class NOAADscovrArchiveIngester(BaseIngester):
                 params=params,
                 timeout=self.timeout,
             )
-            response.raise_for_status()
         except requests.RequestException as e:
             raise DataSourceUnavailableError(HAPI_DATA_ENDPOINT, str(e))
 
-        body = response.text
+        body = response.text if isinstance(response.text, str) else ""
+        status = _hapi_status(body)
+        if status is not None and status[0] == HAPI_OK_NO_DATA:
+            # Expected for the newest days (definitive data lags real time): quiet, not a warning.
+            self.logger.debug("hapi_no_data_for_time_range", dataset=dataset_id,
+                              http_status=response.status_code, message=status[1])
+            return []
+        try:
+            response.raise_for_status()
+        except requests.RequestException as e:
+            detail = f"HAPI {status[0]}: {status[1]}" if status else str(e)
+            raise DataSourceUnavailableError(HAPI_DATA_ENDPOINT, detail)
+        if status is not None and status[0] != HAPI_OK and not body.lstrip().startswith("#"):
+            # A JSON error document sent with HTTP 200 (e.g. 1405 time outside the valid range).
+            raise DataSourceUnavailableError(HAPI_DATA_ENDPOINT, f"HAPI {status[0]}: {status[1]}")
+        if status is not None and not body.lstrip().startswith("#"):
+            # A bare JSON status with code 1200 and no rows.
+            return []
+
         if not body.strip():
             self.logger.info("hapi_empty_response", dataset=dataset_id)
             return []

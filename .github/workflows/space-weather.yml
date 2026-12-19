@@ -1,0 +1,37 @@
+name: space weather data
+
+# Public space-weather sources that the development sandbox cannot reach: NOAA's daily DSCOVR files on the
+# NASA SDB mirrors, and GFZ Kp. Results are printed as annotations, readable on the check run without
+# signing in (EXP-026).
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - src/chronoscope/ingestion/ncei_dscovr.py
+      - scripts/space_weather_check.py
+      - .github/workflows/space-weather.yml
+
+permissions:
+  contents: read
+
+jobs:
+  noaa-files:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install .
+      - name: Days with NOAA DSCOVR files, July 2016 to now
+        timeout-minutes: 10
+        run: python scripts/space_weather_check.py coverage
+      - name: Two days a month through the corpus writer, and a check against GFZ Kp
+        if: always()
+        timeout-minutes: 30
+        run: python scripts/space_weather_check.py sample --cache "$RUNNER_TEMP/ncei" --work "$RUNNER_TEMP/exp026"
+      - name: Plasma variables on one day a year (fill and range)
+        if: always()
+        timeout-minutes: 10
+        run: python scripts/space_weather_check.py fields --cache "$RUNNER_TEMP/ncei" 2016-08-15 2017-06-15 2018-06-15 2019-05-15 2020-06-15 2022-06-15 2024-06-15

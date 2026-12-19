@@ -524,3 +524,89 @@ class TestEmptyResponses:
         params = mock_get.call_args.kwargs["params"]
         assert params["id"] == DATASET_FC
         assert params["format"] == "csv"
+
+
+# ---------------------------------------------------------------------------
+# HAPI status documents (board task t11: quiet "no data" on the newest days)
+# ---------------------------------------------------------------------------
+
+import requests as _requests_mod  # noqa: E402
+from structlog.testing import capture_logs  # noqa: E402
+
+from src.chronoscope.domain.exceptions import DataSourceUnavailableError  # noqa: E402
+from src.chronoscope.ingestion.noaa_dscovr_archive import _hapi_status  # noqa: E402
+
+NO_DATA_JSON = (
+    '{\n  "HAPI": "3.1",\n  "status": {\n    "code": 1201,\n'
+    '    "message": "OK - no data for time range"\n  }\n}\n'
+)
+
+
+def _make_status_response(body: str, http: int) -> MagicMock:
+    mock = MagicMock()
+    mock.status_code = http
+    mock.text = body
+    if http >= 400:
+        mock.raise_for_status.side_effect = _requests_mod.HTTPError(f"{http} Client Error")
+    else:
+        mock.raise_for_status.return_value = None
+    return mock
+
+
+class TestHapiStatusDocuments:
+
+    def test_status_parser_reads_json_and_hash_prefixed_forms(self):
+        assert _hapi_status(NO_DATA_JSON) == (1201, "OK - no data for time range")
+        hashed = "".join("#" + line + "\n" for line in NO_DATA_JSON.splitlines())
+        assert _hapi_status(hashed) == (1201, "OK - no data for time range")
+        assert _hapi_status(MOCK_MAG_CSV) is None
+        assert _hapi_status("") is None
+        assert _hapi_status("{not json") is None
+
+    @pytest.mark.parametrize("http", [200, 404])
+    @patch("src.chronoscope.ingestion.noaa_dscovr_archive.requests.get")
+    def test_no_data_status_is_empty_and_quiet(self, mock_get, http):
+        mock_get.return_value = _make_status_response(NO_DATA_JSON, http)
+        ingester = NOAADscovrArchiveIngester()
+        with capture_logs() as logs:
+            packets = list(ingester._fetch_magnetic_packets(MAG_START, MAG_END))
+        assert packets == []
+        assert not [e for e in logs if e["log_level"] in ("warning", "error")], logs
+
+    @patch("src.chronoscope.ingestion.noaa_dscovr_archive.requests.get")
+    def test_hash_prefixed_no_data_header_is_quiet(self, mock_get):
+        hashed = "".join("#" + line + "\n" for line in NO_DATA_JSON.splitlines())
+        mock_get.return_value = _make_status_response(hashed, 200)
+        ingester = NOAADscovrArchiveIngester()
+        with capture_logs() as logs:
+            assert list(ingester._fetch_magnetic_packets(MAG_START, MAG_END)) == []
+        assert not [e for e in logs if e["log_level"] in ("warning", "error")]
+
+    @patch("src.chronoscope.ingestion.noaa_dscovr_archive.requests.get")
+    def test_error_status_with_http_200_raises_with_the_hapi_message(self, mock_get):
+        body = '{"HAPI": "3.1", "status": {"code": 1405, "message": "Bad request - time outside valid range"}}'
+        mock_get.return_value = _make_status_response(body, 200)
+        ingester = NOAADscovrArchiveIngester()
+        with pytest.raises(DataSourceUnavailableError, match="1405"):
+            list(ingester._fetch_magnetic_packets(MAG_START, MAG_END))
+
+    @patch("src.chronoscope.ingestion.noaa_dscovr_archive.requests.get")
+    def test_http_error_with_hapi_body_reports_the_hapi_message(self, mock_get):
+        body = '{"HAPI": "3.1", "status": {"code": 1406, "message": "Bad request - unknown dataset id"}}'
+        mock_get.return_value = _make_status_response(body, 404)
+        ingester = NOAADscovrArchiveIngester()
+        with pytest.raises(DataSourceUnavailableError, match="1406"):
+            list(ingester._fetch_magnetic_packets(MAG_START, MAG_END))
+
+    @patch("src.chronoscope.ingestion.noaa_dscovr_archive.requests.get")
+    def test_unreadable_rows_give_one_warning_per_request(self, mock_get):
+        body = MOCK_MAG_CSV + "garbage\nmore,garbage\n"
+        mock_get.return_value = _make_csv_response(body)
+        ingester = NOAADscovrArchiveIngester()
+        with capture_logs() as logs:
+            packets = list(ingester._fetch_magnetic_packets(MAG_START, MAG_END))
+        assert len(packets) == 3
+        warnings = [e for e in logs if e["log_level"] == "warning"]
+        assert len(warnings) == 1
+        assert warnings[0]["event"] == "magnetic_parse_failed"
+        assert warnings[0]["rows_failed"] == 2

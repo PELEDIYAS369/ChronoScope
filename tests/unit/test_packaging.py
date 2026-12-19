@@ -42,7 +42,7 @@ def test_default_install_has_no_copyleft_dependency():
     p = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     default = " ".join(p["dependencies"])
     assert "tigramite" not in default and "satnogs" not in default
-    assert set(p["optional-dependencies"]) == {"causal", "satnogs", "postgres", "kafka", "mqtt"}
+    assert set(p["optional-dependencies"]) == {"causal", "satnogs", "postgres", "kafka", "mqtt", "ncei"}
 
 
 def test_everything_the_pilot_needs_loads_without_the_extras():

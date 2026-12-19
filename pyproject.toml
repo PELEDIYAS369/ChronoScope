@@ -36,6 +36,8 @@ satnogs = ["satnogs-decoders>=1.133"]    # AGPL-3.0
 postgres = ["pg8000>=1.31"]              # BSD-3
 kafka = ["kafka-python>=2.2"]            # Apache-2.0
 mqtt = ["paho-mqtt>=2.1"]                # EPL-2.0 or BSD-3
+# NOAA DSCOVR files in netCDF4/HDF5 form (today's files are netCDF3, read by SciPy) (DEC-034)
+ncei = ["h5py>=3.10"]                    # BSD-3
 
 [project.scripts]
 chronoscope = "src.chronoscope.cli:main"
