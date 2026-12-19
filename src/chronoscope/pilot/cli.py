@@ -4,6 +4,7 @@ Pilot command line. Start with docs/PILOT_QUICKSTART.md.
     python -m src.chronoscope.cli pilot ingest --config sat.yaml --store sat_store
     python -m src.chronoscope.cli pilot check  --store sat_store
     python -m src.chronoscope.cli pilot report --store sat_store --time 2026-03-01T12:00:00Z
+    python -m src.chronoscope.cli pilot package --store sat_store --time 2026-03-01T12:00:00Z --key my.key
 """
 
 from __future__ import annotations
@@ -39,6 +40,20 @@ def _parser() -> argparse.ArgumentParser:
         s.add_argument("--baseline-days", type=float, help="Days of history to compare with (default: all).")
         if name == "report":
             s.add_argument("--out", type=Path, help="Folder (default: STORE/reports).")
+    s = add("package", "Write a sealed incident package (zip): report, ranking, evidence, input "
+                       "fingerprints and a signed manifest.", when=True)
+    s.add_argument("--baseline-days", type=float, help="Days of history to compare with (default: all).")
+    s.add_argument("--out", type=Path, help="Folder (default: STORE/packages).")
+    s.add_argument("--key", type=Path, help="Signing key file from 'pilot key' (default: CHRONOSCOPE_PACKAGE_KEY; "
+                                           "without either the package is unsigned).")
+    s.add_argument("--audit-log", type=Path, help="Also record the package in this audit log (JSON lines).")
+    text = "Make a signing key for incident packages; prints its public key, to give to recipients."
+    s = sub.add_parser("key", help=text, description=text)
+    s.add_argument("--out", required=True, type=Path, help="New key file (never overwritten).")
+    text = "Check an incident package: files intact, nothing added, signature valid, signer as expected."
+    s = sub.add_parser("verify", help=text, description=text)
+    s.add_argument("package", type=Path)
+    s.add_argument("--expect-key", help="The sender's public key (64 hex characters).")
     s = add("storm", "Compare reset rates in geomagnetic storms and in quiet time.")
     s.add_argument("--kp", required=True, type=Path, help="Kp file (kp_ap.parquet).")
     s.add_argument("--reset-counter", help="Channel that counts resets.")
@@ -156,6 +171,22 @@ def _run(args: argparse.Namespace) -> None:
     if args.cmd == "fleet":
         _fleet(args)
         return
+    if args.cmd == "key":
+        from src.chronoscope.pilot.incident import write_key
+
+        pub = write_key(args.out)
+        print(f"saved {args.out} (keep it private; anyone with it can sign packages as you)")
+        print(f"public key: {pub}")
+        print("Give recipients the public key through another channel, so they can run: "
+              "pilot verify <package> --expect-key <public key>")
+        return
+    if args.cmd == "verify":
+        from src.chronoscope.pilot.incident_verify import main as verify_main
+
+        code = verify_main([str(args.package)] + (["--expect-key", args.expect_key] if args.expect_key else []))
+        if code:
+            raise PilotError("the package did not pass the check" if code == 1 else "the package could not be read")
+        return
     store = Store(args.store)
     if args.cmd == "check":
         _check(store, args.json)
@@ -176,6 +207,17 @@ def _run(args: argparse.Namespace) -> None:
         if args.cmd == "report":
             md, page = write_report(store, r, args.out or args.store / "reports")
             print(f"saved {page}\nsaved {md}")
+    elif args.cmd == "package":
+        from src.chronoscope.pilot.incident import load_key, write_package
+        from src.chronoscope.pilot.ranking import rank
+
+        secret = load_key(args.key)
+        r = rank(store, args.time, args.end, baseline_days=args.baseline_days)
+        got = write_package(store, r, args.out or args.store / "packages", secret=secret,
+                            baseline_days=args.baseline_days, audit_log=args.audit_log)
+        print(f"saved {got['path']} ({got['files']} files, manifest {got['manifest_sha256'][:16]})")
+        print(f"signed by {got['signer']}" if got["signer"] else
+              "UNSIGNED: no key given (--key or CHRONOSCOPE_PACKAGE_KEY); the hashes show changes, not the author")
     elif args.cmd == "listen":
         from src.chronoscope.pilot.alarms import listen
 

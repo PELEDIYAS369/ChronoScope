@@ -117,7 +117,7 @@ the mirrors; SWPC stopped processing DSCOVR on 2026-06-30, and SOLAR-1's archive
 ## EXP-025: A "heads-up" feed: does a rolling, shape-aware detector find events a tuned threshold misses, within an alert budget?
 
 **Date:** 2026-12-12
-**Status:** COMPLETE: FAIL, "could not separate them" (a tie, as predicted). Plan written before any EXP-025 code. Ut chose this approach on 2026-12-12 (options 1+2+3 of the
+**Status:** COMPLETE: FAIL, "could not separate them" (a tie, as predicted). Plan written before any EXP-025 code. Utsav chose this approach on 2026-12-12 (options 1+2+3 of the
 live-detection review). Nothing on Mission3 is scored for detection until the freeze record below is pushed.
 
 **Question:** run live, with settings frozen on other missions, does ChronoScope raise heads-up alerts for events

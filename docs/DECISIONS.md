@@ -6,6 +6,49 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-036: A sealed incident package per anomaly, and a one-file checker anyone can run
+
+**Date:** 2026-12-18
+
+**Status:** Accepted (board task p09, "sealed incident export plus a free tool to verify it"). The checker's licence is
+an open question (below).
+
+**Context:**
+- A team that shows ChronoScope's answer to someone outside (a customer, an insurer, an investigation board) has to
+  show it was not edited afterwards, and the reader may not have ChronoScope or want to install it.
+- The audit log (DEC-018) proves the team's own history to the team; it is not something to send out.
+
+**Decision:**
+- `pilot package --store S --time T [--key K]` writes `incident_<start>.zip`: the report (HTML and Markdown), the
+  ranking as JSON, `inputs.json` (fingerprints of the store's data), evidence CSVs (the top 10 channels from 3 days
+  before to 1 day after, at most 200,000 rows), `manifest.json` (format `chronoscope-incident/1`, SHA-256 and size of
+  every file, the signer's public key) and `manifest.sig` (Ed25519 over manifest.json). With `--audit-log` the export
+  is also written to the audit log.
+- `pilot key --out FILE` makes a signing key (file readable by its owner only, never overwritten); `--key` or
+  `CHRONOSCOPE_PACKAGE_KEY` names it. Without a key the package is unsigned and every message says so.
+- The checker, `pilot/incident_verify.py`, is one file with only the Python standard library (Ed25519 after RFC 8032's
+  reference code, checked against the RFC's test vectors and the `cryptography` library). `python incident_verify.py
+  PACKAGE --expect-key HEX` passes only if every file matches, nothing was added or removed, no path leaves the folder,
+  and the signature is by that key. Exit 0 = passes, 1 = fails, 2 = unreadable. `pilot verify` runs the same code.
+  The writer signs with `cryptography` when installed, else with the same pure-Python code.
+
+**Alternatives considered:**
+- *GPG, minisign or Sigstore:* the reader needs another tool, and Sigstore needs an online identity; an offline,
+  one-file check suits air-gapped teams (DEC-028).
+- *Hashes only:* catch accidents, but anyone can recompute them after an edit.
+- *A signed PDF:* heavy tooling, and the evidence data would not be machine-checkable.
+- *A trusted timestamp (RFC 3161):* would prove when, but needs an online timestamp service. Left for later.
+
+**Consequences:**
+- A valid package shows who sealed it and that nothing changed since. It does not show when it was made, or that the
+  data in the store was right. The reader must get the public key by another channel, or a re-sealed package
+  passes; the checker says this whenever `--expect-key` is not given.
+- **Open question:** the checker carries the repository's PolyForm Noncommercial licence like everything else, so
+  a company receiving a package may need a licence just to check it. Releasing `incident_verify.py` alone under a
+  permissive licence (MIT or Apache-2.0) would make "free tool" literally true. Not changed here.
+
+---
+
 ## DEC-035: Join Kp only after its 3-hour interval ends; record cause-engine runs in the audit chain; serve them over REST
 
 **Date:** 2026-12-18
@@ -97,7 +140,7 @@ Format: most recent decisions at the top.
 - *OMNI (merged, propagated to Earth):* a different product (time-shifted, several spacecraft), and SPDF, like CDAWeb,
   is unreachable from both the sandbox and GitHub's runners.
 - *Rename the live feed's spacecraft id to SOLAR1 or "L1":* more exact, but it breaks stored sessions, the corpus
-  partitions and dashboards. Left for Ut to decide; `source_spacecraft` already says which instrument measured a value.
+  partitions and dashboards. Left open; `source_spacecraft` already says which instrument measured a value.
 - *Make NOAA's files the default for MAG too:* they are 1-minute averages, not CDAWeb's 1-second samples, so an hourly
   minimum of Bz is less extreme; changing the default would change every derived matrix.
 
@@ -147,7 +190,7 @@ published methods gets a dated clarification in the same change.
 
 **Status:** Accepted
 
-**Context:** EXP-015 tied a tuned threshold on F0.5. Ut chose to try a heads-up feed with a rolling reference and a
+**Context:** EXP-015 tied a tuned threshold on F0.5. Utsav chose to try a heads-up feed with a rolling reference and a
 shape score (EXP-025). On development data the feed found 35 of 53 Mission1 anomalies against 17 for the same limit
 alarm alone, at 1.3 extra false alerts a month (tuned, optimistic). On fresh Mission3 both found all 32 events: a tie.
 
