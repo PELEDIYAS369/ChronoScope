@@ -205,11 +205,6 @@ The same habit caught problems early. A data parser had every column after the t
 before any corpus was built on it (DEC-005). A whole-corpus check found 647 corrupt plasma rows that had passed
 the source's own quality flags (EXP-002).
 
-ChronoScope is a one-person project built with AI coding tools, which wrote most of the code and drafted most
-experiment plans under my direction. I chose the questions, approved each plan before its test ran, and decided
-what may be claimed. The checks above exist so that none of it has to be taken on
-trust.
-
 ## What's next, and how you can help
 
 The decisive test is a team's own labelled archive with numeric channels, which no public dataset can replace.
