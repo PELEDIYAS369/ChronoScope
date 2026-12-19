@@ -18,10 +18,12 @@ hours on GitHub's runners) into gzip CSV files, one row per update, kept as asse
     channel       the item (channel) name, e.g. S0000004
     value         the Value field as sent: a number, or a word on a few channels
     status        the Status.Class field as sent; on TIME_000001, "24" means the station's signal is acquired
+    feed_stamp    the TimeStamp field as sent, so time_utc can be checked or redone
     received_utc  when the recorder received the update
     snapshot      1 for the values the server sends on subscribing (the last known ones), else 0
 
-TimeStamp counts hours from 00:00 UTC on 31 December of the year before, so 1 January 00:00 is 24.0.
+TimeStamp counts hours from 00:00 UTC on 31 December of the year before, so 1 January 00:00 is 24.0 (ISS Mimic
+reads it this way, and Lightstreamer's demo shows it as day-of-year/hh:mm:ss). The year is not sent.
 This module is standard library only, so the recorder runs without ChronoScope's own dependencies;
 ``merge`` imports pandas when called.
 """
@@ -44,12 +46,13 @@ FIELDS = ("TimeStamp", "Value", "Status.Class", "Status.Indicator", "Status.Colo
 TIME_CHANNEL = "TIME_000001"   # its Status.Class says whether the station's signal is acquired
 AOS_CLASS = "24"
 
-COLUMNS = ("time_utc", "channel", "value", "status", "received_utc", "snapshot")
+COLUMNS = ("time_utc", "channel", "value", "status", "feed_stamp", "received_utc", "snapshot")
+RECEIVED, SNAPSHOT = COLUMNS.index("received_utc"), COLUMNS.index("snapshot")
 CHANNEL_COLUMNS = ("channel", "discipline", "description", "units", "enum", "ops_name", "eng_name")
 FALLBACK_CHANNELS = Path(__file__).with_name("iss_live_channels.csv")
 
 TAG_PREFIX = "iss-live-"
-FILE_RE = re.compile(r"^iss-live_(\d{8}T\d{6}Z)_(\d{8}T\d{6}Z)\.csv\.gz$")
+FILE_RE = re.compile(r"^iss-live_(\d{8}T\d{6}Z)_(\d{8}T\d{6}Z)\.(csv\.gz|json)$")  # a run's data and summary
 _STAMP = "%Y%m%dT%H%M%SZ"
 _HOURS_IN_LEAP_YEAR_PLUS_DAY = 367 * 24
 
@@ -88,11 +91,11 @@ def file_name(start: datetime, end: datetime) -> str:
 
 
 def file_span(name: str) -> tuple[datetime, datetime] | None:
-    """(start, end) of a recorded file from its name, or None if it is not one."""
+    """(start, end) of a run from the name of its data file or summary, or None if it is neither."""
     m = FILE_RE.match(Path(name).name)
     if not m:
         return None
-    a, b = (datetime.strptime(x, _STAMP).replace(tzinfo=timezone.utc) for x in m.groups())
+    a, b = (datetime.strptime(x, _STAMP).replace(tzinfo=timezone.utc) for x in m.groups()[:2])
     return a, b
 
 
@@ -128,7 +131,8 @@ def update_row(channel: str, values: Mapping[str, object], received: datetime, s
         v = values.get(field)
         return "" if v is None else str(v)
 
-    return [iso(t) if t else "", channel, text("Value"), text("Status.Class"), iso(received), "1" if snapshot else "0"]
+    return [iso(t) if t else "", channel, text("Value"), text("Status.Class"), text("TimeStamp"), iso(received),
+            "1" if snapshot else "0"]
 
 
 def aos_share(status_changes: Iterable[tuple[datetime, str]], start: datetime, end: datetime) -> float | None:

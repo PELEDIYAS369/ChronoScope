@@ -56,6 +56,10 @@ def now_utc() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _parse(text: str) -> datetime:
+    return datetime.fromisoformat(text.replace("Z", "+00:00"))
+
+
 def notice(title: str, message: str, level: str = "notice") -> None:
     """A GitHub annotation in CI (readable on the check run without signing in), a plain line elsewhere."""
     if os.environ.get("GITHUB_ACTIONS") == "true":
@@ -108,6 +112,7 @@ class Recorder:
         self.aos_changes: list[tuple[datetime, str]] = []
         self.events: list[list[str]] = []
         self._printed = 0
+        self.connected_at: datetime | None = None
         self.subscription_error: tuple[int, str] | None = None
         self.max_frequency: str | None = None
 
@@ -149,12 +154,12 @@ class Recorder:
         self._f.flush()
         for r in rows:
             self.per_channel[r[1]] += 1
-            if r[5] == "1":
+            if r[iss_live.SNAPSHOT] == "1":
                 self.snapshot_rows += 1
         self.rows += len(rows)
-        self.batch_first = datetime.fromisoformat(rows[0][4].replace("Z", "+00:00"))
+        self.batch_first = _parse(rows[0][iss_live.RECEIVED])
         self.first_received = self.first_received or self.batch_first
-        self.last_received = datetime.fromisoformat(rows[-1][4].replace("Z", "+00:00"))
+        self.last_received = _parse(rows[-1][iss_live.RECEIVED])
         return len(rows)
 
     def close(self) -> None:
@@ -167,6 +172,8 @@ def _listeners(rec: Recorder):
 
     class Client(ClientListener):
         def onStatusChange(self, status):
+            if str(status).startswith("CONNECTED:") and rec.connected_at is None:
+                rec.connected_at = now_utc()
             rec.event("client_status", status)
 
         def onServerError(self, code, message):
@@ -207,7 +214,7 @@ def _finish(out: Path, start: datetime | None = None, end: datetime | None = Non
         work.unlink()
         return None
     if start is None or end is None:  # cut off: name it by the first and last update received
-        times = [datetime.fromisoformat(r[4].replace("Z", "+00:00")) for r in rows[1:] if len(r) > 4 and r[4]]
+        times = [_parse(r[iss_live.RECEIVED]) for r in rows[1:] if len(r) > iss_live.RECEIVED and r[iss_live.RECEIVED]]
         start, end = min(times), max(times)
     gz = out / iss_live.file_name(start, end)
     iss_live.gzip_file(work, gz)
@@ -266,6 +273,7 @@ def cmd_record(args) -> int:
     gaps: list[list[str]] = []   # [from, to, seconds]: spells without any update
     silent_since: datetime | None = None
     failed = None
+    silent = False
 
     def gap(a: datetime, b: datetime, note: str = "") -> None:
         gaps.append([iss_live.iso(a), iss_live.iso(b), f"{(b - a).total_seconds():.0f}" + (f" {note}" if note else "")])
@@ -290,8 +298,11 @@ def cmd_record(args) -> int:
                 failed = f"subscription refused: {rec.subscription_error}"
                 break
         if rec.rows == 0:
-            if now - start > timedelta(minutes=args.connect_minutes):
-                failed = f"no update within {args.connect_minutes} minutes"
+            if rec.connected_at is None and now - start > timedelta(minutes=args.connect_minutes):
+                failed = f"could not connect to {iss_live.SERVER} within {args.connect_minutes:g} minutes"
+                break
+            if rec.connected_at is not None and now - rec.connected_at > timedelta(minutes=args.silent_minutes):
+                silent = True   # not even the last known values: the feed itself is off, so try again next run
                 break
             continue
         if silent_since is None and (now - rec.last_received).total_seconds() >= SILENT_SECONDS:
@@ -327,10 +338,10 @@ def cmd_record(args) -> int:
         "bytes": gz.stat().st_size if gz else 0,
         "rows_per_channel": dict(sorted(rec.per_channel.items())),
         "events": rec.events,
+        "feed_silent": silent,
         "failed": failed,
     }
-    base = gz.name[: -len(".csv.gz")] if gz else f"iss-live_failed_{start:%Y%m%dT%H%M%SZ}"
-    summary_path = out / f"{base}.json"
+    summary_path = out / iss_live.file_name(start, end).replace(".csv.gz", ".json")
     summary_path.write_text(json.dumps(summary, indent=1), encoding="utf-8")
     github_output(file=gz.name if gz else "", summary=summary_path.name, tag=iss_live.release_tag(start))
 
@@ -345,7 +356,11 @@ def cmd_record(args) -> int:
     if failed:
         notice("ISS live feed failed", failed, "error")
         return 1
-    return 0 if rec.rows else 1
+    if silent:
+        notice("ISS live feed silent", f"connected and subscribed, but the server sent nothing (not even the last "
+                                       f"known values) in {args.silent_minutes:g} minutes; stopped until the next run",
+               "warning")
+    return 0
 
 
 # The demo's default channels: the clock/signal item, airlock and node pressures, a solar joint, a cooling loop
@@ -506,7 +521,7 @@ def cmd_get(args) -> int:
                 continue
             for a in rel["assets"]:
                 span = iss_live.file_span(a["name"])
-                if span and span[0] < end and span[1] > start:
+                if span and a["name"].endswith(".csv.gz") and span[0] < end and span[1] > start:
                     wanted.append({**a, "_draft": rel["draft"]})
         if len(rels) < 100:
             break
@@ -543,7 +558,9 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--slot-hours", type=float, default=3.0)
     r.add_argument("--overlap-minutes", type=float, default=30.0)
     r.add_argument("--offset-minutes", type=int, default=41, help="minutes past 00:00 UTC of the first slot")
-    r.add_argument("--connect-minutes", type=float, default=5.0, help="give up if nothing arrives by then")
+    r.add_argument("--connect-minutes", type=float, default=5.0, help="fail if not connected by then")
+    r.add_argument("--silent-minutes", type=float, default=20.0,
+                   help="stop (without failing) if the feed has sent nothing at all by then")
     r.add_argument("--all-fields", action="store_true", help="also keep Status.Indicator, Status.Color, "
                                                               "CalibratedData")
     r.add_argument("--log-level", choices=["DEBUG", "INFO", "WARN"], help="print the client library's log")

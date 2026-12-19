@@ -56,7 +56,9 @@ def test_names_tags_and_times():
     assert name == "iss-live_20261219T024103Z_20261219T061100Z.csv.gz"
     assert iss_live.file_span(name) == (a, b)
     assert iss_live.file_span("some/dir/" + name) == (a, b)
+    assert iss_live.file_span(name.replace(".csv.gz", ".json")) == (a, b)   # the run's summary
     assert iss_live.file_span("iss-live_20261219T024103Z.csv.gz") is None
+    assert iss_live.file_span("channels.csv") is None
     assert iss_live.release_tag(t(2026, 12, 31, 23, 59)) == "iss-live-2026-12"
     assert iss_live.iso(t(2026, 12, 19, 2, 41, 3, 456789)) == "2026-12-19T02:41:03.456Z"
 
@@ -78,9 +80,10 @@ def test_update_row():
     received = t(2026, 12, 19, 2, 41, 5, 250000)
     row = iss_live.update_row("S0000004", {"TimeStamp": "8474.683333333333", "Value": "187.4", "Status.Class": "24"},
                               received, snapshot=True)
-    assert row == ["2026-12-19T02:41:00.000Z", "S0000004", "187.4", "24", "2026-12-19T02:41:05.250Z", "1"]
+    assert row == ["2026-12-19T02:41:00.000Z", "S0000004", "187.4", "24", "8474.683333333333",
+                   "2026-12-19T02:41:05.250Z", "1"]
     row = iss_live.update_row("X", {"TimeStamp": None, "Value": None}, received)
-    assert row == ["", "X", "", "", "2026-12-19T02:41:05.250Z", "0"]
+    assert row == ["", "X", "", "", "", "2026-12-19T02:41:05.250Z", "0"]
 
 
 def test_aos_share():
@@ -139,16 +142,16 @@ def _gz(path, rows):
 
 def test_merge_keeps_each_update_once(tmp_path):
     a = _gz(tmp_path / iss_live.file_name(t(2026, 12, 19, 0, 41), t(2026, 12, 19, 4, 11)), [
-        ["2026-12-19T04:00:00.000Z", "S0000004", "10.5", "", "2026-12-19T04:00:01.000Z", "0"],
-        ["2026-12-19T04:05:00.000Z", "S0000004", "11.0", "", "2026-12-19T04:05:01.000Z", "0"],
-        ["2026-12-19T04:05:00.000Z", "TIME_000001", "x", "24", "2026-12-19T04:05:01.000Z", "0"],
-        ["", "S0000003", "1", "", "2026-12-19T04:06:00.000Z", "0"],                        # no time: dropped
+        ["2026-12-19T04:00:00.000Z", "S0000004", "10.5", "", "", "2026-12-19T04:00:01.000Z", "0"],
+        ["2026-12-19T04:05:00.000Z", "S0000004", "11.0", "", "", "2026-12-19T04:05:01.000Z", "0"],
+        ["2026-12-19T04:05:00.000Z", "TIME_000001", "x", "24", "", "2026-12-19T04:05:01.000Z", "0"],
+        ["", "S0000003", "1", "", "", "2026-12-19T04:06:00.000Z", "0"],                        # no time: dropped
     ])
     b = _gz(tmp_path / iss_live.file_name(t(2026, 12, 19, 3, 41), t(2026, 12, 19, 7, 11)), [
-        ["2026-12-19T04:05:00.000Z", "S0000004", "11.0", "", "2026-12-19T03:41:20.000Z", "1"],  # snapshot, earlier
-        ["2026-12-19T04:05:00.000Z", "S0000004", "11.0", "", "2026-12-19T04:05:01.200Z", "0"],
-        ["2026-12-19T05:00:00.000Z", "S0000004", "12.0", "", "2026-12-19T05:00:01.000Z", "0"],
-        ["2026-12-19T04:02:00.000Z", "S0000003", "7", "", "2026-12-19T04:02:01.000Z", "0"],
+        ["2026-12-19T04:05:00.000Z", "S0000004", "11.0", "", "", "2026-12-19T03:41:20.000Z", "1"],  # snapshot, earlier
+        ["2026-12-19T04:05:00.000Z", "S0000004", "11.0", "", "", "2026-12-19T04:05:01.200Z", "0"],
+        ["2026-12-19T05:00:00.000Z", "S0000004", "12.0", "", "", "2026-12-19T05:00:01.000Z", "0"],
+        ["2026-12-19T04:02:00.000Z", "S0000003", "7", "", "", "2026-12-19T04:02:01.000Z", "0"],
     ])
     df = iss_live.merge([a, b])
     assert list(df.columns) == list(iss_live.COLUMNS)
@@ -168,8 +171,8 @@ def test_merge_keeps_each_update_once(tmp_path):
 
 def test_merge_command_writes_a_file_pilot_can_read(tmp_path):
     a = _gz(tmp_path / iss_live.file_name(t(2026, 12, 19, 0, 41), t(2026, 12, 19, 4, 11)), [
-        ["2026-12-19T04:00:00.000Z", "S0000004", "10.5", "", "2026-12-19T04:00:01.000Z", "0"],
-        ["2026-12-19T04:00:00.000Z", "S0000004", "10.5", "", "2026-12-19T04:00:01.500Z", "0"],
+        ["2026-12-19T04:00:00.000Z", "S0000004", "10.5", "", "", "2026-12-19T04:00:01.000Z", "0"],
+        ["2026-12-19T04:00:00.000Z", "S0000004", "10.5", "", "", "2026-12-19T04:00:01.500Z", "0"],
     ])
     out = tmp_path / "out" / "merged.csv.gz"
     assert iss_feed.main(["merge", str(a), "--out", str(out)]) == 0
@@ -200,7 +203,7 @@ class _Update:
         return self.snapshot
 
 
-def _fake_lightstreamer(refuse_unfiltered: bool):
+def _fake_lightstreamer(refuse_unfiltered: bool = False, silent: bool = False, connects: bool = True):
     mod = types.ModuleType("lightstreamer.client")
     log = {"subscriptions": [], "status": []}
 
@@ -243,7 +246,7 @@ def _fake_lightstreamer(refuse_unfiltered: bool):
 
         def connect(self):
             for listener in self.listeners:
-                listener.onStatusChange("CONNECTED:WS-STREAMING")
+                listener.onStatusChange("CONNECTED:WS-STREAMING" if connects else "DISCONNECTED:WILL-RETRY")
 
         def disconnect(self):
             for listener in self.listeners:
@@ -262,6 +265,8 @@ def _fake_lightstreamer(refuse_unfiltered: bool):
                     lst.onSubscriptionError(24, "unfiltered dispatching not allowed")
                     return
                 lst.onSubscription()
+                if silent or not connects:
+                    return
                 now = datetime.now(UTC)
                 hours = (now - datetime(now.year - 1, 12, 31, tzinfo=UTC)).total_seconds() / 3600
                 lst.onItemUpdate(_Update("TIME_000001", {"TimeStamp": f"{hours:.9f}", "Value": "353:02:41",
@@ -318,14 +323,41 @@ def test_record_with_a_stand_in_client(tmp_path, monkeypatch, refuse):
     assert (tmp_path / "rec" / "channels.csv").exists()
 
 
+@pytest.mark.parametrize("silent, connects, code", [(True, True, 0), (False, False, 1)])
+def test_record_when_the_feed_is_silent_or_unreachable(tmp_path, monkeypatch, silent, connects, code):
+    pkg, mod, log = _fake_lightstreamer(silent=silent, connects=connects)
+    monkeypatch.setitem(sys.modules, "lightstreamer", pkg)
+    monkeypatch.setitem(sys.modules, "lightstreamer.client", mod)
+    monkeypatch.setattr(iss_feed, "POLL_SECONDS", 0.02)
+    monkeypatch.setattr(iss_feed, "SETTLE_SECONDS", 0.05)
+    monkeypatch.setattr(iss_feed, "load_channels", lambda: ([{"channel": "S0000004"}], "test"))
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "gh_output"))
+
+    args = ["record", "--out", str(tmp_path / "rec"), "--minutes", "5", "--connect-minutes", "0.005",
+            "--silent-minutes", "0.005"]
+    t0 = time.monotonic()
+    assert iss_feed.main(args) == code
+    assert time.monotonic() - t0 < 30   # stopped early, not after 5 minutes
+    files = sorted(p.name for p in (tmp_path / "rec").iterdir())
+    assert not any(f.endswith(".csv.gz") for f in files)
+    (summary,) = [f for f in files if f.endswith(".json")]
+    assert iss_live.file_span(summary)
+    s = json.loads((tmp_path / "rec" / summary).read_text())
+    assert s["rows"] == 0 and s["file"] is None
+    assert s["feed_silent"] is silent
+    assert (s["failed"] is None) is connects
+    if not connects:
+        assert "could not connect" in s["failed"]
+
+
 def test_finish_keeps_a_cut_off_recording(tmp_path):
     out = tmp_path / "rec"
     out.mkdir()
     with open(out / "recording.csv", "w", newline="") as f:
         w = csv.writer(f, lineterminator="\n")
         w.writerow(iss_live.COLUMNS)
-        w.writerow(["2026-12-19T04:00:00.000Z", "S0000004", "1", "", "2026-12-19T04:00:01.000Z", "0"])
-        w.writerow(["2026-12-19T04:10:00.000Z", "S0000004", "2", "", "2026-12-19T04:10:02.000Z", "0"])
+        w.writerow(["2026-12-19T04:00:00.000Z", "S0000004", "1", "", "", "2026-12-19T04:00:01.000Z", "0"])
+        w.writerow(["2026-12-19T04:10:00.000Z", "S0000004", "2", "", "", "2026-12-19T04:10:02.000Z", "0"])
     assert iss_feed.main(["finish", str(out)]) == 0
     assert [p.name for p in out.iterdir()] == ["iss-live_20261219T040001Z_20261219T041002Z.csv.gz"]
     assert iss_feed.main(["finish", str(out)]) == 0   # nothing left to do

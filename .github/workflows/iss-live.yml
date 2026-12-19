@@ -47,16 +47,16 @@ jobs:
           python-version: "3.12"
       - run: pip install lightstreamer-client-lib==2.2.3
       - name: Is the feed sending?
-        if: github.event_name == 'pull_request'
-        timeout-minutes: 10
+        if: github.event_name != 'schedule'
+        timeout-minutes: 5
         continue-on-error: true
-        run: python scripts/iss_feed.py check --variants --seconds 60
+        run: python scripts/iss_feed.py check --seconds 30
       - name: Record
         id: rec
         timeout-minutes: 225
         env:
           MINUTES: ${{ github.event_name == 'pull_request' && '10' || inputs.minutes || '0' }}
-          EXTRA: ${{ github.event_name == 'pull_request' && '--all-fields --log-level INFO --connect-minutes 2' || '' }}
+          EXTRA: ${{ github.event_name == 'pull_request' && '--all-fields --silent-minutes 5' || '' }}
         run: python scripts/iss_feed.py record --out "$RUNNER_TEMP/iss-live" --minutes "$MINUTES" $EXTRA
       - name: Keep what was written if the recording was cut off
         id: finish
@@ -72,10 +72,8 @@ jobs:
           set -euo pipefail
           cd "$RUNNER_TEMP/iss-live"
           shopt -s nullglob
-          data=(iss-live_*.csv.gz)
-          [ ${#data[@]} -gt 0 ] || { echo "::warning title=ISS live feed::nothing recorded to upload"; exit 0; }
-          files=("${data[@]}")
-          for f in "${data[@]}"; do [ -f "${f%.csv.gz}.json" ] && files+=("${f%.csv.gz}.json"); done
+          files=(iss-live_*.csv.gz iss-live_*.json)   # a silent or failed run still leaves its summary
+          [ ${#files[@]} -gt 0 ] || { echo "::warning title=ISS live feed::nothing to upload"; exit 0; }
           tag=${TAG:-iss-live-$(date -u +%Y-%m)}
           if ! gh release view "$tag" >/dev/null 2>&1; then
             if [ "$DRAFT" = "true" ]; then
@@ -87,5 +85,6 @@ jobs:
                 --prerelease --latest=false --target "$GITHUB_SHA" || gh release view "$tag" >/dev/null
             fi
           fi
-          gh release upload "$tag" "${files[@]}" channels.csv --clobber
+          [ -f channels.csv ] && files+=(channels.csv)
+          gh release upload "$tag" "${files[@]}" --clobber
           echo "::notice title=ISS live feed::added ${files[*]} to release $tag"
