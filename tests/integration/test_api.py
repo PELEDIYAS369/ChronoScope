@@ -379,4 +379,26 @@ class TestDashboardCrossSite:
     def test_dashboard_page_sends_the_header(self, client):
         page = client.get("/dashboard").text
         assert "X-ChronoScope-Dashboard" in page
-        assert "'X-API-Key': key" in page
+        assert "keyFetch('/dashboard/ingest/'" in page
+
+
+class TestPagesNeedKey:
+    DATA = ["/dashboard/data", "/map/data", "/globe/data"]
+
+    def test_page_data_is_open_by_default(self, client, monkeypatch):
+        monkeypatch.delenv("CHRONOSCOPE_PAGES_NEED_KEY", raising=False)
+        for url in self.DATA:
+            assert client.get(url).status_code == 200, url
+
+    def test_page_data_needs_key_when_switched_on(self, client, monkeypatch):
+        monkeypatch.setenv("CHRONOSCOPE_PAGES_NEED_KEY", "1")
+        for url in self.DATA:
+            assert client.get(url).status_code == 401, url
+            assert client.get(url, headers={"X-API-Key": "wrong-key"}).status_code == 401, url
+            assert client.get(url, headers={"X-API-Key": VALID_KEY}).status_code == 200, url
+
+    def test_pages_send_the_key(self, client):
+        for page in ["/dashboard", "/map", "/globe"]:
+            text = client.get(page).text
+            assert "async function keyFetch" in text, page
+            assert "await fetch(" not in text, page
