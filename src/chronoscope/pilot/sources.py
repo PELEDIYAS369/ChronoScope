@@ -1,10 +1,10 @@
 """
 Where telemetry comes from. ``fetch_*`` yield batches {channel: values indexed by naive-UTC time}.
 
-CI tests the InfluxDB 2 and Yamcs readers on real servers (tests/live); InfluxDB 1 and Yamcs logins are
-tested with made-up responses only. OpenC3 COSMOS: export with its Data
-Extractor and use the csv source. Raw CCSDS packet files: the ccsds source, decoded with the team's
-XTCE file (pilot/ccsds.py). PostgreSQL/TimescaleDB, Kafka and MQTT: pilot/streams.py.
+CI tests the InfluxDB 1 and 2 and Yamcs readers on real servers (tests/live), with logins, and InfluxDB 2
+over HTTPS with a certificate from the team's own authority (ca_file, pilot/tls.py). OpenC3 COSMOS: export
+with its Data Extractor and use the csv source. Raw CCSDS packet files: the ccsds source, decoded with the
+team's XTCE file (pilot/ccsds.py). PostgreSQL/TimescaleDB, Kafka and MQTT: pilot/streams.py.
 
 All readers only read. Passwords and tokens come from environment variables that the mapping file
 names (token_env, ...); they are never written to disk or printed.
@@ -22,6 +22,7 @@ from urllib.parse import quote, urlparse
 
 import pandas as pd
 
+from src.chronoscope.pilot import tls
 from src.chronoscope.pilot.config import PilotConfig, PilotError, utc
 from src.chronoscope.pilot.files import parse_times, read_csv_new, read_file, source_files
 from src.chronoscope.pilot.store import Store
@@ -69,15 +70,16 @@ def _env(src: dict, key: str) -> str | None:
 
 def _auth(src: dict, scheme: str) -> dict:
     """Keyword arguments for requests. Secrets are refused over plain http, except to this computer."""
+    kw = {"verify": tls.verify(src)}
     token, user, password = (_env(src, k) for k in ("token_env", "user_env", "password_env"))
     if not (token or user):
-        return {}
+        return kw
     u = urlparse(src["url"])
     if u.scheme != "https" and u.hostname not in ("localhost", "127.0.0.1", "::1"):
         raise PilotError("source.url must start with https:// when a token or password is used")
     if token:
-        return {"headers": {"Authorization": f"{scheme} {token}"}}
-    return {"auth": (user, password or "")}
+        return {**kw, "headers": {"Authorization": f"{scheme} {token}"}}
+    return {**kw, "auth": (user, password or "")}
 
 
 def _session(session):
@@ -96,7 +98,7 @@ def _call(session, method: str, url: str, **kw):
             # no redirects: one could carry the secret to another server
             resp = session.request(method, url, timeout=60, allow_redirects=False, **kw)
         except requests.RequestException as e:
-            raise PilotError(f"cannot reach {host}: {type(e).__name__}") from None
+            raise PilotError(f"cannot reach {host}: {tls.explain(e) or type(e).__name__}") from None
         if resp.status_code not in (500, 502, 503, 504) or wait is None:
             break
         time.sleep(wait)

@@ -27,7 +27,6 @@ import hmac
 import json
 import os
 import smtplib
-import ssl
 import time
 from email.message import EmailMessage
 from pathlib import Path
@@ -35,6 +34,7 @@ from urllib.parse import quote, urlparse
 
 import pandas as pd
 
+from src.chronoscope.pilot import tls
 from src.chronoscope.pilot.config import PilotError
 from src.chronoscope.pilot.state import append_line, read_json, write_json
 from src.chronoscope.pilot.store import Store
@@ -42,12 +42,12 @@ from src.chronoscope.pilot.store import Store
 GIVE_UP = pd.Timedelta(days=1)
 CAVEAT = "These are the channels that behaved unusually, not the cause."
 LOCAL = ("localhost", "127.0.0.1", "::1")
-KEYS = {
+KEYS = {  # ca_file: the team's own certificate authority (pilot/tls.py)
     "slack": {"url_env"},
-    "webhook": {"url", "url_env", "secret_env", "token_env"},
-    "email": {"host", "port", "from", "to", "user_env", "password_env", "tls", "attach_report"},
-    "grafana": {"url", "token_env", "dashboard_uid", "tags"},
-    "yamcs": {"url", "instance", "token_env", "user_env", "password_env", "severity"},
+    "webhook": {"url", "url_env", "secret_env", "token_env", "ca_file"},
+    "email": {"host", "port", "from", "to", "user_env", "password_env", "tls", "ca_file", "attach_report"},
+    "grafana": {"url", "token_env", "ca_file", "dashboard_uid", "tags"},
+    "yamcs": {"url", "instance", "token_env", "user_env", "password_env", "ca_file", "severity"},
 }
 NEEDED = {"slack": {"url_env"}, "webhook": set(), "email": {"host", "from", "to"}, "grafana": {"url", "token_env"},
           "yamcs": {"url", "instance"}}
@@ -137,15 +137,15 @@ def _url(t: dict) -> str:
     return url
 
 
-def _post(session, url: str, body: bytes, headers: dict, auth=None) -> None:
+def _post(t: dict, session, url: str, body: bytes, headers: dict, auth=None) -> None:
     import requests
 
-    host = urlparse(url).hostname
+    host, where = urlparse(url).hostname, f"notify {t['type']}"
     try:
         r = session.post(url, data=body, headers={"Content-Type": "application/json", **headers}, timeout=30,
-                         allow_redirects=False, auth=auth)
+                         allow_redirects=False, auth=auth, verify=tls.verify(t, where))
     except requests.RequestException as e:
-        raise PilotError(f"cannot reach {host}: {type(e).__name__}") from None
+        raise PilotError(f"cannot reach {host}: {tls.explain(e, where) or type(e).__name__}") from None
     if not 200 <= r.status_code < 300:
         raise PilotError(f"{host} answered {r.status_code}: {r.text[:200]}")
 
@@ -162,7 +162,7 @@ def send_slack(t: dict, a: dict, session) -> None:
         {"type": "section", "text": {"type": "mrkdwn", "text": f"*{headline(a)}*\n{a['summary']}"}},
         {"type": "section", "text": {"type": "mrkdwn", "text": top or "_no channel stood out_"}},
         {"type": "context", "elements": [{"type": "mrkdwn", "text": f"{a['caveat']} Report: `{a['report']}`"}]}]}
-    _post(session, _url(t), json.dumps(body).encode(), {})
+    _post(t, session, _url(t), json.dumps(body).encode(), {})
 
 
 def send_webhook(t: dict, a: dict, session) -> None:
@@ -175,7 +175,7 @@ def send_webhook(t: dict, a: dict, session) -> None:
     token = _env(t, "token_env")
     if token:
         headers["Authorization"] = f"Bearer {token}"
-    _post(session, _url(t), body, headers)
+    _post(t, session, _url(t), body, headers)
 
 
 def send_grafana(t: dict, a: dict, session) -> None:
@@ -184,7 +184,7 @@ def send_grafana(t: dict, a: dict, session) -> None:
             "tags": list(t.get("tags", ["chronoscope", "anomaly"])), "text": text(a).replace("\n", "<br>")}
     if t.get("dashboard_uid"):
         body["dashboardUID"] = t["dashboard_uid"]
-    _post(session, _url(t).rstrip("/") + "/api/annotations", json.dumps(body).encode(),
+    _post(t, session, _url(t).rstrip("/") + "/api/annotations", json.dumps(body).encode(),
           {"Authorization": f"Bearer {_env(t, 'token_env')}"})
 
 
@@ -197,7 +197,7 @@ def send_yamcs(t: dict, a: dict, session) -> None:
     token = _env(t, "token_env")
     user = _env(t, "user_env")
     headers = {"Authorization": f"Bearer {token}"} if token else {}
-    _post(session, f"{base}/api/archive/{quote(str(t['instance']), safe='')}/events", json.dumps(body).encode(),
+    _post(t, session, f"{base}/api/archive/{quote(str(t['instance']), safe='')}/events", json.dumps(body).encode(),
           headers, auth=(user, _env(t, "password_env") or "") if user else None)
 
 
@@ -213,7 +213,7 @@ def send_email(t: dict, a: dict, session=None, smtp=None) -> None:
     if password and mode == "none" and host not in LOCAL:
         raise PilotError("notify email: a password is set, so tls must be starttls or ssl")
     port = int(t.get("port", 465 if mode == "ssl" else 587 if mode == "starttls" else 25))
-    ctx = ssl.create_default_context()
+    ctx = tls.context(t, "notify email")
     try:
         s = smtp or (smtplib.SMTP_SSL(host, port, context=ctx, timeout=30) if mode == "ssl"
                      else smtplib.SMTP(host, port, timeout=30))
@@ -224,7 +224,8 @@ def send_email(t: dict, a: dict, session=None, smtp=None) -> None:
                 s.login(user, password or "")
             s.send_message(m)
     except (smtplib.SMTPException, OSError) as e:
-        raise PilotError(f"cannot send e-mail through {host}: {type(e).__name__}: {str(e)[:200]}") from None
+        why = tls.explain(e, "notify email") or f"{type(e).__name__}: {str(e)[:200]}"
+        raise PilotError(f"cannot send e-mail through {host}: {why}") from None
 
 
 SENDERS = {"slack": send_slack, "webhook": send_webhook, "email": send_email, "grafana": send_grafana,

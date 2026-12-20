@@ -7,7 +7,11 @@ Live and database telemetry: PostgreSQL / TimescaleDB tables, Kafka topics and M
     source: {type: mqtt, host: broker.local, topics: [sat1/#], format: json}
 
 All three only read. Passwords come from environment variables named in the mapping file and are refused
-over an unencrypted link, except to this computer.
+over an unencrypted link, except to this computer. tls: true encrypts the link; ca_file trusts the team's own
+certificate authority, and cert_file / key_file log in with a client certificate (pilot/tls.py):
+
+    source: {type: mqtt, host: broker.ops.local, topics: [sat1/#], tls: true, ca_file: certs/ops-ca.pem,
+             cert_file: certs/chronoscope.pem, key_file: certs/chronoscope.key}
 
 Messages (Kafka, MQTT) are either JSON or raw CCSDS packets:
 
@@ -31,7 +35,6 @@ from __future__ import annotations
 
 import json
 import re
-import ssl
 import threading
 import time
 from collections import deque
@@ -39,6 +42,7 @@ from typing import Iterator
 
 import pandas as pd
 
+from src.chronoscope.pilot import tls
 from src.chronoscope.pilot.config import PilotConfig, PilotError
 from src.chronoscope.pilot.files import parse_times
 
@@ -66,10 +70,13 @@ def _secret_ok(src: dict, host: str, encrypted: bool) -> None:
 
 
 def _tls(src: dict):
-    if not src.get("tls"):
-        return None
-    ctx = ssl.create_default_context(cafile=src.get("ca_file"))
-    return ctx
+    return tls.context(src) if src.get("tls") else None
+
+
+def _said(e: BaseException) -> str:
+    """An error in a line, named once (some libraries put their class name in the message already)."""
+    text, name = str(e)[:200], type(e).__name__
+    return text if text.startswith(name) else f"{name}: {text}" if text else name
 
 
 def _need(name: str, extra: str):
@@ -115,7 +122,9 @@ def _connect_postgres(src: dict):
                                     password=_env(src, "password_env"), ssl_context=_tls(src), timeout=60,
                                     application_name="chronoscope")
     except Exception as e:  # pg8000 raises its own types; none should show the password
-        raise PilotError(f"cannot connect to PostgreSQL at {host}: {type(e).__name__}: {str(e)[:200]}") from None
+        said = e.args[0].get("M") if e.args and isinstance(e.args[0], dict) else None  # the server's own words
+        why = tls.explain(e) or said or _said(e)
+        raise PilotError(f"cannot connect to PostgreSQL at {host}: {why}") from None
     conn.run("SET TIME ZONE 'UTC'")
     conn.run("SET default_transaction_read_only = on")
     return conn
@@ -306,7 +315,16 @@ class KafkaStream:
                                  enable_auto_commit=False, auto_offset_reset=src.get("from", "earliest"),
                                  client_id="chronoscope", **kw)
         except Exception as e:
-            raise PilotError(f"cannot reach Kafka at {', '.join(servers)}: {type(e).__name__}: {str(e)[:200]}") from None
+            why, found = _said(e), None
+            if src.get("tls"):  # the Kafka library only logs why a TLS connection failed; find out ourselves
+                host, sep, port = str(servers[0]).rpartition(":")
+                host, port = (host, port) if sep else (port, "9092")
+                found = tls.probe(host.strip("[]"), int(port), kw["ssl_context"], client_cert="cert_file" in src)
+            if found:
+                why = found
+            elif user:  # a refused login, too, is only logged
+                why += f"; if the brokers are reachable, check the user and password ({kw['sasl_mechanism']})"
+            raise PilotError(f"cannot reach Kafka at {', '.join(servers)}: {why}") from None
 
     def batches(self, idle: float | None = None, most: float | None = None) -> Iterator[Batch]:
         idle = float(self.src.get("idle_seconds", 5) if idle is None else idle)
@@ -354,6 +372,7 @@ class MqttStream:
         self.lock = threading.Lock()
         self.dropped = 0
         self.connected = threading.Event()
+        self.answered = threading.Event()  # the broker accepted or refused the login
         self.error: str | None = None
         self.fresh = True
         self.client = client or self._client()
@@ -370,27 +389,33 @@ class MqttStream:
         user = _env(src, "user_env")
         if user:
             c.username_pw_set(user, _env(src, "password_env"))
-        if src.get("tls"):
-            c.tls_set_context(_tls(src))
+        ctx, port = _tls(src), int(src.get("port", 8883 if src.get("tls") else 1883))
+        if ctx:
+            c.tls_set_context(ctx)
         c.on_connect = self._on_connect
         c.on_message = self._on_message
         try:
-            c.connect(host, int(src.get("port", 8883 if src.get("tls") else 1883)), keepalive=60)
+            c.connect(host, port, keepalive=60)
         except Exception as e:
-            raise PilotError(f"cannot reach MQTT broker {host}: {type(e).__name__}: {str(e)[:200]}") from None
+            why = tls.explain(e) or _said(e)
+            raise PilotError(f"cannot reach MQTT broker {host}: {why}") from None
         c.loop_start()
-        if not self.connected.wait(30):
+        if not self.answered.wait(30) or not self.connected.is_set():
             c.loop_stop()
-            raise PilotError(f"MQTT broker {host} did not accept the connection: {self.error or 'no answer in 30 s'}")
+            # a broker that wants a client certificate drops the connection without an MQTT answer
+            why = self.error or (ctx and tls.probe(host, port, ctx, client_cert="cert_file" in src)) or "no answer in 30 s"
+            raise PilotError(f"MQTT broker {host} did not accept the connection: {why}")
         return c
 
     def _on_connect(self, client, userdata, flags, reason, properties=None):
         if getattr(reason, "is_failure", False):
             self.error = str(reason)
+            self.answered.set()
             return
         topics = self.src["topics"] if isinstance(self.src["topics"], list) else [self.src["topics"]]
         client.subscribe([(str(t), 1) for t in topics])  # again after every reconnect
         self.connected.set()
+        self.answered.set()
 
     def _on_message(self, client, userdata, msg):
         with self.lock:

@@ -1,0 +1,3 @@
+# Yamcs with logins on, for tests/live/check_servers.py yamcs-login: users and passwords in users.yaml
+authModules:
+  - class: org.yamcs.security.YamlAuthModule

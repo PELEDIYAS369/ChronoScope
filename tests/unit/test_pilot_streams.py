@@ -181,6 +181,29 @@ def test_kafka_does_not_commit_when_storing_fails(tmp_path, monkeypatch):
     assert fake.committed == 0 and fake.closed
 
 
+def test_kafka_failure_named_once_with_a_login_hint(monkeypatch):
+    """kafka-python reports a refused login only as a timeout, with its class name already in the message."""
+    import sys
+    import types
+
+    class KafkaTimeoutError(Exception):
+        def __str__(self):
+            return "KafkaTimeoutError: Unable to bootstrap from ['localhost:9093']"
+
+    def consumer(*topics, **kw):
+        assert kw["security_protocol"] == "SASL_PLAINTEXT" and kw["sasl_mechanism"] == "SCRAM-SHA-512"
+        raise KafkaTimeoutError()
+    monkeypatch.setitem(sys.modules, "kafka", types.SimpleNamespace(KafkaConsumer=consumer))
+    monkeypatch.setenv("KU", "reader")
+    monkeypatch.setenv("KP", "pw")
+    c = cfg(type="kafka", servers=["localhost:9093"], topics=["x"], user_env="KU", password_env="KP")
+    with pytest.raises(PilotError) as e:
+        st.KafkaStream(c)
+    assert str(e.value) == ("cannot reach Kafka at localhost:9093: KafkaTimeoutError: Unable to bootstrap from "
+                            "['localhost:9093']; if the brokers are reachable, check the user and password "
+                            "(SCRAM-SHA-512)")
+
+
 # -- MQTT ----------------------------------------------------------------------- #
 
 Msg = namedtuple("Msg", "topic payload")

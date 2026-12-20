@@ -14,14 +14,13 @@ class PilotError(Exception):
     """A problem the user can fix; the CLI prints it without a traceback."""
 
 
+_TLS = {"tls", "ca_file", "cert_file", "key_file", "key_password_env"}  # see pilot/tls.py
 _STREAM_KEYS = {
-    "postgres": {"host", "port", "database", "user", "user_env", "password_env", "tls", "ca_file", "table",
-                 "time_column", "layout", "columns", "channel_column", "value_column", "filter", "start",
-                 "chunk_days"},
-    "kafka": {"servers", "topics", "group", "from", "tls", "ca_file", "user_env", "password_env", "sasl",
-              "idle_seconds", "max_seconds"},
-    "mqtt": {"host", "port", "topics", "client_id", "tls", "ca_file", "user_env", "password_env",
-             "listen_seconds"},
+    "postgres": {"host", "port", "database", "user", "user_env", "password_env", "table", "time_column", "layout",
+                 "columns", "channel_column", "value_column", "filter", "start", "chunk_days"} | _TLS,
+    "kafka": {"servers", "topics", "group", "from", "user_env", "password_env", "sasl", "idle_seconds",
+              "max_seconds"} | _TLS,
+    "mqtt": {"host", "port", "topics", "client_id", "user_env", "password_env", "listen_seconds"} | _TLS,
 }
 _MESSAGE_KEYS = {"format", "time_key", "time_format", "timezone", "layout", "channel_key", "value_key",
                  "topic_in_name", "xtce", "time", "root", "frame_prefix", "keep_header"}
@@ -35,8 +34,9 @@ _SOURCE_KEYS = {
     "parquet": _FILE,
     "satnogs": {"frames", "norad", "decoder", "start"},
     "influxdb": {"url", "version", "org", "bucket", "database", "measurements", "channel_tags", "token_env",
-                 "user_env", "password_env", "start", "chunk_days"},
-    "yamcs": {"url", "instance", "parameters", "token_env", "user_env", "password_env", "start", "alarms"},
+                 "user_env", "password_env", "ca_file", "start", "chunk_days"},
+    "yamcs": {"url", "instance", "parameters", "token_env", "user_env", "password_env", "ca_file", "start",
+              "alarms"},
     "ccsds": {"path", "xtce", "time", "root", "frame_prefix", "keep_header"},
     "postgres": _STREAM_KEYS["postgres"],
     "kafka": _STREAM_KEYS["kafka"] | _MESSAGE_KEYS,
@@ -58,6 +58,25 @@ def utc(value) -> pd.Timestamp:
     if t is pd.NaT:
         raise PilotError("a time is empty")
     return t.tz_convert("UTC").tz_localize(None) if t.tzinfo else t
+
+
+def tls_files(d: dict, base: Path, where: str, encrypted: bool) -> None:
+    """
+    Certificate and key paths (pilot/tls.py) are relative to the mapping file. ``encrypted``: whether the
+    other settings ask for TLS at all, since certificate files on a plain connection would be a mistake.
+    """
+    for k in ("ca_file", "cert_file", "key_file"):
+        if d.get(k) is not None:
+            p = Path(str(d[k]))
+            d[k] = str(p if p.is_absolute() else base / p)
+    if "key_file" in d and "cert_file" not in d:
+        raise PilotError(f"{where}.key_file needs {where}.cert_file, the client certificate it belongs to")
+    if "key_password_env" in d and "cert_file" not in d:
+        raise PilotError(f"{where}.key_password_env is set but there is no {where}.cert_file")
+    if {"ca_file", "cert_file"} & set(d) and not encrypted:
+        fix = ("use an https:// address" if "url" in d else "set tls: starttls or ssl" if d.get("tls") == "none"
+               else "set tls: true")
+        raise PilotError(f"{where} names certificate files but its connection is not encrypted: {fix}")
 
 
 def _only(d: dict, allowed: set, where: str) -> None:
@@ -135,6 +154,12 @@ def load_config(path: str | Path) -> PilotConfig:
         from src.chronoscope.pilot.streams import check_config as check_stream
 
         check_stream(src)
+    base = path.resolve().parent
+    tls_files(src, base, "source", bool(src.get("tls")) if kind in _STREAM_NEEDED
+              else str(src.get("url", "")).lower().startswith("https://"))
+    for i, t in enumerate(notify):
+        tls_files(t, base, f"notify[{i}]", t.get("tls", "starttls") != "none" if t["type"] == "email"
+                  else "url" not in t or str(t["url"]).lower().startswith("https://"))
     ch = raw.get("channels") or {}
     _only(ch, _CHANNEL_KEYS, "channels")
     for key in ("include", "exclude", "status", "numeric"):
@@ -159,5 +184,5 @@ def load_config(path: str | Path) -> PilotConfig:
         if not isinstance(e, dict) or not {"start", "end"} <= set(e):
             raise PilotError("each of known_events needs a start and an end")
     known = [[str(utc(e["start"])), str(utc(e["end"]))] for e in raw.get("known_events") or []]
-    return PilotConfig(name=str(raw.get("name") or path.stem), source=dict(src), base=path.resolve().parent,
+    return PilotConfig(name=str(raw.get("name") or path.stem), source=dict(src), base=base,
                        known_events=known, commands=cmd, notify=notify, **{k: v for k, v in ch.items() if v is not None})

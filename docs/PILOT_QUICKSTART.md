@@ -144,8 +144,8 @@ telemetry, 60 days of history ranked about as well as years (EXP-024); shorter h
 
 ## 4. Straight from a ground system
 
-> **Tested on real servers, not on a real team's.** Every change runs against InfluxDB 2.7 and the Yamcs 5.14
-> example simulator. InfluxDB 1, and logging in to Yamcs, are tested with made-up answers only.
+> **Tested on real servers, not on a real team's.** Every change runs against InfluxDB 2.7 over HTTPS, InfluxDB
+> 1.8 with logins on, and the Yamcs 5.14 example simulator with and without logins.
 
 All of them only read. Give ChronoScope a read-only account. Tokens go in an environment variable that
 the mapping file names; never write one in the file.
@@ -183,7 +183,7 @@ source:
 ### Databases and live streams: PostgreSQL / TimescaleDB, Kafka, MQTT
 
 > **Tested on real servers, not on a real team's.** Every change runs against TimescaleDB 2.17 (PostgreSQL 16),
-> Apache Kafka 3.9 and Mosquitto 2.0 (EXP-020). Install the reader you need first:
+> Apache Kafka 3.9 and Mosquitto 2.0 (EXP-020), plain and with TLS and logins (below). Install the reader you need first:
 > `pip install "chronoscope[postgres] @ https://github.com/PELEDIYAS369/ChronoScope/archive/refs/heads/main.zip"`
 > (or `[kafka]`, `[mqtt]`, or all three: `[postgres,kafka,mqtt]`). Do not run `pip install chronoscope[...]` on
 > its own: a different, unrelated package called "chronoscope" is on PyPI.
@@ -195,7 +195,8 @@ source:
   database: ops
   user: chronoscope_reader         # or user_env:
   password_env: PGPASSWORD
-  tls: true                        # needed for a password over the network
+  tls: true                        # needed for a password over the network: encrypts and checks the server
+                                   # (without it the link is encrypted only if the server offers it, unchecked)
   table: public.telemetry
   time_column: time
   layout: wide                     # one column per channel (columns: [...] to pick some), or
@@ -238,10 +239,41 @@ CCSDS packets, decoded with `xtce:` and `time:` as below.
 are stored, so nothing is lost if it stops. MQTT does not: under `pilot watch` ChronoScope stays subscribed
 and stores what arrived at each round, but messages that arrive while it is not running wait at the broker
 only up to the broker's limit (Mosquitto: 1,000), and a round that is received but not yet stored is lost if
-ChronoScope stops. Use Kafka, or a database, where every sample counts.
+ChronoScope stops. With `per_listener_settings true`, our Mosquitto 2.0.20 test broker kept none of them (0 of 100);
+Mosquitto's 2.0.23 release notes list a fix for disconnected sessions with that setting, so use 2.0.23 or later, or
+leave the setting off. Use Kafka, or a database, where every sample counts.
 
 - **OpenC3 COSMOS:** export CSV with its Data Extractor, then use `type: csv`. Not tried yet.
 - **Raw CCSDS packets:** see below.
+
+### Encrypted connections and your organisation's own certificates
+
+Passwords and tokens are refused over an unencrypted link, except to this computer: use an `https://` address
+(InfluxDB, Yamcs, notify targets) or `tls: true` (PostgreSQL, Kafka, MQTT). ChronoScope always checks the
+server's certificate and its name; no setting turns that off. If the certificates come from your organisation's
+own certificate authority, give that authority's certificate (PEM) as `ca_file`:
+
+```yaml
+source:
+  type: kafka
+  servers: [kafka1.ops.local:9093]
+  topics: [sat1.housekeeping]
+  tls: true
+  ca_file: certs/ops-ca.pem        # relative to the mapping file
+  cert_file: certs/chronoscope.pem # a client certificate, for servers that want one (PostgreSQL, Kafka, MQTT)
+  key_file: certs/chronoscope.key
+  key_password_env: CHRONOSCOPE_KEY_PASSWORD   # only if the key has a passphrase
+```
+
+`ca_file` works on every source that reaches a server and on the webhook, grafana, yamcs and email notify targets;
+it replaces the computer's list of trusted authorities for that connection. A client certificate's common name is
+usually the user name the server sees (PostgreSQL wants them equal). When a connection fails, the message says
+why: a certificate from an authority ChronoScope was not told to trust, a certificate for another name, a server
+that wants a client certificate, or a port that does not speak TLS.
+
+Tested on every change: InfluxDB 2 over HTTPS; PostgreSQL that refuses unencrypted logins, with a password and
+with a client certificate; Kafka with SCRAM-SHA-512 over TLS and with client certificates; Mosquitto with a
+password over TLS and with client certificates. All with certificates from a throwaway test authority (DEC-039).
 
 ### Raw CCSDS packets with your XTCE file
 
@@ -373,6 +405,8 @@ notify:
   for a day; the others are not held up or sent twice. `STORE/notify.log` lists what was sent.
 - A console can also ask: `GET /answers` (and `?since=2026-03-01T00:00:00Z`) on the listener, with the same
   token, returns every answer written.
+- Servers with certificates from your organisation's own authority: add `ca_file:` to the webhook, grafana, yamcs or
+  email target (see "Encrypted connections" above).
 
 **How fast:** in our end-to-end test (EXP-021), a Grafana alert became a signed webhook message and a Grafana
 annotation **8.5 seconds** later, with `--interval 10`. The time is mostly the wait for the next round: with

@@ -23,9 +23,9 @@ class Posted:
     def __init__(self, status=200):
         self.calls, self.status = [], status
 
-    def post(self, url, data=None, headers=None, timeout=None, allow_redirects=True, auth=None):
+    def post(self, url, data=None, headers=None, timeout=None, allow_redirects=True, auth=None, verify=None):
         assert allow_redirects is False
-        self.calls.append({"url": url, "body": json.loads(data), "headers": headers, "auth": auth})
+        self.calls.append({"url": url, "body": json.loads(data), "headers": headers, "auth": auth, "verify": verify})
         return type("R", (), {"status_code": self.status, "text": "nope"})()
 
 
