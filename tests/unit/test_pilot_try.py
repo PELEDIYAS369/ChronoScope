@@ -58,6 +58,11 @@ def test_csv_sample_and_channel_names_that_match_nothing(tmp_path):
     assert sorted(x.name for x in tmp_path.iterdir()) == ["data", "sat.yaml"]  # nothing written
 
 
+def test_two_channels_are_both(tmp_path):
+    _csv(tmp_path, [row.rsplit(",", 1)[0] for row in ROWS[:2]])
+    assert "ok channels: the mapping file keeps both channels in the sample" in _lines(_run(_mapping(tmp_path, CSV_SOURCE)))
+
+
 def test_patterns_and_channels_left_out(tmp_path):
     _csv(tmp_path)
     p = _mapping(tmp_path, CSV_SOURCE + "channels: {include: ['EPS_*', 'BATT_*', TEMP_1]}\n")
@@ -92,11 +97,13 @@ def test_times_in_the_future_point_at_the_time_zone(tmp_path):
 def test_database_window_and_an_empty_one(tmp_path, monkeypatch):
     seen = []
 
-    def fetch(src, start, stop, session=None):
+    def fetch(src, start, stop, session=None, log=None):
         seen.append((start, stop))
         if stop.year == 2026:
             yield {"volt": pd.Series([7.0, 7.1], index=pd.to_datetime(["2026-01-01T05:00", "2026-01-01T05:30"]))}
     monkeypatch.setattr(sources, "fetch_influxdb", fetch)
+    monkeypatch.setattr(sources, "influx_server", lambda src, session=None: None)
+    monkeypatch.setattr(sources, "influx_measurements", lambda src, session=None: ["hk"])
     p = _mapping(tmp_path, "source: {type: influxdb, url: 'http://localhost:8086', bucket: b, org: o, "
                            "measurements: [hk], start: 2025-01-01}\n")
     t = _run(p, hours=6, until="2026-01-01T06:00:00Z")
@@ -107,6 +114,46 @@ def test_database_window_and_an_empty_one(tmp_path, monkeypatch):
     assert not t.failed
     assert any(x.startswith("warn source: InfluxDB at http://localhost:8086 has no samples from 2025-05-31 18:00 to "
                             "2025-06-01 00:00 UTC: if the data is older, give --until") for x in _lines(t))
+
+
+def test_influxdb_names_its_version_narrowed_windows_and_measurements_it_lacks(tmp_path, monkeypatch):
+    def fetch(src, start, stop, session=None, log=None):
+        log("InfluxDB at db.example refused 1-day requests (too many files): read 12-hour windows instead; "
+            "source.chunk_days: 0.5 avoids the refusals")
+        yield {"hk.volt": pd.Series([7.0], index=pd.to_datetime(["2026-01-01T05:00"]))}
+    monkeypatch.setattr(sources, "fetch_influxdb", fetch)
+    monkeypatch.setattr(sources, "influx_server", lambda src, session=None: "InfluxDB 3.12.4 Core")
+    monkeypatch.setattr(sources, "influx_measurements", lambda src, session=None: ["hk", "adcs", "_hidden"])
+    p = _mapping(tmp_path, "source: {type: influxdb, url: 'https://db.example', version: 3, database: sat, "
+                           "measurements: [hk, adc, obc], start: 2025-01-01}\n")
+    t = _run(p, hours=6, until="2026-01-01T06:00:00Z")
+    assert _lines(t) == [
+        "ok source: InfluxDB 3.12.4 Core at https://db.example, 2026-01-01 00:00 to 06:00 UTC: 1 sample of 1 channel, "
+        "2026-01-01 05:00 UTC",
+        "warn source: InfluxDB at db.example refused 1-day requests (too many files): read 12-hour windows instead; "
+        "source.chunk_days: 0.5 avoids the refusals",
+        "fail source: source.measurements names adc, which database sat does not have (did you mean adcs?)",
+        "fail source: source.measurements names obc, which database sat does not have (it has: adcs, hk)",
+        "ok channels: the mapping file keeps the one channel in the sample"]
+    assert t.failed
+
+
+def test_a_misspelt_bucket_measurement_is_found_even_with_no_samples(tmp_path, monkeypatch):
+    monkeypatch.setattr(sources, "fetch_influxdb", lambda src, start, stop, session=None, log=None: iter([]))
+    monkeypatch.setattr(sources, "influx_server", lambda src, session=None: "InfluxDB 2.7.12")
+    monkeypatch.setattr(sources, "influx_measurements", lambda src, session=None: ["eps"])
+    p = _mapping(tmp_path, "source: {type: influxdb, url: 'https://db.example', org: o, bucket: b, measurements: [esp], "
+                           "start: 2025-01-01}\n")
+    lines = _lines(_run(p, hours=6, until="2026-01-01T06:00:00Z"))
+    assert lines[0].startswith("warn source: InfluxDB 2.7.12 at https://db.example has no samples from")
+    assert lines[1] == "fail source: source.measurements names esp, which bucket b does not have (did you mean eps?)"
+
+    def broken(src, session=None):
+        raise sources.PilotError("db.example refused access (401): check the token or password")
+    monkeypatch.setattr(sources, "influx_measurements", broken)
+    lines = _lines(_run(p, hours=6, until="2026-01-01T06:00:00Z"))
+    assert lines[1] == ("warn source: could not list the measurements to check source.measurements: db.example refused "
+                        "access (401): check the token or password")
 
 
 def test_a_source_that_cannot_be_read_fails_with_its_reason(tmp_path, monkeypatch):

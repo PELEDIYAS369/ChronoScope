@@ -48,7 +48,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        server: [influx, influx1, grafana, yamcs, yamcs-login, timescale, kafka, mqtt, email, dashboard, openmct]
+        server: [influx, influx1, influx3, grafana, yamcs, yamcs-login, timescale, kafka, mqtt, email, dashboard, openmct]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -66,6 +66,16 @@ jobs:
                 -e INFLUXD_TLS_CERT=/certs/server.pem -e INFLUXD_TLS_KEY=/certs/server.key -v /tmp/certs:/certs:ro influxdb:2.7 ;;
             influx1) docker run -d --name srv --network host -e INFLUXDB_HTTP_AUTH_ENABLED=true -e INFLUXDB_ADMIN_USER=admin -e INFLUXDB_ADMIN_PASSWORD=live-test-admin-password \
                 -e INFLUXDB_DB=sat -e INFLUXDB_READ_USER=reader -e INFLUXDB_READ_USER_PASSWORD=live-test-read-password influxdb:1.8 ;;
+            influx3)
+              # InfluxDB 3 Core over HTTPS with a throwaway admin token from a file (Core has no read-only tokens), a
+              # query file limit of 50 and a snapshot after every WAL file: a day of history is more files than one
+              # request may read, so the reader has to narrow its windows
+              mkdir -p /tmp/i3 && printf '{"token":"apiv3_live-test-token","name":"_admin"}' > /tmp/i3/admin.json
+              chmod a+r /tmp/i3/admin.json
+              docker run -d --name srv --network host -v /tmp/certs:/certs:ro -v /tmp/i3:/i3:ro influxdb:3.12.4-core \
+                --node-id live --object-store file --data-dir /home/influxdb3/.influxdb3 --admin-token-file /i3/admin.json \
+                --tls-cert /certs/server.pem --tls-key /certs/server.key --disable-telemetry-upload \
+                --query-file-limit 50 --wal-files-per-snapshot 1 ;;
             grafana) docker run -d --name srv --network host grafana/grafana:11.2.0 ;;
             yamcs) docker run -d --name srv --network host yamcs/example-simulation ;;
             yamcs-login) docker run -d --name srv --network host -v $s/yamcs/security.yaml:/opt/yamcs/etc/security.yaml:ro \

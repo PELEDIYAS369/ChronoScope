@@ -1,21 +1,26 @@
 """
 Real InfluxDB, Grafana, Yamcs, TimescaleDB, Kafka, MQTT and mail servers against the pilot readers, alarm hookups
 and 'pilot try'. Started by .github/workflows/pilot.yml; pytest does not collect it. Needs: InfluxDB 2 over HTTPS
-on :8086 (or InfluxDB 1.8 with logins, influx1), Grafana on :3000, Yamcs's example simulation on :8090
+on :8086 (or InfluxDB 1.8 with logins, influx1; or InfluxDB 3 Core over HTTPS on :8181 with the admin token
+I3_TOKEN, a query file limit of 50 and a snapshot after every WAL file, influx3), Grafana on :3000, Yamcs's
+example simulation on :8090
 (yamcs-login: with tests/live/servers/yamcs), TimescaleDB on :5432 with TLS and tests/live/servers/pg_hba.conf,
 Kafka with tests/live/servers/kafka.properties, Mosquitto with tests/live/servers/mosquitto.conf, Mailpit on :1025
 (SMTP, STARTTLS required, a login) and :8025 (its API). Certificates: tests/certs.py in CERTS (default
 /tmp/certs). The passwords are throwaway ones for those containers.
 
-    python tests/live/check_servers.py influx|influx1|grafana|yamcs|yamcs-login|timescale|kafka|mqtt|email|dashboard|openmct
+    python tests/live/check_servers.py influx|influx1|influx3|grafana|yamcs|yamcs-login|timescale|kafka|mqtt|email|...
 
 dashboard: Grafana 12 with the Infinity plugin and integrations/grafana provisioned (see pilot.yml), started with
 CHRONOSCOPE_URL=http://127.0.0.1:8787 and CHRONOSCOPE_READ_TOKEN=live-test-read-token.
 openmct: needs node with playwright and Chromium, and OPENMCT_DIST = the dist folder of the openmct npm package.
 """
 
+import contextlib
+import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -61,8 +66,6 @@ def wait(what, seconds=180):
 
 def refused(what, pattern):
     """what() must fail with a PilotError that matches pattern; returns the message."""
-    import re
-
     try:
         what()
     except PilotError as e:
@@ -72,18 +75,20 @@ def refused(what, pattern):
     raise AssertionError(f"not refused (expected {pattern!r})")
 
 
-def tried(path, *more, code=0):
-    """'pilot try' on a mapping file, as a team would run it first; returns what it printed."""
-    import contextlib
-    import io
-
+def ran(*args, code=0):
+    """A pilot command, as a team would type it; returns what it printed."""
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
-        got = main(["try", "--config", str(path), *more])
+        got = main(list(args))
     out = buf.getvalue()
-    say("pilot try:", out)
+    say(f"pilot {args[0]}:", out)
     assert got == code, out
     return out
+
+
+def tried(path, *more, code=0):
+    """'pilot try' on a mapping file, as a team would run it first; returns what it printed."""
+    return ran("try", "--config", str(path), *more, code=code)
 
 
 def influx():
@@ -115,9 +120,19 @@ def influx():
     top = [x.channel for x in rank(st, at).ranked[:2]]
     assert set(top) == {"eps.volt", "obc.mode"}, top
     out = tried(cfg)
-    assert "OK    source    InfluxDB at https://localhost:8086" in out and "of 5 channels" in out
+    assert re.search(r"OK    source    InfluxDB 2\.7\.\d+ at https://localhost:8086", out) and "of 5 channels" in out
     src = {"url": "https://localhost:8086", "org": "o", "bucket": "b", "measurements": ["eps"], "token_env": "TOK"}
     a, b = idx[-2], idx[-1]
+    first, last = idx[0].tz_localize(None), idx[-1].tz_localize(None) + pd.Timedelta(minutes=1)
+    refused(lambda: list(so.fetch_influxdb({**src, "ca_file": CA, "bucket": "bb"}, first, last)),
+            r"has no bucket bb in organisation o \(it has: b; did you mean b\?\)")
+    refused(lambda: list(so.fetch_influxdb({**src, "ca_file": CA, "org": "oo"}, first, last)), "has no organisation oo")
+    # InfluxQL through the version 1 API, as for InfluxDB 1 and 3: InfluxDB 2 answers for a bucket as a database
+    v1 = {"url": "https://localhost:8086", "version": 1, "database": "b", "measurements": ["eps"], "token_env": "TOK",
+          "ca_file": CA}
+    got = sum(len(x) for batch in so.fetch_influxdb(v1, first, last) for c, x in batch.items() if c == "eps.volt")
+    say("eps.volt read as InfluxQL from bucket b:", got)
+    assert got == len(idx), got
     refused(lambda: list(so.fetch_influxdb(src, a, b)), r"not trusted .*set source\.ca_file")
     refused(lambda: list(so.fetch_influxdb({**src, "ca_file": str(CERTS / "other-ca.pem")}, a, b)), "not trusted")
     # the certificate names localhost, 127.0.0.1 and ::1, so another address of this computer is refused
@@ -149,9 +164,17 @@ def influx1():
                    f"start: '{idx[0].isoformat()}', chunk_days: 7}}\n")
     assert main(["ingest", "--store", str(TMP / "i1"), "--config", str(cfg)]) == 0
     _check_store(TMP / "i1", at, len(idx), ("eps.volt.SAT1", "eps.temp.SAT1", "obc.mode.SAT1"))
-    assert "of 3 channels" in tried(cfg)
+    out = tried(cfg)
+    assert "OK    source    InfluxDB 1.8." in out and "of 3 channels" in out, out
     src = {"url": base, "version": 1, "database": "sat", "measurements": ["eps"], "user_env": "INFLUX_USER",
            "password_env": "INFLUX_PASSWORD"}
+    refused(lambda: list(so.fetch_influxdb({**src, "database": "sta"}, idx[-2], idx[-1])),
+            r"has no database sta that this login may read \(it may read: sat; did you mean sat\?\)")
+    # the mapping file of an InfluxDB 2 (Flux) on InfluxDB 1.8, whose Flux is off unless the team turned it on
+    os.environ["FLUX_TOKEN"] = "reader:live-test-read-password"  # InfluxDB 1.8's Flux token: user:password
+    flux = {"url": base, "org": "o", "bucket": "sat/autogen", "measurements": ["eps"], "token_env": "FLUX_TOKEN"}
+    refused(lambda: list(so.fetch_influxdb(flux, idx[-2], idx[-1])),
+            r"runs InfluxDB 1\.8\.\d+, with Flux turned off: set source\.version: 1 and source\.database")
     os.environ["INFLUX_PASSWORD"] = "not-the-password"
     refused(lambda: list(so.fetch_influxdb(src, idx[-2], idx[-1])), r"refused access \(401\)")
     # the reader may read but not write
@@ -159,6 +182,64 @@ def influx1():
                       data=b"eps volt=1", timeout=30)
     say("write as reader:", r.status_code, r.text[:200])
     assert r.status_code == 403, r.status_code
+
+
+I3_TOKEN = "apiv3_live-test-token"  # the throwaway admin token pilot.yml gives InfluxDB 3 (Core has no read-only ones)
+
+
+def influx3():
+    """
+    InfluxDB 3 Core over HTTPS (the team's own authority), read with InfluxQL. 20 days of history in 10-minute files,
+    more than its query file limit lets one request read: the reader must narrow its windows by itself.
+    """
+    base, auth = "https://localhost:8181", {"Authorization": f"Bearer {I3_TOKEN}"}
+    os.environ["I3_TOKEN"] = I3_TOKEN
+    wait(lambda: requests.get(f"{base}/health", headers=auth, timeout=5, verify=CA).status_code == 200)
+    say("server:", requests.get(f"{base}/ping", headers=auth, timeout=5, verify=CA).text)
+    idx, at, rows = _sample_data()
+    lines = []
+    for t, v, temp, mode in rows:
+        lines.append(f"eps,sat=SAT1 volt={v},temp={temp} {int(t.timestamp())}")
+        lines.append(f'obc,sat=SAT1 mode="{mode}" {int(t.timestamp())}')
+    for i in range(0, len(lines), 5000):
+        r = requests.post(f"{base}/api/v3/write_lp", params={"db": "sat", "precision": "second"}, headers=auth,
+                          data="\n".join(lines[i:i + 5000]).encode(), timeout=60, verify=CA)
+        assert r.status_code == 204, r.text
+
+    def in_files():
+        """Another write makes the server put the history in Parquet files; then 2 days are more than one request."""
+        requests.post(f"{base}/api/v3/write_lp", params={"db": "beat", "precision": "second"}, headers=auth,
+                      data=f"beat n=1i {int(time.time())}".encode(), timeout=30, verify=CA)
+        q = "SELECT * FROM eps WHERE time >= now() - 2d"
+        r = requests.get(f"{base}/query", params={"db": "sat", "q": q}, headers=auth, timeout=30, verify=CA)
+        return "file limit" in r.text and r.text
+    say("2 days in one request:", wait(in_files, seconds=300)[:300])
+    cfg = TMP / "i3.yaml"
+    cfg.write_text(f"name: Live\nsource: {{type: influxdb, version: 3, url: '{base}', database: sat, "
+                   f"measurements: [eps, obc], channel_tags: [sat], token_env: I3_TOKEN, ca_file: '{CA}', "
+                   f"start: '{idx[0].isoformat()}'}}\n")
+    out = ran("ingest", "--store", str(TMP / "i3"), "--config", str(cfg))
+    assert "refused 1-day requests (Query would scan" in out and "windows instead" in out, out
+    _check_store(TMP / "i3", at, len(idx), ("eps.volt.SAT1", "eps.temp.SAT1", "obc.mode.SAT1"))
+    so._ACCEPTED.clear()  # as a new run of the command would start
+    out = tried(cfg)
+    assert re.search(r"OK    source    InfluxDB 3\.\d+\.\d+ Core at https://localhost:8181", out), out
+    assert "of 3 channels" in out and "avoids the refusals" in out, out
+    src = {"url": base, "version": 3, "database": "sat", "measurements": ["eps"], "token_env": "I3_TOKEN",
+           "ca_file": CA}
+    a, b = idx[-2], idx[-1]
+    refused(lambda: list(so.fetch_influxdb({**src, "database": "sta"}, a, b)),
+            r"has no database sta \(it has: .*sat.*; did you mean sat\?\)")
+    flux = {"url": base, "org": "o", "bucket": "sat", "measurements": ["eps"], "token_env": "I3_TOKEN", "ca_file": CA}
+    refused(lambda: list(so.fetch_influxdb(flux, a, b)),
+            r"runs InfluxDB 3\.\S+ Core, which reads InfluxQL, not Flux: set source\.version: 3 and source\.database")
+    _, path = _cfg("i3-typo", {"type": "influxdb", **src, "measurements": ["eps", "obcc"], "start": idx[0].isoformat()})
+    out = tried(path, code=1)
+    assert "source.measurements names obcc, which database sat does not have (did you mean obc?)" in out, out
+    refused(lambda: list(so.fetch_influxdb({k: v for k, v in src.items() if k != "ca_file"}, a, b)),
+            r"not trusted .*set source\.ca_file")
+    os.environ["I3_TOKEN"] = "apiv3_not-the-token"
+    refused(lambda: list(so.fetch_influxdb(src, a, b)), r"refused access \(401\)")
 
 
 def grafana():
@@ -789,7 +870,7 @@ def openmct():
 
 if __name__ == "__main__":
     try:
-        {"influx": influx, "influx1": influx1, "grafana": grafana, "yamcs": yamcs,
+        {"influx": influx, "influx1": influx1, "influx3": influx3, "grafana": grafana, "yamcs": yamcs,
          "yamcs-login": lambda: yamcs(login=True), "timescale": timescale, "kafka": kafka, "mqtt": mqtt,
          "email": email, "dashboard": dashboard, "openmct": openmct}[sys.argv[1]]()
         say("OK")

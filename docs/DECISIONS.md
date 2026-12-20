@@ -6,6 +6,59 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-040: Read InfluxDB 3 through the version 1 query API; narrow windows a server refuses; name what to fix
+
+**Date:** 2026-12-20
+
+**Status:** Proposed (pull request)
+
+**Context:**
+- InfluxDB 3 (Core and Enterprise; 3.12 in December 2026) is what new installations get, and InfluxDB 1 and 2 are
+  still common. InfluxDB 3 has no Flux, so a mapping file written for InfluxDB 2 got only "404: Not found" from it.
+- InfluxDB 3 Core reads at most 432 files in one query by default (about 3 days of its 10-minute files) and refuses
+  a query that would read more. With shorter files (`--gen1-duration 1m`), one day is already too many.
+- Wrong names did not say so. A misspelt measurement looked like a quiet period ("no samples"); on InfluxDB 1 with
+  logins, a database the login may not read, and Flux turned off on InfluxDB 1.8, were both reported as a refused
+  login ("check the token or password").
+
+**Decision:**
+- `version: 3` reads InfluxQL through the version 1 query API (`/query`), as `version: 1` does, and needs
+  `database`. On InfluxDB 3 Core 3.12.4 the same query and answer work as on InfluxDB 1 (`SELECT * ... GROUP BY *`,
+  `epoch=ms`), with a token or a password. InfluxDB 2 answers the same API with a bucket's name as the database.
+- A request the server refuses as too big (InfluxDB 3 Core's file limit, InfluxDB 1's `max-row-limit` or
+  `max-select-point`, HTTP 429 when a query runs out of memory) is repeated with half the window, down to 10
+  minutes. Later windows, and later rounds of `pilot watch`, start at the length the server took. Once per run the
+  log names the refusal and the `chunk_days` that avoids it; at 10 minutes the reader stops and names the server
+  setting to raise.
+- Failures name the fix: the server's version (from `/ping`) and the `version` to set when Flux is missing or
+  turned off; the databases, buckets or measurements that are there, with the closest name, when one is not; an
+  InfluxDB 1 database the login may not read as such. `pilot try` names the server's version and checks every name
+  in `measurements`.
+- The live CI job runs InfluxDB 3 Core 3.12.4 over HTTPS with a query file limit of 50, so that one day of its
+  20-day history is refused and the reader has to narrow. The InfluxDB 1.8 and 2.7 jobs check the new messages.
+
+**Alternatives considered:**
+- *InfluxDB 3's own SQL API (`/api/v3/query_sql`):* native, with nanosecond times and streamed answers, but tags
+  and fields would have to be told apart by column type, and only Core and Enterprise serve it. The version 1 API
+  is served by InfluxDB 1, 2 and 3 (and documented for InfluxData's cloud services, which are not tested).
+- *Take the version from the server and ignore the setting:* one setting fewer, but the other settings (database,
+  or org and bucket) depend on the version anyway, and a mapping file whose meaning changes when the server is
+  upgraded is harder to trust. The server's version is reported instead.
+- *Stop with a message when a window is refused:* simpler, but `pilot watch` would stand still until someone
+  changed `chunk_days`. The narrowing is reported, so the setting can still be changed.
+- *Ask teams to raise the file limit:* the server's own documentation warns of slow queries and memory trouble;
+  that server is the team's to tune, not ChronoScope's.
+
+**Consequences:**
+- A team on InfluxDB 3 connects with `version: 3` and `database`. A team on InfluxDB 2 may use version 2 (Flux)
+  or 1 (InfluxQL).
+- InfluxDB 3 Core has only admin tokens, which can also write and delete, so ChronoScope's token cannot be limited
+  there; Enterprise has database read tokens.
+- History from InfluxDB 3 Core takes more requests than from InfluxDB 2 (6-hour windows in the CI test).
+- Through the version 1 API, times arrive in milliseconds, as for InfluxDB 1.
+
+---
+
 ## DEC-039: Encrypted connections: trust the authority the mapping file names, always check the server
 
 **Date:** 2026-12-19
