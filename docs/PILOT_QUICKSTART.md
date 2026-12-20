@@ -402,13 +402,16 @@ $env:CHRONOSCOPE_HOOK_TOKEN = "your-long-secret"
 chronoscope pilot listen --store mysat_store
 ```
 
-**Quickest look:** `python -m src.chronoscope.cli pilot demo` (from the repository folder) builds a store from
-the invented example satellite, writes one report and opens the web page already signed in.
+**Quickest look:** `python -m src.chronoscope.cli pilot demo` (from the repository folder) replays the invented
+example satellite live, with a two-minute fault after about a minute, runs `pilot watch` and `pilot listen`,
+and opens the web page already signed in. Watch a channel turn red and the report appear; click a channel
+for its chart.
 
 **Web page:** while the listener runs, open `http://localhost:8787/` and type the secret (or the read-only
 `CHRONOSCOPE_READ_TOKEN`). It shows whether `pilot watch` is running, the latest reports (click one for its
 ranked channels and the full report), and every channel's newest value, age and limits, with channels outside
-their limits listed first. It refreshes every 30 seconds and loads nothing from the internet.
+their limits listed first. Click a channel for its chart (limits and report times shown); **Mark a problem**
+asks for a report (needs the full token). It refreshes every 10 seconds and loads nothing from the internet.
 
 In Grafana: Alerting, Contact points, Add, type **Webhook**, URL `http://localhost:8787/grafana`. Under the
 optional settings, Authorization header scheme `Bearer`, credentials your secret. Press Test: it marks a time.

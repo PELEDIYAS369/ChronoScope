@@ -77,9 +77,9 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--allow-origin", action="append", default=[],
                    help="Address of a browser console (e.g. OpenMCT) allowed to read the answers. Repeatable.")
     add("mark", "Tell a running watch about an anomaly, so that it writes a report.", when=True)
-    s = sub.add_parser("demo", help="Try it in one step: example satellite, one report, and the web page.",
-                       description="Build a store from the invented example satellite, write one report, start "
-                                   "'pilot listen' and open its web page, already signed in.")
+    s = sub.add_parser("demo", help="Try it in one step: the example satellite replayed live, on the web page.",
+                       description="Replay the invented example satellite live (with a fault after a minute), "
+                                   "run 'pilot watch' and 'pilot listen', and open the web page, already signed in.")
     s.add_argument("--store", type=Path, default=Path("demo_store"), help="Folder for the example store.")
     s.add_argument("--port", type=int, default=8787)
     s.add_argument("--no-browser", action="store_true", help="Only print the page's address.")
@@ -168,34 +168,47 @@ def _fleet_once(args: argparse.Namespace) -> None:
     print(f"saved {page}\nsaved {data}")
 
 
-DEMO_CONFIG = Path(__file__).resolve().parents[3] / "examples" / "pilot" / "demosat.yaml"
-DEMO_ANOMALY = "2026-01-20T10:00:00Z"
-
-
 def _demo(args: argparse.Namespace) -> None:
     import os
     import secrets
     import webbrowser
 
-    from src.chronoscope.pilot.alarms import TOKEN_ENV, listen
+    import pandas as pd
 
-    if not DEMO_CONFIG.exists():
-        raise PilotError(f"the example satellite is not here ({DEMO_CONFIG}); run this from a copy of the repository")
-    if not (args.store / "answers.jsonl").exists():
-        print(f"Building the example store in {args.store} (a minute at most)...")
-        watch = ["watch", "--store", str(args.store), "--config", str(DEMO_CONFIG), "--cycles", "1", "--interval", "1"]
-        _run(_parser().parse_args(watch))
-        _run(_parser().parse_args(["mark", "--store", str(args.store), "--time", DEMO_ANOMALY]))
-        _run(_parser().parse_args(watch))  # writes the report for the marked time
+    from src.chronoscope.pilot import demo
+    from src.chronoscope.pilot.alarms import TOKEN_ENV, listen
+    from src.chronoscope.pilot.watch import watch
+
+    feed_dir = args.store.with_name(args.store.name + "_feed")
+    config = demo.prepare(args.store, feed_dir, pd.Timestamp.now(tz="UTC"))
+    print(f"Loading 26 days of invented history into {args.store}...")
+    _run(_parser().parse_args(["watch", "--store", str(args.store), "--config", str(config), "--cycles", "1",
+                               "--interval", "1"]))
+    store, cfg, stop = Store(args.store), load_config(config), threading.Event()
+
+    def quiet(msg):  # a round every few seconds: show only what matters
+        if "new samples" not in str(msg) and "(new lines)" not in str(msg):
+            print(msg)
+
+    def run_watch():
+        with store.writer():
+            watch(cfg, store, args.store / "reports", interval=5, log=quiet, sleep=stop.wait)
+
+    threading.Thread(target=run_watch, daemon=True).start()
+    threading.Thread(target=demo.run_feeder, args=(demo.Feeder(feed_dir), args.store, stop), daemon=True).start()
     token = os.environ.get(TOKEN_ENV, "")
     if len(token) < 16:
         token = secrets.token_urlsafe(18)
         os.environ[TOKEN_ENV] = token
     url = f"http://127.0.0.1:{args.port}/#token={token}"  # after '#': the browser keeps it, no server sees it
-    print(f"\nOpen this address (it signs you in):\n  {url}\nCtrl-C stops.")
+    print(f"\nLive replay running: a new sample every 2 s, a 2-minute fault after about a minute, then its report."
+          f"\nOpen this address (it signs you in):\n  {url}\nCtrl-C stops.")
     if not args.no_browser:
         threading.Timer(1.5, webbrowser.open, [url]).start()
-    listen(Store(args.store), "127.0.0.1", args.port)
+    try:
+        listen(Store(args.store), "127.0.0.1", args.port)
+    finally:
+        stop.set()
 
 
 def _run(args: argparse.Namespace) -> int | None:

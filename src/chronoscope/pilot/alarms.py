@@ -12,6 +12,7 @@ data have arrived. Alarms within 30 minutes of a marked time are taken as the sa
         GET  /health    whether 'pilot watch' is running: 200 if so, else 503 (?max_data_age=3h also wants new data)
         GET  /channels  each channel's newest sample, its age, and whether it is outside the limits
         GET  /reports/NAME  a report named in /answers
+        GET  /series/NAME   one channel's recent samples, thinned for a chart (?hours=72)
         GET  /          a web page showing all of the above (the token is typed into it)
     Dashboards can use a second, read-only token (CHRONOSCOPE_READ_TOKEN): GET only, it cannot mark alarms.
     Browser consoles on another address (OpenMCT) need --allow-origin https://that.address
@@ -112,7 +113,7 @@ def build_app(store: Store, token: str, fleet_json=None, origins: tuple[str, ...
     from starlette.responses import HTMLResponse, JSONResponse
     from starlette.routing import Route
 
-    from src.chronoscope.pilot.page import PAGE_HTML, channels_view
+    from src.chronoscope.pilot.page import PAGE_HTML, channels_view, series_view
 
     def check(request, read_only=False):
         given = request.headers.get("authorization", "").encode()
@@ -229,6 +230,18 @@ def build_app(store: Store, token: str, fleet_json=None, origins: tuple[str, ...
         except (PilotError, OSError, ValueError) as err:
             return JSONResponse({"detail": f"the store cannot be read right now: {err}"}, status_code=503)
 
+    async def series(request):
+        """One channel's recent samples for a chart (page.series_view); ?hours=72."""
+        check(request, read_only=True)
+        try:
+            hours = float(request.query_params.get("hours", 72))
+            data = await run_in_threadpool(series_view, store.root, request.path_params["name"], hours)
+        except KeyError:
+            return JSONResponse({"detail": "no such channel"}, status_code=404)
+        except (ValueError, PilotError, OSError) as err:
+            return JSONResponse({"detail": str(err)}, status_code=400)
+        return JSONResponse(data)
+
     async def report(request):
         """A report named in answers.jsonl (only those, so no other file can be asked for)."""
         check(request, read_only=True)
@@ -251,7 +264,7 @@ def build_app(store: Store, token: str, fleet_json=None, origins: tuple[str, ...
                                                 "script-src 'unsafe-inline'; frame-ancestors 'none'"})
 
     routes = [Route("/", page, methods=["GET"]), Route("/channels", channels, methods=["GET"]),
-              Route("/reports/{name}", report, methods=["GET"]),
+              Route("/reports/{name}", report, methods=["GET"]), Route("/series/{name:path}", series, methods=["GET"]),
               Route("/grafana", hook, methods=["POST"]), Route("/alarm", alarm, methods=["POST"]),
               Route("/answers", answers, methods=["GET"]), Route("/fleet", fleet, methods=["GET"]),
               Route("/health", health, methods=["GET"])]

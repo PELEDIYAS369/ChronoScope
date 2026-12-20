@@ -680,6 +680,11 @@ footer {
 </style>
 </head>
 <body>
+<div style="background:#13233d;color:#cfe3ff;padding:8px 16px;font:13px system-ui,sans-serif;border-bottom:1px solid #24406b">
+  This is the early live-feeds demo. A satellite's own results (watch state, reports, channels, charts) are on the
+  pilot page: run <code>python -m src.chronoscope.cli pilot demo</code>, or <code>pilot listen</code> for your own store,
+  and open <a style="color:#7fb8ff" href="http://localhost:8787/">http://localhost:8787/</a>.
+</div>
 
 <div style="display:flex;gap:80px;align-items:center">
   <a href="/map" style="color:#3a5a7a;font-size:10px;letter-spacing:1px;

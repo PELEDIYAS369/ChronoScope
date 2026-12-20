@@ -1,0 +1,110 @@
+# Copyright (c) 2026 Utsav.
+# Licensed under the PolyForm Noncommercial License 1.0.0 or the PolyForm Free Trial License 1.0.0.
+# See LICENSE. Commercial use beyond the free trial needs a separate licence from Utsav.
+
+"""
+``pilot demo``: the invented example satellite, replayed live, so the web page can be seen working.
+
+The example's 26 days of history are shifted to end now. Then a new sample of every channel is appended to
+the file every few seconds, as a ground station would. After a minute a fault starts (the radio heats up and
+the battery voltage sags below its limit); when it is over, its time is marked, and the running watch writes
+the report. All of it is invented data, made only to show the page.
+"""
+from __future__ import annotations
+
+import json
+import shutil
+import threading
+import time
+from pathlib import Path
+
+import pandas as pd
+
+from src.chronoscope.pilot.config import PilotError
+
+EXAMPLE = Path(__file__).resolve().parents[3] / "examples" / "pilot"
+FEED = "feed.csv"
+TIME = "time_utc"
+FMT = "%Y-%m-%d %H:%M:%S"
+
+
+def _is_demo(store: Path) -> bool:
+    try:
+        return json.loads((store / "meta.json").read_text(encoding="utf-8"))["name"].startswith("DemoSat")
+    except (OSError, ValueError, KeyError, AttributeError, TypeError):
+        return False
+
+
+def prepare(store: Path, feed_dir: Path, now: pd.Timestamp) -> Path:
+    """A fresh store folder and a feed file whose history ends now; returns the mapping file to use."""
+    source = EXAMPLE / "demosat.csv"
+    if not source.exists():
+        raise PilotError(f"the example satellite is not here ({source}); run this from a copy of the repository")
+    for folder in (store, feed_dir):
+        if folder.exists() and any(folder.iterdir()):
+            if folder == store and not _is_demo(store):
+                raise PilotError(f"{store} holds something other than the demo; pick another folder with --store")
+            if folder == feed_dir and not (feed_dir / FEED).exists():
+                raise PilotError(f"{feed_dir} holds something other than the demo feed; pick another --store")
+            shutil.rmtree(folder)
+    feed_dir.mkdir(parents=True)
+    df = pd.read_csv(source)
+    t = pd.to_datetime(df[TIME])
+    df[TIME] = (t + (now.tz_localize(None).floor("s") - t.iloc[-1] - pd.Timedelta(seconds=10))).dt.strftime(FMT)
+    df.to_csv(feed_dir / FEED, index=False)
+    text = (EXAMPLE / "demosat.yaml").read_text(encoding="utf-8")
+    text = text.replace("path: demosat.csv", f"path: {FEED}", 1).replace(
+        "name: DemoSat (invented data)", "name: DemoSat (invented data, live replay)", 1)
+    config = feed_dir / "demosat_live.yaml"
+    config.write_text(text, encoding="utf-8")
+    return config
+
+
+class Feeder:
+    """Appends one invented sample per channel to the feed; ``fault`` adds the radio and battery problem."""
+
+    def __init__(self, feed_dir: Path):
+        self.path = feed_dir / FEED
+        # the last day again and again, so the replay carries on from where the history ends
+        self.rows = pd.read_csv(EXAMPLE / "demosat.csv").drop(columns=[TIME]).tail(144).to_dict("records")
+        self.columns = [TIME] + list(self.rows[0])
+        self.i = 0
+        self.fault_steps = 0
+
+    def step(self, now: pd.Timestamp, fault: bool) -> dict:
+        row = dict(self.rows[self.i % len(self.rows)])
+        self.i += 1
+        if fault:
+            self.fault_steps += 1
+            row["radio_temp"] = round(52 + 1.5 * self.fault_steps, 3)  # well above the 18 to 49 seen before
+            row["batt_voltage"] = round(6.6 - 0.02 * self.fault_steps, 3)  # below its 6.8 V limit
+        row[TIME] = now.tz_localize(None).strftime(FMT)
+        with self.path.open("a", encoding="utf-8", newline="") as f:
+            f.write(",".join(str(row[c]) for c in self.columns) + "\n")
+        return row
+
+
+def run_feeder(feeder: Feeder, store_root: Path, stop: threading.Event, every: float = 2.0,
+               fault_after: float = 60, fault_for: float = 120, log=print, clock=None) -> None:
+    """Append a sample every ``every`` seconds; mark the fault once it is over, so the watch reports it."""
+    from src.chronoscope.pilot.watch import mark
+
+    clock = clock or (lambda: pd.Timestamp.now(tz="UTC"))
+    began, fault_start, marked = time.monotonic(), None, False
+    while not stop.is_set():
+        elapsed, now = time.monotonic() - began, clock().floor("s")
+        fault = fault_after <= elapsed < fault_after + fault_for
+        if fault and fault_start is None:
+            fault_start = now
+            log(f"{now:%H:%M:%S} UTC demo: a fault starts (radio heating, battery voltage sagging)")
+        feeder.step(now, fault)
+        if fault_start is not None and not fault and not marked:
+            mark(_Root(store_root), fault_start, now)
+            marked = True
+            log(f"{now:%H:%M:%S} UTC demo: fault over and marked; the report follows within a few seconds")
+        stop.wait(every)
+
+
+class _Root:  # mark() needs only the store's folder
+    def __init__(self, root: Path):
+        self.root = Path(root)
