@@ -1,5 +1,7 @@
 """Alarm hookups, with payloads shaped like the Grafana and Yamcs documentation."""
 
+import os
+
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
@@ -139,3 +141,17 @@ def test_reports_named_in_answers_only(store):
     assert c.get("/reports/anomaly_1.html", headers=AUTH).text == "<p>report</p>"
     assert c.get("/reports/secret.html", headers=AUTH).status_code == 404
     assert c.get("/reports/..%2Fsecret.html", headers=AUTH).status_code == 404
+
+
+def test_demo_builds_a_store_with_a_report_and_serves_it(tmp_path, monkeypatch):
+    from src.chronoscope.pilot import cli
+
+    served = {}
+    monkeypatch.setattr(al, "listen", lambda store, host, port, *a: served.update(store=store, port=port))
+    monkeypatch.setenv(al.TOKEN_ENV, "short")  # too short: the demo makes its own (restored after the test)
+    assert cli.main(["demo", "--store", str(tmp_path / "d"), "--port", "8799", "--no-browser"]) == 0
+    assert served["port"] == 8799 and len(os.environ[al.TOKEN_ENV]) >= 16
+    c = TestClient(al.build_app(served["store"], os.environ[al.TOKEN_ENV]))
+    auth = {"Authorization": f"Bearer {os.environ[al.TOKEN_ENV]}"}
+    assert len(c.get("/answers", headers=auth).json()["answers"]) == 1
+    assert len(c.get("/channels", headers=auth).json()["channels"]) == 7

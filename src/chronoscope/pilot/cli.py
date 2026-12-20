@@ -77,6 +77,12 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--allow-origin", action="append", default=[],
                    help="Address of a browser console (e.g. OpenMCT) allowed to read the answers. Repeatable.")
     add("mark", "Tell a running watch about an anomaly, so that it writes a report.", when=True)
+    s = sub.add_parser("demo", help="Try it in one step: example satellite, one report, and the web page.",
+                       description="Build a store from the invented example satellite, write one report, start "
+                                   "'pilot listen' and open its web page, already signed in.")
+    s.add_argument("--store", type=Path, default=Path("demo_store"), help="Folder for the example store.")
+    s.add_argument("--port", type=int, default=8787)
+    s.add_argument("--no-browser", action="store_true", help="Only print the page's address.")
     s = add("status", "Is 'pilot watch' still running? Exit code 0 if so, 1 if not.")
     s.add_argument("--max-data-age", help="Also count it as not OK when the newest sample is older than this, "
                                           "e.g. 3h, 90min or 2d.")
@@ -162,7 +168,39 @@ def _fleet_once(args: argparse.Namespace) -> None:
     print(f"saved {page}\nsaved {data}")
 
 
+DEMO_CONFIG = Path(__file__).resolve().parents[3] / "examples" / "pilot" / "demosat.yaml"
+DEMO_ANOMALY = "2026-01-20T10:00:00Z"
+
+
+def _demo(args: argparse.Namespace) -> None:
+    import os
+    import secrets
+    import webbrowser
+
+    from src.chronoscope.pilot.alarms import TOKEN_ENV, listen
+
+    if not DEMO_CONFIG.exists():
+        raise PilotError(f"the example satellite is not here ({DEMO_CONFIG}); run this from a copy of the repository")
+    if not (args.store / "answers.jsonl").exists():
+        print(f"Building the example store in {args.store} (a minute at most)...")
+        watch = ["watch", "--store", str(args.store), "--config", str(DEMO_CONFIG), "--cycles", "1", "--interval", "1"]
+        _run(_parser().parse_args(watch))
+        _run(_parser().parse_args(["mark", "--store", str(args.store), "--time", DEMO_ANOMALY]))
+        _run(_parser().parse_args(watch))  # writes the report for the marked time
+    token = os.environ.get(TOKEN_ENV, "")
+    if len(token) < 16:
+        token = secrets.token_urlsafe(18)
+        os.environ[TOKEN_ENV] = token
+    url = f"http://127.0.0.1:{args.port}/#token={token}"  # after '#': the browser keeps it, no server sees it
+    print(f"\nOpen this address (it signs you in):\n  {url}\nCtrl-C stops.")
+    if not args.no_browser:
+        threading.Timer(1.5, webbrowser.open, [url]).start()
+    listen(Store(args.store), "127.0.0.1", args.port)
+
+
 def _run(args: argparse.Namespace) -> int | None:
+    if args.cmd == "demo":
+        return _demo(args)
     if args.cmd == "ingest":
         from src.chronoscope.pilot.sources import ingest
 
@@ -266,7 +304,8 @@ def _run(args: argparse.Namespace) -> int | None:
     elif args.cmd == "listen":
         from src.chronoscope.pilot.alarms import listen
 
-        print(f"Listening on http://{args.host}:{args.port}/grafana. Ctrl-C stops.")
+        print(f"Web page: http://{args.host}:{args.port}/  (sign in with your CHRONOSCOPE_HOOK_TOKEN)\n"
+              f"Grafana webhook: http://{args.host}:{args.port}/grafana. Ctrl-C stops.")
         listen(store, args.host, args.port, args.fleet, args.allow_origin)
     elif args.cmd == "storm":
         from src.chronoscope.pilot.storm import storm_check

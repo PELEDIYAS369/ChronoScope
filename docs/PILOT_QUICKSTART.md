@@ -402,6 +402,9 @@ $env:CHRONOSCOPE_HOOK_TOKEN = "your-long-secret"
 chronoscope pilot listen --store mysat_store
 ```
 
+**Quickest look:** `python -m src.chronoscope.cli pilot demo` (from the repository folder) builds a store from
+the invented example satellite, writes one report and opens the web page already signed in.
+
 **Web page:** while the listener runs, open `http://localhost:8787/` and type the secret (or the read-only
 `CHRONOSCOPE_READ_TOKEN`). It shows whether `pilot watch` is running, the latest reports (click one for its
 ranked channels and the full report), and every channel's newest value, age and limits, with channels outside
