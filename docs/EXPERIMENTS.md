@@ -88,9 +88,10 @@ other computers.
 
 **Date:** 2026-12-19
 **Status:** IN PROGRESS. Connecting, subscribing and stopping on silence work; the feed sent nothing in any run
-(2026-12-19, 02:26 to 19:38 UTC). Saving to a published release failed on main and was changed, and GitHub started
-only two of the first six three-hourly scheduled runs, so the workflow is now triggered every hour (DEC-037). Rates
-and volume are still to be measured.
+(2026-12-19 02:26 UTC to 2026-12-20 00:20 UTC). Saving to a published release failed on main and was changed.
+GitHub started three of the first six three-hourly scheduled runs (one over two hours late) and none of the first
+five hourly ones, so a recording run now starts the next one itself (DEC-037). Rates and volume are still to be
+measured.
 
 **Question:** Can a GitHub Actions job hold a connection to ISS Live, subscribe to every public channel and record
 every update? How many updates arrive, how big is a three-hour file, and how long after the feed's own time does an
@@ -101,7 +102,7 @@ server `https://push.lightstreamer.com`, adapter set `ISSLIVE`, the fields Light
 (TimeStamp, Value, Status.Class, Status.Indicator, Status.Color, CalibratedData). The channel list, fetched from the
 demo's `PUIList.xml` on the runner, has 298 channels.
 
-**Runs (2026-12-19, UTC):**
+**Runs (UTC; 2026-12-19 unless marked):**
 
 | Run | Time | What was asked | What came back |
 |---|---|---|---|
@@ -114,18 +115,24 @@ demo's `PUIList.xml` on the runner, has 298 channels.
 | 50450506527 | 05:45-06:05 | The same after the change to draft releases | Nothing for 20 minutes; summary and channel list saved to the month's draft |
 | 50489131059 | 12:46-13:07 | Scheduled (12:41 slot) | Nothing for 20 minutes; saved |
 | 50528870910 | 19:18-19:38 | Scheduled (18:41 slot) | Nothing for 20 minutes; saved |
+| 50548092501 | 22:30-22:35 | Pull request #59 (hourly triggers), 10 minutes | Nothing for 5 minutes; stopped and saved |
+| 50556806945 | 20 Dec, 00:00-00:20 | Scheduled (the 21:41 slot, 2 h 19 min late) | Nothing for 20 minutes; saved |
 
 **Scheduled starts (cron `41 */3 * * *`, on main from 04:44 UTC):** of the six slots from 06:41 to 21:41 UTC, GitHub
-started two, 12:41 (5 minutes late) and 18:41 (37 minutes late); 06:41, 09:41, 15:41 and 21:41 never started (the
-last checked at 22:29). GitHub's documentation says scheduled runs can be delayed or dropped when Actions is busy.
+started 12:41 (5 minutes late), 18:41 (37 minutes late) and 21:41 (at 00:00 the next day, 2 hours 19 minutes late);
+06:41, 09:41, 15:41 and the next day's 00:41 never started. With the hourly cron `41 * * * *` (on main from 03:23
+UTC on 2026-12-20), GitHub started none of the five slots from 03:41 to 07:41 (checked at 08:22). GitHub's
+documentation says scheduled runs can be delayed or dropped when Actions is busy; other users report scheduled runs
+9 to 17 hours late or missing since late August 2026 (GitHub community discussions 215300, 215438 and 215554).
 
 **What it means:**
 - The recorder's side works on GitHub's runners: the connection, the subscriptions (unfiltered dispatching was
   accepted), the stop on silence, and uploads to a draft release. A published release in this repository takes no
   files (immutable releases), so the month being recorded is now a draft and is published when the month ends.
-- GitHub's scheduler is not dependable enough for a recorder that should run around the clock: with one trigger per
-  three-hour slot, two thirds of the day would have gone unrecorded. The workflow is now triggered every hour, and a
-  run exits at once while an earlier one is still recording (DEC-037).
+- GitHub's scheduler is not dependable enough for a recorder that should run around the clock, with a trigger every
+  three hours or every hour. A run that is getting data now starts the next one itself at the end of its slot, so
+  once a run hears the feed, recording goes on without the scheduler; the hourly schedule only restarts it after
+  the feed has been off, possibly hours late (DEC-037).
 - The silence is the feed's: the demo's own request got nothing either, and not even a snapshot came, so the server
   seemed to hold no recent values at all. Another project that reads the feed reports it silent from 2026-07-22 to
   2026-07-28. How long this silence lasts is not known.

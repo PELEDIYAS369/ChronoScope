@@ -186,9 +186,9 @@ Format: most recent decisions at the top.
 
 **Date:** 2026-12-19
 
-**Status:** Accepted; on main since 2026-12-19. Changed the same day after the first run on main: the month being
-recorded is a draft release, published when the month ends (below). The feed sent nothing during every run so far
-(EXP-028).
+**Status:** Accepted; on main since 2026-12-19. Changed twice that day (the month being recorded is a draft
+release, published when the month ends; hourly triggers) and on 2026-12-20 (a recording run starts the next one
+itself), all below. The feed sent nothing during every run so far (EXP-028).
 
 **Context:**
 - Every real-data result so far comes from archived datasets (ESA-AD, OPSSAT-AD). None shows ChronoScope on a
@@ -217,6 +217,14 @@ recorded is a draft release, published when the month ends (below). The feed sen
   the workflow is triggered every hour. `iss_feed.py busy` makes a run exit at once when an earlier run will still
   be recording 45 minutes later, so one recorder runs at a time apart from the 30-minute handovers; if GitHub cannot
   be asked, the run records anyway.
+- *Changed on 2026-12-20:* after that change GitHub started none of the hourly runs for five hours (EXP-028), and
+  other users report scheduled runs hours late or missing since August 2026. So a run on main that has had a live
+  update in the last hour starts the next run itself at the end of its slot (`record --hand-over`: a
+  workflow_dispatch event, which GitHub turns into a run even when the workflow's own token sends it, unlike most
+  events). The next run records the slot after, and the two overlap by about 30 minutes; `busy` still stops any
+  extra run. A silent run does not hand over, so a silent feed costs only the hourly triggers that GitHub does
+  start, and they restart recording when the feed comes back. If a hand-over fails, the run says so in a warning
+  and its summary (`"hand_over"`).
 - A scheduled run that connects but gets nothing at all for 10 minutes stops and leaves only its summary
   (`"feed_silent": true`), and the next hourly trigger tries again; a run that cannot connect within 5 minutes
   fails, so it shows on the Actions tab.
@@ -233,14 +241,16 @@ recorded is a draft release, published when the month ends (below). The feed sen
 - *An always-on machine (a paid host or a home PC):* steadier, but it costs money or depends on one machine staying
   on. The same script runs there unchanged if the recorder has to move.
 - *Record one hour in every three:* lighter, but leaves two thirds of each day empty.
+- *An outside scheduler (a cron service calling GitHub's API on time):* steadier starts, but it needs a token that
+  can start workflows, kept outside GitHub.
 - *py-iss-telemetry:* speaks an old version of Lightstreamer's protocol and was last released in 2020;
   Lightstreamer's own Python client (`lightstreamer-client-lib` 2.2.3, Apache-2.0) is maintained.
 
 **Consequences:**
 - A growing, public history of real spacecraft telemetry without anomaly labels: it can show that the pipeline runs
   on a real spacecraft's channels and how often its answers are noise, not how accurate they are.
-- About 27 runner-hours a day while the feed is on, and about 4 while it is silent (hourly runs of about 11
-  minutes), free for a public repository. GitHub's terms allow Actions for
+- About 27 runner-hours a day while the feed is on, and at most about 4 while it is silent (hourly runs of about
+  11 minutes, when GitHub starts them), free for a public repository. GitHub's terms allow Actions for
   building and testing the project and ask that a workflow not load GitHub out of proportion to its use; a
   continuous recorder is close to that line. If it has to move, the script moves as it is.
 - GitHub turns off scheduled workflows after 60 days without activity in the repository; the workflow then has to

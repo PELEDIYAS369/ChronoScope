@@ -11,16 +11,19 @@ records it.
 ## Where the recordings are
 
 - `.github/workflows/iss-live.yml` records in three-hour slots (00:41, 03:41, ... UTC): each run records to the end
-  of its slot plus 30 minutes, so consecutive runs overlap. GitHub drops some scheduled runs, so the workflow is
-  triggered every hour, and a run that finds an earlier one still recording for more than 45 minutes exits at once.
+  of its slot plus 30 minutes, so consecutive runs overlap. GitHub drops many scheduled runs and starts others
+  hours late, so a run that is still getting data at the end of its slot starts the next run itself. The workflow
+  is also triggered every hour, which restarts recording after the feed has been off; a run that finds an earlier
+  one still recording for more than 45 minutes exits at once.
 - Each run adds its files to the release of the month it started in, tag `iss-live-recordings-YYYY-MM`
   ([releases](https://github.com/PELEDIYAS369/ChronoScope/releases)):
   - `iss-live_<start>_<end>.csv.gz`: every update received, one row each (columns below);
   - `iss-live_<start>_<end>.json`: the run's summary: rows per channel, time with the station's signal acquired,
     spells of more than 60 s without any update, connection events, and whether the feed was silent;
   - `channels.csv`: the channel list the run subscribed to (name, discipline, description, units, coded values).
-- A scheduled run whose feed sends nothing at all for 10 minutes stops and leaves only its summary
-  (`"feed_silent": true`); the next hourly trigger tries again.
+- A run whose feed sends nothing at all for 10 minutes stops and leaves only its summary (`"feed_silent": true`),
+  without starting a next run; the next hourly trigger tries again. A run that has had no live update for an hour
+  at the end of its slot does not start a next run either. The summary's `"hand_over"` says what happened.
 - This repository has immutable releases turned on: a published release can take no more files. So the month
   being recorded is a **draft** release, which only the repository's collaborators can see, and the first run to
   finish in a new month publishes the months before it as prereleases. From then on a month's files cannot be
@@ -72,10 +75,11 @@ value stamped just before New Year and received just after keeps its year.
   - Loss of signal: when the station is out of contact, values stop or repeat. `TIME_000001`'s status shows it,
     and each summary gives the share of time with the signal acquired.
   - The feed itself stops: it was silent from 2026-07-22 to 2026-07-28 according to another project that reads
-    it, and every run on 2026-12-19 between 02:26 and 19:38 UTC got nothing at all (EXP-028).
-  - The recorder: GitHub starts scheduled runs late and drops some (on 2026-12-19 it started two of the first six
-    three-hourly slots). With a trigger every hour, a dropped or late run leaves a gap only until the next trigger
-    that starts, usually under an hour; each summary's start and end give the exact coverage.
+    it, and every run from 2026-12-19 02:26 UTC to 2026-12-20 00:20 UTC got nothing at all (EXP-028).
+  - The recorder: GitHub starts scheduled runs late and drops many (it started three of the first six
+    three-hourly slots, one over two hours late, then none of the first five hourly ones). While the feed sends,
+    each run starts the next, so the schedule matters only when the feed comes back: the first scheduled run after
+    that starts the recording, which can be hours later. Each summary's start and end give the exact coverage.
 - **Updates, not samples.** A channel sends a row when it changes, so slow channels have few rows. Resample with
   care: a long gap may be a quiet channel, not missing data.
 - **Every update.** The recorder asks for unfiltered dispatching (no updates merged away). If the server ever
@@ -87,7 +91,8 @@ value stamped just before New Year and received just after keeps its year.
   recordings stop, enable the workflow again on the repository's Actions tab.
 - GitHub's terms allow Actions for building and testing the project they live in, and ask that a workflow not
   put a load on GitHub out of proportion to its use. The recorder holds one connection on one runner (two during
-  the 30-minute overlaps), plus a run of under a minute each hour that finds it busy. If it ever has to move, the
+  the 30-minute overlaps), plus a run of under a minute for each hourly trigger GitHub starts while it is busy, and
+  one of about 11 minutes for each one while the feed is off. If it ever has to move, the
   same script runs on any always-on machine:
   `pip install lightstreamer-client-lib==2.2.3`, then `python scripts/iss_feed.py record --out DIR` every three
   hours.
