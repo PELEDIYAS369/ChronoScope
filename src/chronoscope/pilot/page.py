@@ -13,6 +13,7 @@ site, so the page also works on a network without internet.
 from __future__ import annotations
 
 import math
+import re
 import threading
 from pathlib import Path
 
@@ -86,6 +87,63 @@ def channels_view(root) -> dict:
             "channels": out}
 
 
+MAX_POINTS = 600
+ALERT_LINE = re.compile(r"^UNVALIDATED ALERT (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) UTC (.+?): (.+)$")
+
+
+def alerts_view(root, limit: int = 100) -> dict:
+    """The newest alerts that 'pilot watch' wrote to alerts.log, newest first (lines it cannot read are left out)."""
+    path = Path(root) / "alerts.log"
+    try:
+        with path.open("rb") as f:  # only the end: the log grows for as long as the watch runs
+            f.seek(0, 2)
+            f.seek(max(0, f.tell() - 256 * 1024))
+            lines = f.read().decode("utf-8", errors="replace").splitlines()
+    except FileNotFoundError:
+        lines = []
+    out = []
+    for line in reversed(lines):
+        m = ALERT_LINE.match(line.strip())
+        if m:
+            out.append({"time": m[1].replace(" ", "T") + "Z", "channel": m[2], "message": m[3]})
+            if len(out) >= limit:
+                break
+    return {"alerts": out}
+
+
+def series_view(root, name: str, hours: float = 72) -> dict:
+    """The channel's last ``hours`` before its newest sample: numbers thinned to the lowest and highest sample
+    of each of MAX_POINTS/2 time slices (so spikes stay visible), or each change of state."""
+    import numpy as np
+
+    if not (0 < hours <= 24 * 366):
+        raise ValueError("hours must be between 0 and 8784")
+    store = Store(root)
+    cs = store.meta["chunks"].get(name) if name in store.meta["channels"] else None
+    if not cs:
+        raise KeyError(name)
+    end = pd.Timestamp(cs[-1]["last"])
+    kind, s = store.load(name, end - pd.Timedelta(hours=hours), end)
+    s = s.dropna()
+    t = s.index.asi8 // 1_000_000  # milliseconds, as the browser counts
+    if kind == "numeric":
+        v = s.to_numpy(dtype=float)
+        if len(v) > MAX_POINTS:
+            keep = set()
+            for part in np.array_split(np.arange(len(v)), MAX_POINTS // 2):
+                keep.update((part[np.argmin(v[part])], part[np.argmax(v[part])]))
+            idx = sorted(keep)
+            t, v = t[idx], v[idx]
+        points = [[int(a), float(b)] for a, b in zip(t, v)]
+    else:
+        words = s.astype(str).to_numpy()
+        change = np.r_[True, words[1:] != words[:-1]] if len(words) else np.array([], bool)
+        points = [[int(a), str(b)] for a, b in zip(t[change], words[change])][-MAX_POINTS:]
+    lim = (list(store.meta["limits"].get(name) or []) + [None, None])[:2]
+    return {"channel": name, "kind": kind, "unit": store.meta["units"].get(name, ""), "hours": hours,
+            "low": _number(lim[0]), "high": _number(lim[1]), "points": points}
+
+
 PAGE_HTML = r"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ChronoScope</title>
@@ -109,7 +167,12 @@ tr.answer{cursor:pointer}tr.detail td{color:var(--dim);background:#0f1420}
 input{background:#0f1420;border:1px solid var(--line);color:var(--text);border-radius:6px;padding:6px 10px;font:inherit}
 button.open{margin-top:8px;padding:5px 12px}button{background:var(--accent);border:0;color:#04101f;border-radius:6px;padding:7px 14px;font-weight:600;cursor:pointer}
 #login{max-width:420px;margin:12vh auto}#login p{color:var(--dim)}.reasons{color:var(--warn);margin:6px 0 0;padding-left:18px}
-.empty{color:var(--dim);padding:14px 0}.err{color:var(--bad)}
+.empty{color:var(--dim);padding:14px 0}
+button.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}button.ghost.on{border-color:var(--accent);color:var(--accent)}
+#channels tr[data-c]{cursor:pointer}#channels tr[data-c]:hover td{background:#161e2e}tr.sel td{background:#18233a}
+#chart svg{width:100%;height:280px;display:block}#chart text{fill:var(--dim);font-size:11px}
+.tip{position:absolute;pointer-events:none;background:#0f1420;border:1px solid var(--line);border-radius:6px;padding:4px 8px;font-size:12px}
+#markForm{display:flex;gap:10px;align-items:center;flex-wrap:wrap}#markMsg{color:var(--dim)}.err{color:var(--bad)}
 </style></head><body>
 <div id="login" class="panel" hidden>
   <h2>ChronoScope</h2>
@@ -119,16 +182,31 @@ button.open{margin-top:8px;padding:5px 12px}button{background:var(--accent);bord
 </div>
 <div id="app" hidden>
 <header><h1>CHRONOSCOPE <span id="storeName"></span></h1><span id="watch" class="badge">…</span>
-  <span class="dim" id="newest"></span><span class="spacer"></span><span class="dim" id="updated"></span></header>
+  <span class="dim" id="newest"></span><span class="spacer"></span><span class="dim" id="updated"></span><button id="markBtn" class="ghost">Mark a problem</button></header>
 <main>
   <ul id="reasons" class="reasons" hidden></ul>
+  <section class="panel" id="markPanel" hidden><h2>Mark a problem</h2>
+    <form id="markForm">When it began (your time) <input id="markTime" type="datetime-local" step="60">
+      lasting <input id="markMin" type="number" min="1" max="1440" value="30" style="width:80px"> min
+      <button type="submit">Ask for a report</button><span id="markMsg"></span></form>
+    <p class="dim" style="margin:8px 0 0">The running 'pilot watch' writes the report once data up to the end has arrived. Needs the full token, not the read-only one.</p></section>
   <section class="cards">
     <div class="card"><small>Channels</small><b id="cChannels">–</b></div>
     <div class="card"><small>Outside limits now</small><b id="cOut">–</b></div>
+    <div class="card"><small>Alerts in the last hour</small><b id="cAlerts">–</b></div>
     <div class="card"><small>Quiet for over a day</small><b id="cStale">–</b></div>
     <div class="card"><small>Reports written</small><b id="cAnswers">–</b></div>
   </section>
   <section class="panel"><h2>Latest reports</h2><div id="answers"></div></section>
+  <section class="panel"><h2>Recent alerts <span style="text-transform:none;letter-spacing:0">(unvalidated range checks)</span></h2><div id="alerts"></div></section>
+  <section class="panel" id="chartPanel" hidden><div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap">
+    <h2 id="chartTitle" style="margin:0"></h2><span class="spacer"></span>
+    <button class="ghost rng" data-h="0.25">15 min</button><button class="ghost rng" data-h="1">1 h</button>
+    <button class="ghost rng" data-h="6">6 h</button><button class="ghost rng" data-h="24">24 h</button>
+    <button class="ghost rng" data-h="72">3 days</button><button class="ghost rng" data-h="168">7 days</button>
+    <button class="ghost" id="chartClose">Close</button></div>
+    <div id="chart" style="position:relative"></div>
+    <p class="dim" style="margin:6px 0 0;font-size:12px">Red bands: outside the limits. Dashed lines: report times. The last hours before the channel's newest sample.</p></section>
   <section class="panel"><div style="display:flex;gap:12px;align-items:center;margin-bottom:10px">
     <h2 style="margin:0">Channels</h2><span class="spacer"></span><input id="filter" placeholder="Filter channels"></div>
     <div id="channels"></div></section>
@@ -141,6 +219,7 @@ if (location.hash.startsWith('#token=')) {  // from 'pilot demo': sign in, then 
   sessionStorage.setItem('pilotToken', decodeURIComponent(location.hash.slice(7)));
   history.replaceState(null, '', location.pathname);
 }
+let chartName = null, chartHours = 72, answersList = [];
 let token = sessionStorage.getItem('pilotToken') || '', chans = [], sortKey = 'attention', sortUp = true, openRow = null;
 
 function ago(iso) {
@@ -177,6 +256,7 @@ function renderHealth(h) {
 }
 
 function renderAnswers(rows) {
+  answersList = rows;
   $('cAnswers').textContent = rows.length;
   if (!rows.length) { $('answers').innerHTML = '<div class="empty">No reports yet. A report appears here when an alarm or "pilot mark" asks for one and "pilot watch" has the data.</div>'; return; }
   const list = rows.slice().reverse().slice(0, 20);
@@ -204,6 +284,16 @@ function renderAnswers(rows) {
   });
 }
 
+function renderAlerts(rows) {
+  const hour = rows.filter(a => Date.now() - Date.parse(a.time) < 3600000).length;
+  $('cAlerts').textContent = hour;
+  if (!rows.length) { $('alerts').innerHTML = '<div class="empty">No alerts. "pilot watch" writes one when a new sample leaves its limits or everything seen before.</div>'; return; }
+  $('alerts').innerHTML = '<table><tr><th>When</th><th>Channel</th><th>What</th></tr>' + rows.slice(0, 15).map(a =>
+    '<tr data-a="' + esc(a.channel) + '" style="cursor:pointer"><td class="num">' + ago(a.time) + '</td><td>' + esc(a.channel) + '</td><td>' + esc(a.message) + '</td></tr>').join('') +
+    '</table>' + (rows.length > 15 ? '<div class="empty">' + rows.length + ' recent alerts; the 15 newest are shown. All are in alerts.log.</div>' : '');
+  document.querySelectorAll('#alerts tr[data-a]').forEach(tr => tr.onclick = () => openChart(tr.dataset.a));
+}
+
 function attention(c) { return c.out_of_limits ? 0 : stale(c) ? 1 : 2; }
 
 function renderChannels() {
@@ -219,11 +309,12 @@ function renderChannels() {
       const now = c.value != null ? fmt(c.value) + (c.unit ? ' ' + esc(c.unit) : '') : esc(c.text ?? '–');
       const lim = c.low == null && c.high == null ? '<span class="dim">none</span>' : fmt(c.low) + ' to ' + fmt(c.high);
       const cls = c.out_of_limits ? 'out' : stale(c) ? 'stale' : '';
-      return '<tr class="' + cls + '"><td>' + esc(c.channel) + (c.out_of_limits ? ' <span class="badge bad">outside limits</span>' : '') +
+      return '<tr data-c="' + esc(c.channel) + '" class="' + cls + (c.channel === chartName ? ' sel' : '') + '"><td>' + esc(c.channel) + (c.out_of_limits ? ' <span class="badge bad">outside limits</span>' : '') +
         '</td><td class="num">' + now + '</td><td class="num">' + ago(c.last) + '</td><td class="num">' +
         (c.kind === 'numeric' ? fmt(c.min) + ' to ' + fmt(c.max) : '<span class="dim">states</span>') +
         '</td><td class="num">' + lim + '</td><td class="num">' + c.rows.toLocaleString() + '</td></tr>';
     }).join('') + '</table>' + (rows.length > shown.length ? '<div class="empty">Showing 500 of ' + rows.length + '. Filter to find others.</div>' : '');
+  document.querySelectorAll('#channels tr[data-c]').forEach(tr => tr.onclick = () => openChart(tr.dataset.c));
   document.querySelectorAll('#channels th[data-k]').forEach(th => th.onclick = () => {
     sortUp = sortKey === th.dataset.k ? !sortUp : true; sortKey = th.dataset.k; renderChannels();
   });
@@ -250,6 +341,8 @@ async function load() {
       $('cChannels').textContent = chans.length; $('cOut').textContent = chans.filter(x => x.out_of_limits).length;
       $('cStale').textContent = chans.filter(stale).length; renderChannels();
     } else { $('channels').innerHTML = '<div class="err">' + esc((await c.json()).detail || 'channels could not be read') + '</div>'; }
+    const al = await get('/alerts');
+    if (al.ok) renderAlerts((await al.json()).alerts);
     const f = await get('/fleet?format=table');
     if (f.ok) renderFleet(await f.json());
     $('updated').textContent = 'updated ' + new Date().toLocaleTimeString();
@@ -258,7 +351,89 @@ async function load() {
     $('updated').textContent = 'cannot reach the server; retrying';
   }
 }
+async function openChart(name, quiet) {
+  chartName = name; $('chartPanel').hidden = false; $('chartTitle').textContent = name;
+  document.querySelectorAll('.rng').forEach(b => b.classList.toggle('on', +b.dataset.h === chartHours));
+  document.querySelectorAll('#channels tr[data-c]').forEach(tr => tr.classList.toggle('sel', tr.dataset.c === name));
+  if (!quiet) $('chartPanel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  try {
+    const res = await get('/series/' + encodeURIComponent(name) + '?hours=' + chartHours);
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.detail);
+    if (chartName === name) drawChart(d);
+  } catch (e) { if (!e.auth) $('chart').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; else throw e; }
+}
+
+function drawChart(d) {
+  const box = $('chart'), W = Math.max(box.clientWidth, 300), H = 280, L = 64, R = 12, T = 12, B = 26;
+  const pts = d.points;
+  if (!pts.length) { box.innerHTML = '<div class="empty">No samples in this span.</div>'; return; }
+  const t0 = pts[0][0], t1 = Math.max(pts[pts.length - 1][0], t0 + 1);
+  const X = t => L + (t - t0) / (t1 - t0) * (W - L - R);
+  let svg = '';
+  const marks = answersList.map(a => [Date.parse(a.anomaly_start), Date.parse(a.anomaly_end || a.anomaly_start)])
+    .filter(m => m[1] >= t0 && m[0] <= t1);
+  if (d.kind === 'numeric') {
+    const vs = pts.map(p => p[1]).concat([d.low, d.high].filter(x => x != null));
+    let lo = Math.min(...vs), hi = Math.max(...vs); if (hi === lo) { hi += 1; lo -= 1; }
+    const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
+    const Y = v => T + (hi - v) / (hi - lo) * (H - T - B);
+    if (d.high != null) svg += '<rect x="' + L + '" y="' + T + '" width="' + (W - L - R) + '" height="' + Math.max(0, Y(d.high) - T) + '" fill="rgba(255,93,108,.10)"/>';
+    if (d.low != null) svg += '<rect x="' + L + '" y="' + Y(d.low) + '" width="' + (W - L - R) + '" height="' + Math.max(0, H - B - Y(d.low)) + '" fill="rgba(255,93,108,.10)"/>';
+    for (let i = 0; i <= 4; i++) { const v = lo + (hi - lo) * i / 4, y = Y(v);
+      svg += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y + '" y2="' + y + '" stroke="#1f2a3d"/><text x="' + (L - 6) + '" y="' + (y + 4) + '" text-anchor="end">' + fmt(v) + '</text>'; }
+    marks.forEach(m => { svg += '<rect x="' + X(m[0]) + '" y="' + T + '" width="' + Math.max(2, X(m[1]) - X(m[0])) + '" height="' + (H - T - B) + '" fill="rgba(90,169,255,.12)" stroke="#5aa9ff" stroke-dasharray="4 3"/>'; });
+    const path = pts.map((p, i) => (i ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join('');
+    svg += '<path d="' + path + '" fill="none" stroke="#5aa9ff" stroke-width="1.6"/>';
+    pts.forEach(p => { if ((d.low != null && p[1] < d.low) || (d.high != null && p[1] > d.high))
+      svg += '<circle cx="' + X(p[0]).toFixed(1) + '" cy="' + Y(p[1]).toFixed(1) + '" r="2.5" fill="#ff5d6c"/>'; });
+    box.dataset.mode = 'num'; box._Y = Y;
+  } else {
+    const states = [...new Set(pts.map(p => p[1]))].slice(0, 12), Y = s => T + (states.indexOf(s) + 0.5) * (H - T - B) / states.length;
+    states.forEach(st => { svg += '<text x="' + (L - 6) + '" y="' + (Y(st) + 4) + '" text-anchor="end">' + esc(st.slice(0, 9)) + '</text>'; });
+    marks.forEach(m => { svg += '<rect x="' + X(m[0]) + '" y="' + T + '" width="' + Math.max(2, X(m[1]) - X(m[0])) + '" height="' + (H - T - B) + '" fill="rgba(90,169,255,.12)" stroke="#5aa9ff" stroke-dasharray="4 3"/>'; });
+    let path = ''; pts.forEach((p, i) => { const y = Y(p[1]); path += (i ? 'H' + X(p[0]).toFixed(1) + 'V' : 'M' + X(p[0]).toFixed(1) + ' ') + y.toFixed(1); });
+    svg += '<path d="' + path + 'H' + (W - R) + '" fill="none" stroke="#5aa9ff" stroke-width="1.6"/>';
+  }
+  const tl = t => new Date(t).toISOString().slice(5, 16).replace('T', ' ');
+  svg += '<text x="' + L + '" y="' + (H - 6) + '">' + tl(t0) + ' UTC</text><text x="' + (W - R) + '" y="' + (H - 6) + '" text-anchor="end">' + tl(t1) + ' UTC</text>';
+  svg += '<line id="cross" y1="' + T + '" y2="' + (H - B) + '" stroke="#8796ad" stroke-dasharray="2 3" visibility="hidden"/>';
+  box.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '">' + svg + '</svg><div class="tip" hidden></div>';
+  const tip = box.querySelector('.tip'), cross = box.querySelector('#cross'), el = box.querySelector('svg');
+  el.onmousemove = e => {
+    const r = el.getBoundingClientRect(), x = (e.clientX - r.left) * W / r.width, t = t0 + (x - L) / (W - L - R) * (t1 - t0);
+    let best = pts[0]; for (const p of pts) if (Math.abs(p[0] - t) < Math.abs(best[0] - t)) best = p;
+    const bx = X(best[0]); cross.setAttribute('x1', bx); cross.setAttribute('x2', bx); cross.setAttribute('visibility', 'visible');
+    tip.hidden = false; tip.textContent = tl(best[0]) + ' UTC   ' + (typeof best[1] === 'number' ? fmt(best[1]) + (d.unit ? ' ' + d.unit : '') : best[1]);
+    tip.style.left = Math.min(e.clientX - r.left + 12, r.width - 190) + 'px'; tip.style.top = '8px';
+  };
+  el.onmouseleave = () => { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); };
+}
+
+document.querySelectorAll('.rng').forEach(b => b.onclick = () => { chartHours = +b.dataset.h; openChart(chartName, true); });
+$('chartClose').onclick = () => { chartName = null; $('chartPanel').hidden = true; renderChannels(); };
+
+$('markBtn').onclick = () => {
+  const p = $('markPanel'); p.hidden = !p.hidden;
+  if (!p.hidden) { const d = new Date(Date.now() - 30 * 60000 - new Date().getTimezoneOffset() * 60000);
+    $('markTime').value = d.toISOString().slice(0, 16); $('markMsg').textContent = ''; }
+};
+$('markForm').onsubmit = async e => {
+  e.preventDefault();
+  const start = new Date($('markTime').value), mins = +$('markMin').value || 30;
+  if (isNaN(start)) { $('markMsg').textContent = 'Pick a time first.'; return; }
+  const body = JSON.stringify({ time: start.toISOString(), end: new Date(start.getTime() + mins * 60000).toISOString() });
+  try {
+    const res = await fetch('/alarm', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body });
+    const d = await res.json().catch(() => ({}));
+    $('markMsg').textContent = res.status === 401 ? 'Not allowed with this token: sign in with CHRONOSCOPE_HOOK_TOKEN to mark.'
+      : !res.ok ? 'Not marked: ' + (d.detail || res.status)
+      : d.already_marked ? 'That time was already marked; its report is on the way or above.'
+      : 'Marked. The report appears under Latest reports once the data has arrived.';
+  } catch (err) { $('markMsg').textContent = 'Cannot reach the server.'; }
+};
+
 $('filter').oninput = renderChannels;
-load(); setInterval(load, 30000);
+load(); setInterval(() => load().then(() => { if (chartName) openChart(chartName, true); }), 10000);
 </script></body></html>
 """

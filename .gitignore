@@ -38,3 +38,7 @@ Thumbbs.db
 chronoscope_demo_report.*
 *.generated.json
 *.generated.md
+
+# pilot demo (python -m src.chronoscope.cli pilot demo)
+/demo_store/
+/demo_store_feed/

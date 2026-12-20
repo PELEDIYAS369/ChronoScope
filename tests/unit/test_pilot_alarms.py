@@ -1,5 +1,6 @@
 """Alarm hookups, with payloads shaped like the Grafana and Yamcs documentation."""
 
+import json
 import os
 
 import pandas as pd
@@ -143,15 +144,87 @@ def test_reports_named_in_answers_only(store):
     assert c.get("/reports/..%2Fsecret.html", headers=AUTH).status_code == 404
 
 
-def test_demo_builds_a_store_with_a_report_and_serves_it(tmp_path, monkeypatch):
-    from src.chronoscope.pilot import cli
+def test_series_for_charts(store):
+    idx = pd.date_range("2026-03-01", periods=2000, freq="min")
+    vals = pd.Series(range(2000), index=idx, dtype=float)
+    vals.iloc[1234] = 99999.0  # a spike must survive the thinning
+    with store.writer():
+        store.meta["limits"] = {"v": [0, 1500]}
+        store.append({"v": vals, "mode": pd.Series(["A"] * 1000 + ["B"] * 1000, index=idx)})
+        store.save()
+    c = TestClient(al.build_app(store, TOKEN))
+    assert c.get("/series/v").status_code == 401
+    d = c.get("/series/v?hours=24", headers=AUTH).json()
+    assert d["kind"] == "numeric" and (d["low"], d["high"]) == (0.0, 1500.0)
+    assert len(d["points"]) <= 600 and max(p[1] for p in d["points"]) == 99999.0
+    assert d["points"][-1][0] == int(idx[-1].value // 1_000_000)
+    assert [p[1] for p in c.get("/series/mode", headers=AUTH).json()["points"]] == ["A", "B"]
+    assert c.get("/series/nope", headers=AUTH).status_code == 404
+    assert c.get("/series/v?hours=-1", headers=AUTH).status_code == 400
 
-    served = {}
-    monkeypatch.setattr(al, "listen", lambda store, host, port, *a: served.update(store=store, port=port))
-    monkeypatch.setenv(al.TOKEN_ENV, "short")  # too short: the demo makes its own (restored after the test)
-    assert cli.main(["demo", "--store", str(tmp_path / "d"), "--port", "8799", "--no-browser"]) == 0
-    assert served["port"] == 8799 and len(os.environ[al.TOKEN_ENV]) >= 16
-    c = TestClient(al.build_app(served["store"], os.environ[al.TOKEN_ENV]))
-    auth = {"Authorization": f"Bearer {os.environ[al.TOKEN_ENV]}"}
-    assert len(c.get("/answers", headers=auth).json()["answers"]) == 1
-    assert len(c.get("/channels", headers=auth).json()["channels"]) == 7
+
+def test_live_demo_fault_is_reported(tmp_path):
+    import threading
+
+    from src.chronoscope.pilot import demo
+    from src.chronoscope.pilot import watch as wt
+
+    now = pd.Timestamp.now(tz="UTC").floor("s")
+    store_dir, feed_dir = tmp_path / "demo_store", tmp_path / "demo_store_feed"
+    cfg = load_config(demo.prepare(store_dir, feed_dir, now))
+    st = Store(store_dir, create=True)
+    with st.writer():
+        wt.watch(cfg, st, store_dir / "reports", interval=0, cycles=1, log=lambda m: None)
+    assert st.meta["name"].startswith("DemoSat")
+    feeder, clock = demo.Feeder(feed_dir), iter(now + pd.Timedelta(seconds=2 * k) for k in range(1, 400))
+    stop = threading.Event()
+    waits = iter(range(40))
+
+    class Stop:  # a fake event: 40 steps, no real waiting
+        def is_set(self):
+            return False
+
+        def wait(self, s):
+            if next(waits, None) is None:
+                raise StopIteration
+
+    times = iter([0] * 5 + [10] * 20 + [30] * 15)
+    import time as _time
+    real = _time.monotonic
+    try:
+        _time.monotonic = lambda: next(times, 30)
+        try:
+            demo.run_feeder(feeder, store_dir, Stop(), fault_after=5, fault_for=20, log=lambda m: None,
+                            clock=lambda: next(clock))
+        except StopIteration:
+            pass
+    finally:
+        _time.monotonic = real
+    assert feeder.fault_steps == 20
+    (start, end), = wt.marked(st)
+    st = Store(store_dir)
+    with st.writer():
+        wt.watch(cfg, st, store_dir / "reports", interval=0, cycles=1, log=lambda m: None)
+    answer = json.loads((store_dir / "answers.jsonl").read_text(encoding="utf-8").splitlines()[-1])
+    assert {t["channel"] for t in answer["top"][:2]} == {"radio_temp", "batt_voltage"}
+    assert answer["top"][0]["unusual"]
+    stop.set()
+    with pytest.raises(PilotError):  # never wipes a folder that is not the demo's
+        (tmp_path / "mine").mkdir()
+        (tmp_path / "mine" / "keep.txt").write_text("x")
+        demo.prepare(tmp_path / "mine", tmp_path / "mine_feed", now)
+    demo.prepare(store_dir, feed_dir, now)  # but rebuilds its own
+
+
+def test_alerts_newest_first(store):
+    lines = ["UNVALIDATED ALERT 2026-03-01 10:00:00 UTC batt_voltage: 6.58 is outside your limits (6.8 to 8.4)",
+             "something unreadable",
+             "UNVALIDATED ALERT 2026-03-01 10:05:00 UTC mode: new state 'SAFE'"]
+    c = TestClient(al.build_app(store, TOKEN))
+    assert c.get("/alerts", headers=AUTH).json() == {"alerts": []}  # no alerts.log yet
+    (store.root / "alerts.log").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    assert c.get("/alerts").status_code == 401
+    got = c.get("/alerts", headers=AUTH).json()["alerts"]
+    assert [(a["time"], a["channel"]) for a in got] == [("2026-03-01T10:05:00Z", "mode"),
+                                                        ("2026-03-01T10:00:00Z", "batt_voltage")]
+    assert got[1]["message"] == "6.58 is outside your limits (6.8 to 8.4)"

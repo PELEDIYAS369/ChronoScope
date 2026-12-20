@@ -98,7 +98,7 @@ def test_new_states_and_limits_still_work(live):
     assert len(found) == 1 and "mode: new state 'SAFE'" in found[0]
     (st.root.parent / "sat.yaml").write_text(SETTINGS + "channels: {limits: {b: [null, 0.5]}}\n")
     found, _ = round_("0002.csv", t, b=[0.1, 0.7, 0.2])
-    assert len(found) == 1 and "b: 0.7 is outside your limits (None to 0.5)" in found[0]
+    assert len(found) == 1 and "b: 0.7 is outside your limits (at most 0.5)" in found[0]
 
 
 def test_a_round_past_the_cap_checks_what_follows_each_channels_end(live, monkeypatch):

@@ -112,6 +112,13 @@ def _as_before(store: Store, arrived: Arrivals, c: str, start: pd.Timestamp, end
     return prior if all(x["file"] in now_in for x in cut) else None
 
 
+def _span(low: float | None, high: float | None) -> str:
+    """Limits for people: '6.8 to 8.4', 'at most 0.5', 'at least -2.5' (4 significant digits)."""
+    if low is not None and high is not None:
+        return f"{low:.4g} to {high:.4g}"
+    return f"at most {high:.4g}" if high is not None else f"at least {low:.4g}"
+
+
 def _check(store: Store, c: str, kind: str, new: pd.Series, start: pd.Timestamp, end: pd.Timestamp,
            baseline_days: float, chunks: list[dict] | None = None) -> str | None:
     """
@@ -135,7 +142,7 @@ def _check(store: Store, c: str, kind: str, new: pd.Series, start: pd.Timestamp,
         if high is not None:
             outside |= new > high
         bad = new[outside]
-        what = f"{bad.iloc[0]:.4g} is outside {why} ({low} to {high})" if len(bad) else ""
+        what = f"{bad.iloc[0]:.4g} is outside {why} ({_span(low, high)})" if len(bad) else ""
     else:
         known = past["states"]  # None: over STATE_CAP (the ranking's MAX_STATES) words, so no "new state" alerts
         bad = new[~new.isin(known)] if past["rows"] >= MIN_PAST and known is not None else new[:0]
