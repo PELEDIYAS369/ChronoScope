@@ -10,6 +10,9 @@ data have arrived. Alarms within 30 minutes of a marked time are taken as the sa
         GET  /answers   ranked channels of each report written by 'pilot watch' (?since=..., ?format=table)
         GET  /fleet     the latest fleet.json, when started with --fleet FILE
         GET  /health    whether 'pilot watch' is running: 200 if so, else 503 (?max_data_age=3h also wants new data)
+        GET  /channels  each channel's newest sample, its age, and whether it is outside the limits
+        GET  /reports/NAME  a report named in /answers
+        GET  /          a web page showing all of the above (the token is typed into it)
     Dashboards can use a second, read-only token (CHRONOSCOPE_READ_TOKEN): GET only, it cannot mark alarms.
     Browser consoles on another address (OpenMCT) need --allow-origin https://that.address
 """
@@ -20,6 +23,7 @@ import hmac
 import json
 import os
 import threading
+from pathlib import Path
 from urllib.parse import quote
 
 import pandas as pd
@@ -104,8 +108,11 @@ def _answer_row(r: dict) -> dict:
 def build_app(store: Store, token: str, fleet_json=None, origins: tuple[str, ...] = (), read_token: str = ""):
     from starlette.applications import Starlette
     from starlette.exceptions import HTTPException
-    from starlette.responses import JSONResponse
+    from starlette.concurrency import run_in_threadpool
+    from starlette.responses import HTMLResponse, JSONResponse
     from starlette.routing import Route
+
+    from src.chronoscope.pilot.page import PAGE_HTML, channels_view
 
     def check(request, read_only=False):
         given = request.headers.get("authorization", "").encode()
@@ -214,7 +221,38 @@ def build_app(store: Store, token: str, fleet_json=None, origins: tuple[str, ...
         st = status(store.root, age)
         return JSONResponse(st, status_code=200 if st["ok"] else 503)
 
-    routes = [Route("/grafana", hook, methods=["POST"]), Route("/alarm", alarm, methods=["POST"]),
+    async def channels(request):
+        """Each channel's newest sample and figures (page.channels_view)."""
+        check(request, read_only=True)
+        try:
+            return JSONResponse(await run_in_threadpool(channels_view, store.root))
+        except (PilotError, OSError, ValueError) as err:
+            return JSONResponse({"detail": f"the store cannot be read right now: {err}"}, status_code=503)
+
+    async def report(request):
+        """A report named in answers.jsonl (only those, so no other file can be asked for)."""
+        check(request, read_only=True)
+        name = request.path_params["name"]
+        rows, _bad = read_lines(store.root / "answers.jsonl", _answer_row)
+        for r in reversed(rows):
+            path = Path(r["report"].replace("\\", "/"))
+            if path.name == name and path.suffix == ".html":
+                for where in (path, store.root / "reports" / path.name):  # a relative path may be from elsewhere
+                    try:
+                        return HTMLResponse(where.read_bytes(), headers={"Cache-Control": "no-store"})
+                    except OSError:
+                        pass
+                raise HTTPException(404, "the report file is no longer there")
+        raise HTTPException(404, "no such report")
+
+    async def page(request):
+        return HTMLResponse(PAGE_HTML, headers={"Cache-Control": "no-store", "X-Frame-Options": "DENY",
+                                                "Content-Security-Policy": "default-src 'self'; style-src 'unsafe-inline'; "
+                                                "script-src 'unsafe-inline'; frame-ancestors 'none'"})
+
+    routes = [Route("/", page, methods=["GET"]), Route("/channels", channels, methods=["GET"]),
+              Route("/reports/{name}", report, methods=["GET"]),
+              Route("/grafana", hook, methods=["POST"]), Route("/alarm", alarm, methods=["POST"]),
               Route("/answers", answers, methods=["GET"]), Route("/fleet", fleet, methods=["GET"]),
               Route("/health", health, methods=["GET"])]
     middleware = []

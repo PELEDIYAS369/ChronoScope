@@ -91,3 +91,51 @@ def test_alarm_setting_is_checked(tmp_path):
     f.write_text("source: {type: yamcs, url: x, instance: i, parameters: [p], start: 2026-01-01, alarms: loud}")
     with pytest.raises(PilotError, match="source.alarms"):
         load_config(f)
+
+
+def test_web_page_and_channels(store):
+    idx = pd.date_range("2026-03-01 10:00", periods=5, freq="min")
+    with store.writer():
+        store.meta["limits"] = {"temp": [0, 30]}
+        store.meta["units"] = {"temp": "degC"}
+        store.append({"temp": pd.Series([20.0, 21, 22, 25, 31.5], index=idx),
+                      "mode": pd.Series(["SAFE", "SAFE", "NOMINAL", "NOMINAL", "NOMINAL"], index=idx)})
+        store.save()
+    c = TestClient(al.build_app(store, TOKEN))
+    page = c.get("/")
+    assert page.status_code == 200 and "<title>ChronoScope</title>" in page.text
+    assert "http" not in page.text.split("<script>")[1]  # nothing loaded from another site
+    assert c.get("/channels").status_code == 401
+    d = c.get("/channels", headers=AUTH).json()
+    rows = {r["channel"]: r for r in d["channels"]}
+    assert rows["temp"]["value"] == 31.5 and rows["temp"]["out_of_limits"] is True
+    assert (rows["temp"]["low"], rows["temp"]["high"], rows["temp"]["unit"]) == (0.0, 30.0, "degC")
+    assert (rows["temp"]["min"], rows["temp"]["max"], rows["temp"]["rows"]) == (20.0, 31.5, 5)
+    assert rows["mode"]["text"] == "NOMINAL" and rows["mode"]["kind"] == "status"
+    assert rows["temp"]["last"] == d["newest_sample"] == "2026-03-01T10:04:00Z"
+
+
+def test_channels_follow_a_running_watch(store):
+    c = TestClient(al.build_app(store, TOKEN))
+    assert c.get("/channels", headers=AUTH).json()["channels"] == []  # nothing ingested yet
+    with store.writer():
+        store.save()
+    other = Store(store.root)  # as 'pilot watch' would, in another process
+    with other.writer():
+        other.append({"v": pd.Series([1.0], index=[pd.Timestamp("2026-03-01 11:00")])})
+        other.save()
+    assert [r["channel"] for r in c.get("/channels", headers=AUTH).json()["channels"]] == ["v"]
+
+
+def test_reports_named_in_answers_only(store):
+    (store.root / "reports").mkdir(parents=True)
+    (store.root / "reports" / "anomaly_1.html").write_text("<p>report</p>", encoding="utf-8")
+    (store.root / "secret.html").write_text("no", encoding="utf-8")
+    (store.root / "answers.jsonl").write_text(
+        '{"sent_at": "2026-03-01T12:00:00Z", "report": "elsewhere/reports/anomaly_1.html", "top": []}\n',
+        encoding="utf-8")
+    c = TestClient(al.build_app(store, TOKEN))
+    assert c.get("/reports/anomaly_1.html").status_code == 401
+    assert c.get("/reports/anomaly_1.html", headers=AUTH).text == "<p>report</p>"
+    assert c.get("/reports/secret.html", headers=AUTH).status_code == 404
+    assert c.get("/reports/..%2Fsecret.html", headers=AUTH).status_code == 404
