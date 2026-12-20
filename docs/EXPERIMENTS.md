@@ -102,7 +102,7 @@ M and 11% for B, mostly long stretches where a test array sits outside its train
 - Rule 1 (F0.5 above B, CI above 0): **fail.** 95% CI of F(M) - F(B), resampling channels: -0.71 to -0.03.
 - Rule 2 (at least half found): pass, 48 of 68.
 - By class: point anomalies M 36, B 28 of 42; contextual M 12, B 2 of 26.
-- Found by M and not by B: 20. Found by B and not by M: 2.
+- Found by M and not by B: 19. Found by B and not by M: 1 (G-3, steps 4200 to 4250).
 
 **Where the false alerts came from (looked at after the result; no effect on the verdict):** 295 of the 311 come from
 six channels (T-3 85, D-6 54, D-3 50, A-6 40, F-2 36, E-8 30), and on every SMAP channel the alerts at T = 8 came from
