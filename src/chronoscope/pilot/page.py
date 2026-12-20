@@ -137,6 +137,10 @@ button.open{margin-top:8px;padding:5px 12px}button{background:var(--accent);bord
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+if (location.hash.startsWith('#token=')) {  // from 'pilot demo': sign in, then drop it from the address bar
+  sessionStorage.setItem('pilotToken', decodeURIComponent(location.hash.slice(7)));
+  history.replaceState(null, '', location.pathname);
+}
 let token = sessionStorage.getItem('pilotToken') || '', chans = [], sortKey = 'attention', sortUp = true, openRow = null;
 
 function ago(iso) {
