@@ -228,3 +228,26 @@ def test_alerts_newest_first(store):
     assert [(a["time"], a["channel"]) for a in got] == [("2026-03-01T10:05:00Z", "mode"),
                                                         ("2026-03-01T10:00:00Z", "batt_voltage")]
     assert got[1]["message"] == "6.58 is outside your limits (6.8 to 8.4)"
+
+
+def test_package_download(store, monkeypatch):
+    import io
+    import zipfile
+
+    monkeypatch.setattr(al, "now", lambda: pd.Timestamp("2026-03-20 12:00"))
+    idx = pd.date_range("2026-03-01", periods=4000, freq="5min")
+    v = pd.Series(1.0, index=idx)
+    v[(idx >= "2026-03-10 10:00") & (idx < "2026-03-10 11:00")] = 9.0
+    with store.writer():
+        store.append({"v": v, "w": pd.Series(2.0, index=idx)})
+        store.save()
+    read_only = "fedcba9876543210"
+    c = TestClient(al.build_app(store, TOKEN, read_token=read_only))
+    body = {"time": "2026-03-10T10:00:00Z", "end": "2026-03-10T11:00:00Z"}
+    assert c.post("/package", json=body, headers={"Authorization": f"Bearer {read_only}"}).status_code == 401
+    res = c.post("/package", json=body, headers=AUTH)
+    assert res.status_code == 200 and res.headers["content-type"] == "application/zip"
+    assert res.headers["content-disposition"].startswith('attachment; filename="incident_')
+    names = zipfile.ZipFile(io.BytesIO(res.content)).namelist()
+    assert {"report.html", "ranking.json", "manifest.json"} <= set(names)
+    assert c.post("/package", json={"end": "x"}, headers=AUTH).status_code == 400

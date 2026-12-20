@@ -88,6 +88,18 @@ def channels_view(root) -> dict:
 
 
 MAX_POINTS = 600
+
+
+def make_package(root, start, end, baseline_days: float = 365) -> tuple[str, bytes]:
+    """A sealed incident package for start..end, as 'pilot package' writes it (STORE/packages); (name, zip)."""
+    from src.chronoscope.pilot.incident import load_key, write_package
+    from src.chronoscope.pilot.ranking import rank
+
+    store = Store(root)
+    got = write_package(store, rank(store, start, end, baseline_days=baseline_days), store.root / "packages",
+                        secret=load_key(None), baseline_days=baseline_days)
+    path = Path(got["path"])
+    return path.name, path.read_bytes()
 ALERT_LINE = re.compile(r"^UNVALIDATED ALERT (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) UTC (.+?): (.+)$")
 
 
@@ -158,7 +170,7 @@ h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim)
 .badge.bad{background:rgba(255,93,108,.15);color:var(--bad)}
 .spacer{flex:1}.dim{color:var(--dim)}main{padding:18px 22px;display:grid;gap:18px;max-width:1400px}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
-.card,.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.panel{overflow-x:auto}.card,.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
 .card b{display:block;font-size:24px;margin-top:2px}.card small{color:var(--dim)}
 table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
 th{color:var(--dim);font-weight:500;font-size:12px;cursor:pointer;user-select:none}td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -267,13 +279,27 @@ function renderAnswers(rows) {
       return '<tr class="answer" data-i="' + i + '"><td class="num">' + ago(a.sent_at) + '</td><td class="num">' + esc((a.anomaly_start || '').replace('T', ' ').slice(0, 16)) +
         '</td><td>' + esc(look) + '</td><td>' + esc(a.summary) + '</td></tr>' +
         '<tr class="detail" data-d="' + i + '"' + (openRow === i ? '' : ' hidden') + '><td colspan="4">' + (det || 'No ranked channels.') +
-        (a.caveat ? '<br><i>' + esc(a.caveat) + '</i>' : '') + (a.report ? '<br><button class="open" data-r="' + esc(a.report) + '">Open full report</button>' : '') + '</td></tr>';
+        (a.caveat ? '<br><i>' + esc(a.caveat) + '</i>' : '') + (a.report ? '<br><button class="open" data-r="' + esc(a.report) + '">Open full report</button>' : '') +
+        ' <button class="open ghost pkg" data-s="' + esc(a.anomaly_start) + '" data-e="' + esc(a.anomaly_end || '') + '">Download evidence package (zip)</button>' + '</td></tr>';
     }).join('') + '</table>';
   document.querySelectorAll('tr.answer').forEach(tr => tr.onclick = () => {
     const i = +tr.dataset.i, d = document.querySelector('tr[data-d="' + i + '"]');
     d.hidden = !d.hidden; openRow = d.hidden ? null : i;
   });
-  document.querySelectorAll('button.open').forEach(b => b.onclick = async e => {
+  document.querySelectorAll('button.pkg').forEach(b => b.onclick = async e => {
+    e.stopPropagation(); const label = b.textContent; b.textContent = 'Preparing…'; b.disabled = true;
+    try {
+      const res = await fetch('/package', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ time: b.dataset.s, end: b.dataset.e || null }) });
+      if (res.status === 401) throw new Error('needs the full token (CHRONOSCOPE_HOOK_TOKEN), not the read-only one');
+      if (!res.ok) throw new Error(await res.text());
+      const name = (res.headers.get('Content-Disposition') || '').split('filename="')[1]?.replace('"', '') || 'incident.zip';
+      const a = document.createElement('a'); a.href = URL.createObjectURL(await res.blob()); a.download = name; a.click();
+      b.textContent = 'Saved ' + name;
+    } catch (err) { b.textContent = label; alert('The package could not be made: ' + (err.message || err)); }
+    b.disabled = false;
+  });
+  document.querySelectorAll('button.open:not(.pkg)').forEach(b => b.onclick = async e => {
     e.stopPropagation();
     const tab = window.open('', '_blank');
     try {

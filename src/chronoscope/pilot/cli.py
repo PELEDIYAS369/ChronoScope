@@ -74,6 +74,7 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--host", default="127.0.0.1", help="Address to listen on (default: this computer only).")
     s.add_argument("--port", type=int, default=8787)
     s.add_argument("--fleet", type=Path, help="A fleet.json from 'pilot fleet', served at GET /fleet.")
+    s.add_argument("--open", action="store_true", help="Open the web page in this computer's browser.")
     s.add_argument("--allow-origin", action="append", default=[],
                    help="Address of a browser console (e.g. OpenMCT) allowed to read the answers. Repeatable.")
     add("mark", "Tell a running watch about an anomaly, so that it writes a report.", when=True)
@@ -319,6 +320,10 @@ def _run(args: argparse.Namespace) -> int | None:
 
         print(f"Web page: http://{args.host}:{args.port}/  (sign in with your CHRONOSCOPE_HOOK_TOKEN)\n"
               f"Grafana webhook: http://{args.host}:{args.port}/grafana. Ctrl-C stops.")
+        if args.open:
+            import webbrowser
+
+            threading.Timer(1.5, webbrowser.open, [f"http://127.0.0.1:{args.port}/"]).start()
         listen(store, args.host, args.port, args.fleet, args.allow_origin)
     elif args.cmd == "storm":
         from src.chronoscope.pilot.storm import storm_check
