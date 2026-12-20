@@ -11,6 +11,60 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-032: Root cause and live alerts on the CATS simulated system (200 labelled faults, root cause channel given)
+
+**Date:** 2026-12-20
+**Status:** PLANNED. Plan written and pushed before any EXP-032 code and before the data file was downloaded. Only
+the dataset's description and its label file (for its columns and counts) have been read.
+
+**Why:** EXP-031 failed, and SMAP/MSL and ESA Missions 1 to 3 are now all used. CATS is fresh, and unlike the others
+it names, for every fault, the channel where it first showed (the root cause). So it tests ranking and cause-finding,
+which no earlier test could check against a root cause label.
+
+**Data:** Controlled Anomalies Time Series v2 (Solenix, Zenodo record 8338435, CC BY 4.0): `data.parquet`
+(554,563,684 bytes, md5 824309369c26902aa520e4b5209977f7) and `metadata.csv` (md5 cb52d1d73bf4bb54ebbfb466b94618de).
+A simulated system, 5 million rows at 1 Hz: 4 commands, 3 external stimuli and 10 telemetry channels; the first
+1 million rows are nominal; 200 faults in the rest, no overlaps. Root causes are 7 of the telemetry channels (bed1,
+bed2, bfo1, bfo2, bso1, bso2, bso3); each fault also names one affected channel (cfo1, cso1 or ced1). Only the 10
+telemetry channels are used.
+
+**Test A, ranking (the pilot's `rank` as shipped):** all 5 million rows of the 10 telemetry channels go into a pilot
+store; no events are marked as known. For each fault, `rank(store, start, end, baseline_days=14)` ranks the 10
+channels (EXP-012's frozen method on 5-minute bins). Settings are the shipped ones; nothing is tuned.
+- Baseline B: rank channels by the largest |value - mean| / SD inside the fault, mean and SD from the first 1 million
+  rows (SD at least 1e-6).
+- Chance: 1 in 10 for the top channel.
+- Pass rule (both): (1) ChronoScope's top channel is the root cause more often than B's: 95% CI of the paired
+  difference in hit rate, resampling faults 10,000 times (seed 32), above 0; (2) the root cause is in ChronoScope's top 3
+  for at least half of the faults.
+- Always reported: top-1 and top-3 rates for root cause, and for root cause or affected channel, for both; by fault
+  category; how often ChronoScope flags the root cause at all (score >= 3.29); and, with no effect on the verdict,
+  ChronoScope's flagged channels ordered by their first unusual 5-minute bin (its "which moved first" hint).
+
+**Test B, live alerts (settings frozen from development on SMAP and MSL, nothing tuned on CATS):** after EXP-031,
+variants were tried on SMAP and MSL, both now development data (594 settings for the method, 59 for the threshold, all
+on those two). Frozen: the jump + envelope rarity (no shape score) at **T = 6.0**, against the threshold at **k = 7.0**,
+same jump (10 steps), envelope (250 steps), merging (10 steps) as EXP-031. Reference = each channel's first 1 million
+rows; the test is rows 1,000,000 to the end, run live (each step sees only the past). The system alerts when any of the
+10 channels does.
+- Pass rule (both): (1) the method's corrected F0.5 is above the threshold's: 95% CI of the difference, resampling
+  calendar days of the test part 10,000 times (seed 32), above 0; (2) the method finds at least half of the 200 faults.
+
+**Said in advance:**
+- CATS is simulated and noise-free, and its authors made its faults "obvious" (large spikes, oscillations). A simple
+  threshold may do very well, and a tie in Test B is likely.
+- ChronoScope's ranking was built to find affected channels, not root causes (EXP-012). Each fault's affected channel
+  is a controlled output that may move more than the root cause, so both rankings may point to it. A root cause hit rate
+  near the affected-channel rate would say ChronoScope finds where a fault shows, not where it starts.
+- The pilot ranks on 5-minute bins; CATS faults are short and spread from root cause to affected channel within
+  seconds to minutes, so the "which moved first" hint has coarse timing here.
+- A PASS on simulated data is a screening result. It would not replace a team's own labelled archive.
+
+**Procedure:** push this plan; download and check the files; write the code and unit tests on made-up data; run both
+tests once (each refuses to run if its output file exists); record the result, pass or fail.
+
+---
+
 ## EXP-031: Live one-channel alerts on NASA's SMAP and MSL telemetry, settings frozen on MSL, tested once on SMAP
 
 **Date:** 2026-12-20
