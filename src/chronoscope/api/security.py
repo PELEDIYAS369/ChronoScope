@@ -102,3 +102,38 @@ def verify_api_key(api_key: str | None = Security(API_KEY_HEADER)) -> str:
 
     _request_counts[api_key].append(now)
     return api_key
+
+
+PAGES_NEED_KEY_ENV = "CHRONOSCOPE_PAGES_NEED_KEY"
+
+
+def pages_need_key() -> bool:
+    """True when the data behind /dashboard, /map and /globe should need an API key too."""
+    return os.environ.get(PAGES_NEED_KEY_ENV, "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def verify_page_key(api_key: str | None = Security(API_KEY_HEADER)) -> str | None:
+    """Check the API key for page data, but only when CHRONOSCOPE_PAGES_NEED_KEY is on."""
+    if not pages_need_key():
+        return None
+    return verify_api_key(api_key)
+
+
+# Pages put this in their script: it sends the key kept for the tab, and on a 401 asks
+# for the key once and tries again. Only the person at the page can type it.
+KEY_FETCH_JS = """
+async function keyFetch(url, opts = {}) {
+  const send = () => {
+    const key = sessionStorage.getItem('chronoscopeKey');
+    const headers = Object.assign({}, opts.headers || {}, key ? { 'X-API-Key': key } : {});
+    return fetch(url, Object.assign({}, opts, { headers }));
+  };
+  let res = await send();
+  if (res.status === 401) {
+    sessionStorage.removeItem('chronoscopeKey');
+    const key = (window.prompt('API key for this server (from CHRONOSCOPE_API_KEYS):') || '').trim();
+    if (key) { sessionStorage.setItem('chronoscopeKey', key); res = await send(); }
+  }
+  return res;
+}
+"""

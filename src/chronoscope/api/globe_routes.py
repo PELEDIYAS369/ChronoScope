@@ -5,10 +5,11 @@
 """
 ChronoScope AI — 3D Globe Routes
 """
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from fastapi.responses import HTMLResponse
 from src.chronoscope.api.dashboard_routes import get_controller, _sessions
 from datetime import datetime, timezone
+from src.chronoscope.api.security import KEY_FETCH_JS, verify_page_key
 
 globe_router = APIRouter()
 
@@ -16,7 +17,7 @@ globe_router = APIRouter()
 async def globe():
     return HTMLResponse(content=GLOBE_HTML)
 
-@globe_router.get("/globe/data", tags=["Globe"])
+@globe_router.get("/globe/data", tags=["Globe"], dependencies=[Depends(verify_page_key)])
 async def globe_data():
     controller = get_controller()
     aircraft = []
@@ -267,6 +268,7 @@ header {
 </div>
 
 <script>
+""" + KEY_FETCH_JS + """
 // ── Three.js from CDN ──────────────────────────────────────────────
 const script = document.createElement('script');
 script.src = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
@@ -623,7 +625,8 @@ function placeAssets(data) {
 // ── Load data ──────────────────────────────────────────────────────
 async function loadData() {
   try {
-    const res = await fetch('/globe/data');
+    const res = await keyFetch('/globe/data');
+    if (!res.ok) throw new Error('HTTP ' + res.status);
     globeData = await res.json();
     placeAssets(globeData);
   } catch(e) {

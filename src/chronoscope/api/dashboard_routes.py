@@ -12,7 +12,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 import structlog
 from datetime import datetime, timezone, timedelta
 from src.chronoscope.controller import ChronoScopeController
-from src.chronoscope.api.security import verify_api_key
+from src.chronoscope.api.security import KEY_FETCH_JS, verify_api_key, verify_page_key
 from src.chronoscope.ingestion.noaa_dscovr import NOAADscovrIngester
 from src.chronoscope.ingestion.ace import ACEIngester
 from src.chronoscope.ingestion.opensky import OpenSkyIngester
@@ -45,6 +45,7 @@ DASHBOARD_HEADER = "X-ChronoScope-Dashboard"
 
 # An ingest makes the server fetch outside feeds and store what comes back, so it needs
 # an API key like /api/v1. The page asks for the key once and keeps it for the tab.
+# Page data needs the key only when CHRONOSCOPE_PAGES_NEED_KEY is on.
 @dashboard_router.post("/dashboard/ingest/{source}", tags=["Dashboard"],
                        dependencies=[Depends(verify_api_key)])
 def dashboard_ingest(source: str, request: Request):
@@ -107,7 +108,7 @@ def dashboard_ingest(source: str, request: Request):
         logger.exception("dashboard_ingest_failed", source=source)
         return {"success": False, "error": str(e)}
 
-@dashboard_router.get("/dashboard/data", tags=["Dashboard"])
+@dashboard_router.get("/dashboard/data", tags=["Dashboard"], dependencies=[Depends(verify_page_key)])
 async def dashboard_data():
     global _sessions
     controller = get_controller()
@@ -201,7 +202,7 @@ async def world_map():
     return HTMLResponse(content=MAP_HTML)
 
 
-@dashboard_router.get("/map/data", tags=["Dashboard"])
+@dashboard_router.get("/map/data", tags=["Dashboard"], dependencies=[Depends(verify_page_key)])
 async def map_data():
     global _sessions
     controller = get_controller()
@@ -881,6 +882,7 @@ footer {
 </footer>
 
 <script>
+""" + KEY_FETCH_JS + """
 const loadedSources = new Set();
 let lastData = null;
 
@@ -919,16 +921,9 @@ async function ingest(source) {
   log(`Ingesting ${source.toUpperCase()}...`);
 
   try {
-    let key = sessionStorage.getItem('chronoscopeKey');
-    if (!key) {
-      key = (window.prompt('API key for this server (from CHRONOSCOPE_API_KEYS):') || '').trim();
-      if (!key) { btn.classList.remove('loading'); log(`✗ ${source}: an API key is needed`, 'err'); return; }
-      sessionStorage.setItem('chronoscopeKey', key);
-    }
-    const res = await fetch('/dashboard/ingest/' + source, {
-      method: 'POST', headers: { 'X-ChronoScope-Dashboard': '1', 'X-API-Key': key } });
+    const res = await keyFetch('/dashboard/ingest/' + source, {
+      method: 'POST', headers: { 'X-ChronoScope-Dashboard': '1' } });
     const d = await res.json();
-    if (res.status === 401 || res.status === 403) sessionStorage.removeItem('chronoscopeKey');
     if (!res.ok && d.detail) d.error = d.detail;
 
     if (d.success) {
@@ -949,7 +944,7 @@ async function ingest(source) {
 // ── Refresh dashboard ──────────────────────────────────────────────
 async function refresh() {
   try {
-    const res = await fetch('/dashboard/data');
+    const res = await keyFetch('/dashboard/data');
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const d = await res.json();
     lastData = d;
@@ -1297,6 +1292,7 @@ header {
 </div>
 
 <script>
+""" + KEY_FETCH_JS + """
 // ── Map init ───────────────────────────────────────────────────────
 const map = L.map('map', {
   center: [20, -30],
@@ -1577,7 +1573,8 @@ map.on('click', () => {
 async function refreshMap() {
   document.getElementById('refresh-btn').textContent = '⟳ LOADING';
   try {
-    const res = await fetch('/map/data');
+    const res = await keyFetch('/map/data');
+    if (!res.ok) throw new Error('HTTP ' + res.status);
     const d = await res.json();
     renderMap(d);
     document.getElementById('refresh-btn').textContent = '↺ REFRESH';

@@ -363,8 +363,9 @@ factor, not a finding). Its "stands out" levels were set on invented data (EXP-0
 A ready Grafana dashboard and an Open MCT plugin show the answers and the fleet table
 (`integrations/`); both were checked against real Grafana 12.3 and Open MCT 4.3.1 (EXP-023).
 `POST /dashboard/ingest/...` needs an API key (the dashboard asks for it once per tab).
-The `/dashboard`, `/map` and `/globe` pages and their read-only data endpoints are not
-behind the key yet, so run the server only on a trusted network. Cross-origin browser access is off unless
+The data behind the `/dashboard`, `/map` and `/globe` pages is open unless
+`CHRONOSCOPE_PAGES_NEED_KEY=1` is set; then the pages ask for the key too. Without it,
+run the server only on a trusted network. Cross-origin browser access is off unless
 `CHRONOSCOPE_CORS_ORIGINS` lists origins.
 
 ---
