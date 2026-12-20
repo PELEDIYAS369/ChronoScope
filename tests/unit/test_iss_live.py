@@ -366,11 +366,18 @@ def _fake_lightstreamer(refuse_unfiltered: bool = False, silent: bool = False, c
     mod = types.ModuleType("lightstreamer.client")
     log = {"subscriptions": [], "status": []}
 
-    class ClientListener:
-        pass
+    class ClientListener:   # like the library's: every callback does nothing unless overridden
+        def onStatusChange(self, status):
+            pass
+
+        def onServerError(self, code, message):
+            pass
 
     class SubscriptionListener:
-        pass
+        def __getattr__(self, name):
+            if name.startswith("on"):
+                return lambda *a: None
+            raise AttributeError(name)
 
     class Subscription:
         def __init__(self, mode, items, fields):
@@ -538,6 +545,19 @@ def test_record_hands_over_to_the_next_run(tmp_path, monkeypatch, silent, extra,
     summary = json.loads((tmp_path / "rec" / outputs["summary"]).read_text())
     assert summary["hand_over"] == ("started the next run" if handed else None)
     assert summary["feed_silent"] is silent
+
+
+@pytest.mark.parametrize("silent, code", [(False, 0), (True, 1)])
+def test_check_with_a_stand_in_client(monkeypatch, capsys, silent, code):
+    pkg, mod, log = _fake_lightstreamer(silent=silent)
+    monkeypatch.setitem(sys.modules, "lightstreamer", pkg)
+    monkeypatch.setitem(sys.modules, "lightstreamer.client", mod)
+    monkeypatch.setattr(iss_feed, "SETTLE_SECONDS", 0.05)
+    monkeypatch.setenv("GITHUB_OUTPUT", "")
+    assert iss_feed.main(["check", "--seconds", "0.3"]) == code
+    out = capsys.readouterr().out
+    assert "client: CONNECTED:WS-STREAMING" in out and "demo: subscribed" in out
+    assert "client: DISCONNECTED" not in out   # nothing printed from the client's threads at the end
 
 
 def test_finish_keeps_a_cut_off_recording(tmp_path):

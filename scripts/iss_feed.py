@@ -423,15 +423,22 @@ def cmd_check(args) -> int:
     counts: Counter[str] = Counter()
     first: dict[str, str] = {}
     lock = threading.Lock()
+    closing = threading.Event()
+
+    def say(text: str) -> None:
+        """Print from the client's threads, until the end: a print during shutdown can abort Python."""
+        if not closing.is_set():
+            print(text, flush=True)
+
     class Listen(SubscriptionListener):
         def __init__(self, tag):
             self.tag = tag
 
         def onSubscription(self):
-            print(f"  {self.tag}: subscribed", flush=True)
+            say(f"  {self.tag}: subscribed")
 
         def onSubscriptionError(self, code, message):
-            print(f"  {self.tag}: subscription refused: {code} {message}", flush=True)
+            say(f"  {self.tag}: subscription refused: {code} {message}")
 
         def onItemUpdate(self, update):
             with lock:
@@ -442,10 +449,10 @@ def cmd_check(args) -> int:
 
     class Status(ClientListener):
         def onStatusChange(self, status):
-            print(f"client: {status}", flush=True)
+            say(f"client: {status}")
 
         def onServerError(self, code, message):
-            print(f"client: server error {code} {message}", flush=True)
+            say(f"client: server error {code} {message}")
 
     def sub(items, fields, tag, freq=None):
         s = Subscription("MERGE", list(items), list(fields))
@@ -480,7 +487,9 @@ def cmd_check(args) -> int:
         with lock:
             notice(f"ISS feed check {tag}", f"{counts[tag]} updates in {args.seconds:.0f} s; first: "
                                             f"{first.get(tag, 'none')}")
+    closing.set()
     client.disconnect()
+    time.sleep(SETTLE_SECONDS)   # let the client's threads wind down before the interpreter does
     return 0 if counts["demo"] else 1
 
 
