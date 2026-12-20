@@ -411,7 +411,7 @@ for its chart.
 `CHRONOSCOPE_READ_TOKEN`). It shows whether `pilot watch` is running, the latest reports (click one for its
 ranked channels and the full report), and every channel's newest value, age and limits, with channels outside
 their limits listed first. Click a channel for its chart (limits and report times shown); **Mark a problem**
-asks for a report (needs the full token). It refreshes every 10 seconds and loads nothing from the internet.
+asks for a report, and each report has **Download evidence package**: the same sealed zip as `pilot package` (both need the full token). `pilot listen --open` opens the page in your browser. It refreshes every 10 seconds and loads nothing from the internet.
 
 In Grafana: Alerting, Contact points, Add, type **Webhook**, URL `http://localhost:8787/grafana`. Under the
 optional settings, Authorization header scheme `Bearer`, credentials your secret. Press Test: it marks a time.
