@@ -11,6 +11,97 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-032: Root cause and live alerts on the CATS simulated system (200 labelled faults, root cause channel given)
+
+**Date:** 2026-12-20
+**Status:** COMPLETE: Test B (live alerts) PASS, Test A (root cause ranking) FAIL. Plan pushed (c2bf912) before any
+code and before the data file was downloaded; each test run once.
+
+**Why:** EXP-031 failed, and SMAP/MSL and ESA Missions 1 to 3 are now all used. CATS is fresh, and unlike the others
+it names, for every fault, the channel where it first showed (the root cause). So it tests ranking and cause-finding,
+which no earlier test could check against a root cause label.
+
+**Data:** Controlled Anomalies Time Series v2 (Solenix, Zenodo record 8338435, CC BY 4.0): `data.parquet`
+(554,563,684 bytes, md5 824309369c26902aa520e4b5209977f7) and `metadata.csv` (md5 cb52d1d73bf4bb54ebbfb466b94618de).
+A simulated system, 5 million rows at 1 Hz: 4 commands, 3 external stimuli and 10 telemetry channels; the first
+1 million rows are nominal; 200 faults in the rest, no overlaps. Root causes are 7 of the telemetry channels (bed1,
+bed2, bfo1, bfo2, bso1, bso2, bso3); each fault also names one affected channel (cfo1, cso1 or ced1). Only the 10
+telemetry channels are used.
+
+**Test A, ranking (the pilot's `rank` as shipped):** all 5 million rows of the 10 telemetry channels go into a pilot
+store; no events are marked as known. For each fault, `rank(store, start, end, baseline_days=14)` ranks the 10
+channels (EXP-012's frozen method on 5-minute bins). Settings are the shipped ones; nothing is tuned.
+- Baseline B: rank channels by the largest |value - mean| / SD inside the fault, mean and SD from the first 1 million
+  rows (SD at least 1e-6).
+- Chance: 1 in 10 for the top channel.
+- Pass rule (both): (1) ChronoScope's top channel is the root cause more often than B's: 95% CI of the paired
+  difference in hit rate, resampling faults 10,000 times (seed 32), above 0; (2) the root cause is in ChronoScope's top 3
+  for at least half of the faults.
+- Always reported: top-1 and top-3 rates for root cause, and for root cause or affected channel, for both; by fault
+  category; how often ChronoScope flags the root cause at all (score >= 3.29); and, with no effect on the verdict,
+  ChronoScope's flagged channels ordered by their first unusual 5-minute bin (its "which moved first" hint).
+
+**Test B, live alerts (settings frozen from development on SMAP and MSL, nothing tuned on CATS):** after EXP-031,
+variants were tried on SMAP and MSL, both now development data (594 settings for the method, 59 for the threshold, all
+on those two). Frozen: the jump + envelope rarity (no shape score) at **T = 6.0**, against the threshold at **k = 7.0**,
+same jump (10 steps), envelope (250 steps), merging (10 steps) as EXP-031. Reference = each channel's first 1 million
+rows; the test is rows 1,000,000 to the end, run live (each step sees only the past). The system alerts when any of the
+10 channels does.
+- Pass rule (both): (1) the method's corrected F0.5 is above the threshold's: 95% CI of the difference, resampling
+  calendar days of the test part 10,000 times (seed 32), above 0; (2) the method finds at least half of the 200 faults.
+
+**Said in advance:**
+- CATS is simulated and noise-free, and its authors made its faults "obvious" (large spikes, oscillations). A simple
+  threshold may do very well, and a tie in Test B is likely.
+- ChronoScope's ranking was built to find affected channels, not root causes (EXP-012). Each fault's affected channel
+  is a controlled output that may move more than the root cause, so both rankings may point to it. A root cause hit rate
+  near the affected-channel rate would say ChronoScope finds where a fault shows, not where it starts.
+- The pilot ranks on 5-minute bins; CATS faults are short and spread from root cause to affected channel within
+  seconds to minutes, so the "which moved first" hint has coarse timing here.
+- A PASS on simulated data is a screening result. It would not replace a team's own labelled archive.
+
+**Procedure:** push this plan; download and check the files; write the code and unit tests on made-up data; run both
+tests once (each refuses to run if its output file exists); record the result, pass or fail.
+
+**Run notes:** `data.parquet` matched its md5. The first `rank` run stopped at its first fault with a time zone error
+in the test code (the store was built with zone-aware times; `pilot ingest` stores UTC without a zone). Nothing was
+scored or written; the store was rebuilt the way ingest does it and the test run once.
+
+**RESULT, Test B (live alerts), PASS:**
+
+| | Found (of 200) | False alerts | Corrected precision | Recall | F0.5 |
+|---|---|---|---|---|---|
+| ChronoScope (jump + envelope, T = 6) | 153 | 58 | 0.72 | 0.77 | 0.73 |
+| Threshold (k = 7) | 101 | 169 | 0.37 | 0.51 | 0.39 |
+
+95% CI of the F0.5 difference, resampling the 47 days: 0.29 to 0.39 (rule 1 met); 153 of 200 found (rule 2 met).
+Found by ChronoScope only: 55; by the threshold only: 3. Both alert on about 0.05% of unlabelled time.
+
+**RESULT, Test A (which channel caused it), FAIL:**
+
+| Share of 200 faults | Root cause ranked 1st | Root cause in top 3 | Root cause or affected 1st | Affected channel 1st |
+|---|---|---|---|---|
+| ChronoScope (`rank` as shipped) | 0.55 | 0.81 | 0.67 | 0.12 |
+| Baseline B (largest z inside the fault) | 0.69 | 0.85 | 0.70 | 0.01 |
+| ChronoScope's "which moved first" order (reported only) | 0.31 | 0.39 | 0.38 | 0.07 |
+
+Chance for the 1st place: 0.10. 95% CI of ChronoScope minus B for the root cause in 1st place: -0.21 to -0.06
+(rule 1 not met); root cause in top 3 for 81% (rule 2 met). ChronoScope flags the root cause (score >= 3.29) in 40% of
+faults. By category, ChronoScope ties or beats B only in categories 1, 7, 10, 12 and 13; both miss most of category 12
+(3 of 20).
+
+**What it means:**
+- **Live alerts:** frozen on two NASA spacecraft and run once on a system it had never seen, ChronoScope's jump +
+  envelope alerts found half again as many faults as an equally frozen threshold, with a third of its false alerts. This
+  is the first live detection test ChronoScope has passed. It is one simulated, noise-free system, so it is a
+  screening result, and the settings came from development after EXP-031 failed (said in the plan).
+- **Root cause:** ChronoScope's ranking puts the root cause first far above chance (55% against 10%) but below a plain
+  z-score inside the fault (69%). The ranking was built for long events on 5-minute bins with a window that starts 2 h
+  early; CATS faults last minutes, so the bins and the early window dilute them. Its "which moved first" order, on
+  5-minute bins, is worse than its score order. Ranking short faults needs finer bins than the shipped method uses.
+
+---
+
 ## EXP-031: Live one-channel alerts on NASA's SMAP and MSL telemetry, settings frozen on MSL, tested once on SMAP
 
 **Date:** 2026-12-20
