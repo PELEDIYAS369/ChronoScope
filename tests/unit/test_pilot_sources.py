@@ -390,3 +390,30 @@ def test_ingest_tells_when_windows_were_narrowed(tmp_path, monkeypatch):
     cfg, st, log = load_config(tmp_path / "c.yaml"), Store(tmp_path / "s", create=True), []
     assert so.ingest(cfg, st, session=Session(Resp(LIMIT), Resp(ROW), Resp(EMPTY)), log=log.append)["new"] == 1
     assert any("read 12-hour windows instead" in x for x in log)
+
+
+# -- Yamcs names that are not there ---------------------------------------------- #
+
+Y = {"url": "http://localhost:8090", "instance": "sim", "parameters": ["/YSS/SIMULATOR/BatteryVolt1"]}
+NOT_FOUND = Resp({"code": 404, "type": "NotFoundException", "msg": "No parameter named '/YSS/SIMULATOR/BatteryVolt1'"},
+                 404)
+INSTANCES = Resp({"instances": [{"name": "simulator"}, {"name": "sim"}]})
+
+
+def test_a_misspelt_yamcs_parameter_is_named_with_the_closest():
+    params = Resp({"parameters": [{"qualifiedName": "/YSS/SIMULATOR/BatteryVoltage1"},
+                                  {"qualifiedName": "/YSS/SIMULATOR/BatteryTemperature1"}]})
+    s = Session(NOT_FOUND, INSTANCES, params)
+    with pytest.raises(PilotError) as e:
+        list(so.fetch_yamcs(Y, A, B, s))
+    assert str(e.value) == ("Yamcs instance sim has no parameter /YSS/SIMULATOR/BatteryVolt1 (did you mean "
+                            "/YSS/SIMULATOR/BatteryVoltage1?)")
+    assert s.calls[2][1] == "http://localhost:8090/api/mdb/sim/parameters"
+    assert s.calls[2][2]["params"]["system"] == "/YSS/SIMULATOR"
+
+
+def test_a_missing_yamcs_instance_is_named_with_the_ones_there():
+    s = Session(Resp({"code": 404, "msg": "No instance named 'sm'"}, 404), INSTANCES)
+    with pytest.raises(PilotError) as e:
+        list(so.fetch_yamcs({**Y, "instance": "sm"}, A, B, s))
+    assert str(e.value) == "Yamcs at localhost:8090 has no instance sm (it has: sim, simulator; did you mean sim?)"

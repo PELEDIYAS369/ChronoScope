@@ -364,6 +364,11 @@ def yamcs(login=False):
     names = [n for n in names if n.startswith("/YSS/SIMULATOR/")]
     say(inst, len(names), names[:5])
     src = {"type": "yamcs", "url": base, "instance": inst, "parameters": names[:60], "alarms": "WATCH", **creds}
+    now = so.now()
+    refused(lambda: list(so.fetch_yamcs({**src, "parameters": [names[0][:-2]]}, now, now)),
+            f"has no parameter {names[0][:-2]} \\(did you mean /YSS/SIMULATOR/")
+    refused(lambda: list(so.fetch_yamcs({**src, "instance": inst + "x"}, now, now)),
+            f"has no instance {inst}x \\(it has: .*did you mean {inst}\\?\\)")
     start = pd.Timestamp.now("UTC").tz_localize(None) - pd.Timedelta(hours=1)
 
     def got():

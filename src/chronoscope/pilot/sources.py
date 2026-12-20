@@ -431,6 +431,27 @@ def yamcs_value(v: dict):
     return float(x) if isinstance(x, str) and kind in ("UINT64", "SINT64") else x
 
 
+def _yamcs_missing(session, base: str, src: dict, name: str, auth: dict) -> PilotError:
+    """A 404: the instance is not on the server, or the parameter not in its database (with the closest name)."""
+    inst = str(src["instance"])
+    try:
+        there = [str(i["name"]) for i in _json(_call(session, "GET", f"{base}/api/instances", **auth)).get("instances", [])]
+    except PilotError:
+        there = None
+    if there is not None and inst not in there:
+        return PilotError(_missing(f"Yamcs at {_host(base)}", "instance", inst, there))
+    path = name.strip("/")
+    system = "/" + path.rsplit("/", 1)[0] if "/" in path else "/"
+    try:
+        data = _json(_call(session, "GET", f"{base}/api/mdb/{quote(inst, safe='')}/parameters",
+                           params={"system": system, "limit": 1000}, **auth))
+        names = [str(p["qualifiedName"]) for p in data.get("parameters", [])]
+    except PilotError:
+        names = []
+    close = difflib.get_close_matches(name, names, n=1, cutoff=0.6)
+    return PilotError(f"Yamcs instance {inst} has no parameter {name}" + (f" (did you mean {close[0]}?)" if close else ""))
+
+
 def fetch_yamcs(src: dict, start: pd.Timestamp, stop: pd.Timestamp, session=None) -> Iterator[Batch]:
     session, base = _session(session), str(src["url"]).rstrip("/")
     if not isinstance(src["parameters"], list) or not src["parameters"]:
@@ -441,7 +462,12 @@ def fetch_yamcs(src: dict, start: pd.Timestamp, stop: pd.Timestamp, session=None
         params = {"start": _iso(start), "stop": _iso(stop), "order": "asc", "limit": 1000}
         seen: set[str] = set()
         while True:
-            data = _json(_call(session, "GET", url, params=params, **auth))
+            try:
+                data = _json(_call(session, "GET", url, params=params, **auth))
+            except HttpError as e:
+                if e.status == 404:
+                    raise _yamcs_missing(session, base, src, name, auth) from None
+                raise
             rows = [(p["generationTime"], yamcs_value(p.get("engValue") or {})) for p in data.get("parameter", [])
                     if p.get("acquisitionStatus") not in ("INVALID", "NOT_RECEIVED") and "generationTime" in p]
             rows = [r for r in rows if r[1] is not None]
