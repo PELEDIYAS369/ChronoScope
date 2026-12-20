@@ -79,6 +79,18 @@ contextual); how many steps before or after the labelled start the first alert c
 **Procedure:** push this plan; write the code and its unit tests; tune on MSL; push the freeze record; then run SMAP
 once (the test refuses to run if its output file exists) and record the result, pass or fail.
 
+**FREEZE RECORD, 2026-12-20 (SMAP not scored yet):** `src/chronoscope/spacecraft/nasa_smap.py`. Data checked by
+`fetch`: label file SHA-256 `057ce2d6c8875982bf4e5404aefea14efdcbce413d80826d2b737c95b59b7539`; digest of the 162
+arrays' SHA-256s `38c908deece892d02726f8d7d3841e1d1dac5f574aad40bec37c84a95a75ecde`. 140 settings tried on MSL
+(81 for M, 59 for B), nothing else. Frozen: **M with S = 25 steps, T = 8.0**; **B with k = 6.0**.
+
+MSL (tuned on, so optimistic): M found 27 of 36 anomalies with 21 false alerts (corrected precision 0.47,
+F0.5 0.51); B found 19 of 36 with 22 false alerts (precision 0.41, F0.5 0.43).
+
+Said openly: M's best T is the top of the planned grid. F0.5 is flat from 7.5 to 8.0 (27 found, 21 false at both,
+for S = 25), and the grid was not widened after seeing this. Alerts cover about 16% of MSL's unlabelled test time for
+M and 11% for B, mostly long stretches where a test array sits outside its train range.
+
 ---
 
 ## EXP-030: The pilot kit on 11 days of real ISS telemetry recorded by others
