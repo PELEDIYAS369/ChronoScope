@@ -1,0 +1,13 @@
+# Mapping file for an older recording of NASA's ISS Live feed made by others: one value a minute on 165 columns,
+# 2025-08-06 09:01 to 2025-08-17 15:47 UTC (docs/ISS_LIVE_DATA.md). Get it first (from the repository's folder):
+#   python scripts/iss_feed.py archive --out examples/pilot/iss_archive/2025-08.csv.gz
+name: ISS (older recording by others, August 2025)
+source:
+  type: csv
+  path: iss_archive/*.csv.gz     # next to this file
+  layout: long
+  time_column: time_utc
+  channel_column: channel
+  value_column: value
+channels:
+  include: ["*"]

@@ -207,6 +207,39 @@ def test_merge_command_writes_a_file_pilot_can_read(tmp_path):
     assert dropped == 0 and list(channels) == ["S0000004"] and channels["S0000004"].iloc[0] == "10.5"
 
 
+def test_archive_rows_name_the_columns_after_the_file():
+    one = "1754470860,485727.0625\n1754470920,undefined\nnot a time,1\n"
+    assert list(iss_live.archive_rows("spacecraft_state/total_mass.csv", one)) == [
+        ("2025-08-06T09:01:00.000Z", "total_mass", "485727.0625")]
+    four = "1754470860,6601,undefined,6600, 6599\n"
+    assert list(iss_live.archive_rows("control_moment_gyroscopes/cmg_wheel_speed.csv", four)) == [
+        ("2025-08-06T09:01:00.000Z", "cmg_wheel_speed_1", "6601"),
+        ("2025-08-06T09:01:00.000Z", "cmg_wheel_speed_3", "6600"),
+        ("2025-08-06T09:01:00.000Z", "cmg_wheel_speed_4", "6599")]
+    assert len(iss_live.ARCHIVE_FILES) == 41 and len(set(iss_live.ARCHIVE_FILES)) == 41
+
+
+def test_archive_writes_one_file_that_the_pilot_kit_ingests(tmp_path, monkeypatch):
+    texts = {"spacecraft_state/total_mass.csv": "1754470860,485727.0625\n1754470920,472008.34375\n",
+             "control_moment_gyroscopes/cmg_wheel_speed.csv": "1754470860,6601,6600\n"}
+    urls = []
+    monkeypatch.setattr(iss_live, "ARCHIVE_FILES", tuple(texts))
+    monkeypatch.setattr(iss_feed, "_fetch_text", lambda url: urls.append(url) or texts[url.split("/abc1234/", 1)[1]])
+    out = tmp_path / "iss_archive" / "2025-08.csv.gz"
+    assert iss_feed.main(["archive", "--out", str(out), "--commit", "abc1234"]) == 0
+    assert urls[0] == ("https://raw.githubusercontent.com/iss-dashboard/ISS-Telemetry-Data/abc1234/"
+                       "spacecraft_state/total_mass.csv")
+
+    from src.chronoscope.pilot.config import load_config
+    from src.chronoscope.pilot.sources import ingest
+    from src.chronoscope.pilot.store import Store
+    (tmp_path / "iss_archive.yaml").write_text(
+        (ROOT / "examples" / "pilot" / "iss_archive.yaml").read_text(encoding="utf-8"), encoding="utf-8")
+    store = Store(tmp_path / "store", create=True)
+    ingest(load_config(tmp_path / "iss_archive.yaml"), store, log=lambda *_: None)
+    assert sorted(store.channels) == ["cmg_wheel_speed_1", "cmg_wheel_speed_2", "total_mass"]
+
+
 @pytest.mark.parametrize("token", [None, "secret"])
 def test_get_reads_the_monthly_releases_and_the_draft_month_with_a_token(tmp_path, monkeypatch, token):
     def rec(start, end):
@@ -333,11 +366,18 @@ def _fake_lightstreamer(refuse_unfiltered: bool = False, silent: bool = False, c
     mod = types.ModuleType("lightstreamer.client")
     log = {"subscriptions": [], "status": []}
 
-    class ClientListener:
-        pass
+    class ClientListener:   # like the library's: every callback does nothing unless overridden
+        def onStatusChange(self, status):
+            pass
+
+        def onServerError(self, code, message):
+            pass
 
     class SubscriptionListener:
-        pass
+        def __getattr__(self, name):
+            if name.startswith("on"):
+                return lambda *a: None
+            raise AttributeError(name)
 
     class Subscription:
         def __init__(self, mode, items, fields):
@@ -505,6 +545,19 @@ def test_record_hands_over_to_the_next_run(tmp_path, monkeypatch, silent, extra,
     summary = json.loads((tmp_path / "rec" / outputs["summary"]).read_text())
     assert summary["hand_over"] == ("started the next run" if handed else None)
     assert summary["feed_silent"] is silent
+
+
+@pytest.mark.parametrize("silent, code", [(False, 0), (True, 1)])
+def test_check_with_a_stand_in_client(monkeypatch, capsys, silent, code):
+    pkg, mod, log = _fake_lightstreamer(silent=silent)
+    monkeypatch.setitem(sys.modules, "lightstreamer", pkg)
+    monkeypatch.setitem(sys.modules, "lightstreamer.client", mod)
+    monkeypatch.setattr(iss_feed, "SETTLE_SECONDS", 0.05)
+    monkeypatch.setenv("GITHUB_OUTPUT", "")
+    assert iss_feed.main(["check", "--seconds", "0.3"]) == code
+    out = capsys.readouterr().out
+    assert "client: CONNECTED:WS-STREAMING" in out and "demo: subscribed" in out
+    assert "client: DISCONNECTED" not in out   # nothing printed from the client's threads at the end
 
 
 def test_finish_keeps_a_cut_off_recording(tmp_path):
