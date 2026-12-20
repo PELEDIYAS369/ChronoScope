@@ -171,3 +171,18 @@ def test_lines_are_read_again_when_storing_them_failed(tmp_path, monkeypatch):
     assert st.meta["tails"] == before
     monkeypatch.setattr(Store, "append", real)
     assert ingest(cfg, st, log=lambda *_: None)["new"] == 6 and len(st.load("a")[1]) == 8
+
+
+def test_a_compressed_file_is_read_whole(tmp_path):
+    import gzip
+
+    (tmp_path / "sat.yaml").write_text("source: {type: csv, path: t.csv.gz, time_column: time}\n", encoding="utf-8")
+    cfg, f = load_config(tmp_path / "sat.yaml"), tmp_path / "t.csv.gz"
+    with gzip.open(f, "wt", encoding="utf-8", newline="") as g:
+        g.write("time,a,b\n" + _lines(0, 5))
+    batch, bad, tail, only_new = read_csv_new(f, cfg, None)
+    assert bad == 0 and tail is None and not only_new
+    assert sorted(batch) == ["a", "b"] and len(batch["a"]) == 5
+    store = Store(tmp_path / "store", create=True)
+    ingest(cfg, store, log=lambda *_: None)
+    assert sorted(store.channels) == ["a", "b"]

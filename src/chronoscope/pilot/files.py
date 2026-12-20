@@ -24,6 +24,7 @@ MISSING = ["", "nan", "NaN", "null", "NULL"]
 _UNIX = {"unix_s": 1e9, "unix_ms": 1e6, "unix_us": 1e3, "unix_ns": 1.0}
 _OFFSET = r"(?:[zZ]|[+-]\d{2}:?\d{2})$"
 BLOCK = 1 << 22  # bytes hashed at a time
+COMPRESSED = (".gz", ".bz2", ".xz", ".zip", ".zst")  # pandas reads these by their name, as one whole file
 
 
 def parse_times(values: pd.Series, fmt: str | None = None, timezone: str = "UTC") -> pd.DatetimeIndex:
@@ -132,7 +133,8 @@ def read_csv_new(path: str | Path, cfg: PilotConfig,
     line break), a SHA-256 of those bytes and the reading settings. When the file still starts with exactly
     those bytes and the settings are the same, only the lines after them are read. Otherwise (the file was
     rewritten, cut short or edited anywhere; the mapping file changed how to read it or which channels to
-    keep; the new lines cannot be read on their own) the whole file is read, as for a new file.
+    keep; the new lines cannot be read on their own) the whole file is read, as for a new file. A compressed
+    file (``COMPRESSED``, for example .csv.gz) is always read whole.
 
     A last line without a line break may still be being written: it is read again next time (a sample read
     again replaces itself), and left out until then if its time cannot be read.
@@ -141,6 +143,9 @@ def read_csv_new(path: str | Path, cfg: PilotConfig,
     the file's header is not complete yet) and whether only new lines were read.
     """
     path, settings = Path(path), _settings(cfg)
+    if path.suffix.lower() in COMPRESSED:  # its bytes are not lines: read it whole, by name, every time it changes
+        batch, bad = read_file(path, cfg)
+        return batch, bad, None, False
     with open(path, "rb") as f:
         size = os.fstat(f.fileno()).st_size
         if tail and tail.get("settings") == settings and 0 < tail["offset"] <= size and tail["head"] <= tail["offset"]:
