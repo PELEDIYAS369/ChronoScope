@@ -1,12 +1,13 @@
 """
-Real InfluxDB, Grafana, Yamcs, TimescaleDB, Kafka and MQTT servers against the pilot readers and alarm hookups.
-Started by .github/workflows/pilot.yml; pytest does not collect it. Needs: InfluxDB 2 over HTTPS on :8086 (or
-InfluxDB 1.8 with logins, influx1), Grafana on :3000, Yamcs's example simulation on :8090 (yamcs-login: with
-tests/live/servers/yamcs), TimescaleDB on :5432 with TLS and tests/live/servers/pg_hba.conf, Kafka with
-tests/live/servers/kafka.properties, Mosquitto with tests/live/servers/mosquitto.conf. Certificates: tests/certs.py
-in CERTS (default /tmp/certs). The passwords are throwaway ones for those containers.
+Real InfluxDB, Grafana, Yamcs, TimescaleDB, Kafka, MQTT and mail servers against the pilot readers, alarm hookups
+and 'pilot try'. Started by .github/workflows/pilot.yml; pytest does not collect it. Needs: InfluxDB 2 over HTTPS
+on :8086 (or InfluxDB 1.8 with logins, influx1), Grafana on :3000, Yamcs's example simulation on :8090
+(yamcs-login: with tests/live/servers/yamcs), TimescaleDB on :5432 with TLS and tests/live/servers/pg_hba.conf,
+Kafka with tests/live/servers/kafka.properties, Mosquitto with tests/live/servers/mosquitto.conf, Mailpit on :1025
+(SMTP, STARTTLS required, a login) and :8025 (its API). Certificates: tests/certs.py in CERTS (default
+/tmp/certs). The passwords are throwaway ones for those containers.
 
-    python tests/live/check_servers.py influx|influx1|grafana|yamcs|yamcs-login|timescale|kafka|mqtt|dashboard|openmct
+    python tests/live/check_servers.py influx|influx1|grafana|yamcs|yamcs-login|timescale|kafka|mqtt|email|dashboard|openmct
 
 dashboard: Grafana 12 with the Infinity plugin and integrations/grafana provisioned (see pilot.yml), started with
 CHRONOSCOPE_URL=http://127.0.0.1:8787 and CHRONOSCOPE_READ_TOKEN=live-test-read-token.
@@ -71,6 +72,20 @@ def refused(what, pattern):
     raise AssertionError(f"not refused (expected {pattern!r})")
 
 
+def tried(path, *more, code=0):
+    """'pilot try' on a mapping file, as a team would run it first; returns what it printed."""
+    import contextlib
+    import io
+
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        got = main(["try", "--config", str(path), *more])
+    out = buf.getvalue()
+    say("pilot try:", out)
+    assert got == code, out
+    return out
+
+
 def influx():
     """InfluxDB 2 over HTTPS, its certificate signed by the team's own authority (source.ca_file)."""
     os.environ["TOK"] = "live-test-token"
@@ -99,6 +114,8 @@ def influx():
     from src.chronoscope.pilot.ranking import rank
     top = [x.channel for x in rank(st, at).ranked[:2]]
     assert set(top) == {"eps.volt", "obc.mode"}, top
+    out = tried(cfg)
+    assert "OK    source    InfluxDB at https://localhost:8086" in out and "of 5 channels" in out
     src = {"url": "https://localhost:8086", "org": "o", "bucket": "b", "measurements": ["eps"], "token_env": "TOK"}
     a, b = idx[-2], idx[-1]
     refused(lambda: list(so.fetch_influxdb(src, a, b)), r"not trusted .*set source\.ca_file")
@@ -111,7 +128,9 @@ def influx():
 def influx1():
     """InfluxDB 1.8 with logins on: ChronoScope reads as a user that may only read."""
     base, admin = "http://localhost:8086", ("admin", "live-test-admin-password")
-    wait(lambda: requests.get(f"{base}/ping", timeout=5).status_code == 204)
+    # The image first runs a set-up server on 127.0.0.1:8086 only (users, database), then stops it and starts the
+    # real one on every address: a write in between is refused. Only the real one answers on 127.0.0.2.
+    wait(lambda: requests.get("http://127.0.0.2:8086/ping", timeout=5).status_code == 204)
     wait(lambda: requests.get(f"{base}/query", params={"q": "SHOW DATABASES"}, auth=admin, timeout=5).json()
          ["results"][0]["series"][0]["values"])
     idx, at, rows = _sample_data()
@@ -130,6 +149,7 @@ def influx1():
                    f"start: '{idx[0].isoformat()}', chunk_days: 7}}\n")
     assert main(["ingest", "--store", str(TMP / "i1"), "--config", str(cfg)]) == 0
     _check_store(TMP / "i1", at, len(idx), ("eps.volt.SAT1", "eps.temp.SAT1", "obc.mode.SAT1"))
+    assert "of 3 channels" in tried(cfg)
     src = {"url": base, "version": 1, "database": "sat", "measurements": ["eps"], "user_env": "INFLUX_USER",
            "password_env": "INFLUX_PASSWORD"}
     os.environ["INFLUX_PASSWORD"] = "not-the-password"
@@ -234,6 +254,14 @@ def answer_loop(api, login, token):
         assert "c2" in notes[0]["text"]
         a = requests.get("http://localhost:8787/answers", headers={"Authorization": f"Bearer {token}"}, timeout=10)
         assert a.json()["answers"][0]["top"][0]["channel"] in ("c2", "mode")
+        # pilot try --send-test: a signed test message to the webhook, an annotation tagged "test" in Grafana
+        tried(d / "sat.yaml", "--send-test")
+        hook = wait(lambda: [g for g in got if g[1].get("status") == "test"], 30)
+        assert hook[0][2]["X-ChronoScope-Signature"].startswith("sha256=") and hook[0][1]["top"] == []
+        notes = wait(lambda: requests.get(f"{api}/api/annotations", params={"tags": "test"}, auth=login,
+                                          timeout=10).json(), 30)
+        say("test annotation:", notes[0]["tags"], notes[0]["text"][:200])
+        assert notes[0]["text"].startswith("ChronoScope test") and "chronoscope" in notes[0]["tags"]
     finally:
         listener.terminate()
         watcher.terminate()
@@ -290,6 +318,17 @@ def yamcs(login=False):
                                                auth=admin, timeout=10).json().get("events", [])], 60)
     say("Yamcs event:", json.dumps(ev[0])[:400])
     assert "BatteryVoltage2" in ev[0]["message"]
+    # pilot try: a sample of the same parameters, and a test event that does not look like an alarm
+    path = TMP / "y-try.json"
+    path.write_text(json.dumps({"name": "Live", "notify": [{"type": "yamcs", "url": base, "instance": inst, **creds}],
+                                "source": {"type": "yamcs", "url": base, "instance": inst, "parameters": list(n)[:8],
+                                           "start": start.isoformat(), **creds}}))
+    assert f"OK    source    Yamcs at {base}, instance {inst}" in tried(path, "--send-test")
+    test = wait(lambda: [e for e in requests.get(f"{base}/api/archive/{inst}/events", params={"source": "ChronoScope"},
+                                                 auth=admin, timeout=10).json().get("events", [])
+                         if e["message"].startswith("ChronoScope test")], 60)
+    say("test event:", json.dumps(test[0])[:400])
+    assert test[0]["severity"] == "INFO", test[0]
     if login:
         one = {**src, "parameters": names[:1]}
         refused(lambda: list(so.fetch_yamcs({k: v for k, v in one.items() if k not in creds}, start, so.now())),
@@ -379,6 +418,8 @@ def timescale():
                                      "tls": True, "ca_file": CA, **login})
         assert main(["ingest", "--store", str(TMP / f"pg-{who}"), "--config", str(path)]) == 0
         _check_store(TMP / f"pg-{who}", at, len(idx))
+    out = tried(path)  # the client certificate's mapping file
+    assert "OK    source    PostgreSQL table hk on localhost" in out and "of 3 channels" in out
     db = {"host": "localhost", "database": "postgres"}
     c = _connect_postgres({**db, "user": "chronoscope", "tls": True, "ca_file": CA, **CLIENT})
     seen = c.run("SELECT ssl, version, client_dn FROM pg_stat_ssl WHERE pid = pg_backend_pid()")
@@ -452,13 +493,23 @@ def kafka():
     os.environ.update(KAFKA_USER="reader", KAFKA_PASSWORD="live-test-read-password")
     scram = {"servers": ["localhost:9093"], "user_env": "KAFKA_USER", "password_env": "KAFKA_PASSWORD"}
     mtls = {"servers": ["localhost:9095"], **CLIENT}
+    paths = {}
     for name, login in (("scram", scram), ("mtls", mtls)):
-        _, path = _cfg(f"k-{name}", {"type": "kafka", "topics": ["sat1.hk"], "group": name, "idle_seconds": 10,
-                                     "tls": True, "ca_file": CA, **login})
-        assert main(["ingest", "--store", str(TMP / f"k-{name}"), "--config", str(path)]) == 0
+        _, paths[name] = _cfg(f"k-{name}", {"type": "kafka", "topics": ["sat1.hk"], "group": name, "idle_seconds": 10,
+                                            "tls": True, "ca_file": CA, **login})
+        assert main(["ingest", "--store", str(TMP / f"k-{name}"), "--config", str(paths[name])]) == 0
         st = Store(TMP / f"k-{name}")
         say(name, {c: len(st.load(c)[1]) for c in st.channels})
         assert len(st.load("volt")[1]) == len(idx) + 1 and len(st.load("mode")[1]) == len(idx)
+    # pilot try reads the last messages without the consumer group: the next import still gets all that is new
+    for i in range(5):
+        prod.send("sat1.hk", json.dumps({"time": (idx[-1] + pd.Timedelta(minutes=10 + i)).isoformat() + "Z",
+                                         "volt": 7.5}).encode())
+    prod.flush()
+    out = tried(paths["scram"])
+    assert "OK    source    Kafka topic sat1.hk (" in out and "nothing is committed" in out, out
+    got = run(load_config(paths["scram"]), Store(TMP / "k-scram"), log=say)
+    assert got["new"] == 5, got
     from src.chronoscope.pilot.streams import KafkaStream
 
     def connect(name, **source):
@@ -501,6 +552,23 @@ def mqtt():
     n = len(Store(TMP / "m").load("sat1/eps/volt")[1])
     say("after the second round:", n)
     assert n == len(idx) + 100, n
+    # pilot try listens with its own client and a clean session: what waits for cs-live stays queued for it
+    from src.chronoscope.pilot import streams as sm
+
+    for s in sm._MQTT.values():  # cs-live goes away, as between two runs
+        s.close()
+    sm._MQTT.clear()
+    stamp = (idx[-1] + pd.Timedelta(hours=2)).isoformat() + "Z"
+    pub.publish("sat1/beacon", json.dumps({"time": stamp, "up": 1}), qos=1, retain=True).wait_for_publish(10)
+    for i in range(1, 51):
+        pub.publish("sat1/eps", json.dumps({"time": (idx[-1] + pd.Timedelta(hours=3, minutes=i)).isoformat() + "Z",
+                                            "volt": 7}), qos=1).wait_for_publish(10)
+    out = tried(cfg, "--seconds", "5")
+    assert "OK    source    MQTT broker localhost, topics sat1/#: 1 message in 5 s" in out, out
+    assert main(["ingest", "--store", str(TMP / "m"), "--config", str(cfg)]) == 0
+    st = Store(TMP / "m")
+    say("after pilot try and a third round:", {c: len(st.load(c)[1]) for c in st.channels})
+    assert len(st.load("sat1/eps/volt")[1]) == len(idx) + 150 and len(st.load("sat1/beacon/up")[1]) == 1
     # TLS: user name and password on 8883, client certificate on 8884 (tests/live/servers/mosquitto.conf)
     from src.chronoscope.pilot.streams import MqttStream
 
@@ -528,6 +596,55 @@ def mqtt():
     refused(lambda: stream("m-name", **password, ca_file=CA, host="127.0.0.2"), "certificate is for another name")
     os.environ["MQTT_PASSWORD"] = "not-the-password"
     refused(lambda: stream("m-wrong", **password, ca_file=CA), "did not accept the connection")
+
+
+def email():
+    """E-mail through a real SMTP server (Mailpit): STARTTLS required, a login, the team's own authority."""
+    from src.chronoscope.pilot import notify as nt
+    from src.chronoscope.pilot.config import load_config
+    from src.chronoscope.pilot.ranking import rank
+    from src.chronoscope.pilot.report import write_report
+
+    api = "http://localhost:8025/api/v1"
+    wait(lambda: requests.get(f"{api}/messages", timeout=5).json()["messages"] is not None)
+    os.environ.update(MAIL_USER="chronoscope", MAIL_PASSWORD="live-test-mail-password")
+    target = {"type": "email", "host": "localhost", "port": 1025, "from": "chronoscope@example.org",
+              "to": ["ops@example.org"], "user_env": "MAIL_USER", "password_env": "MAIL_PASSWORD", "ca_file": CA}
+    idx, at, rows = _sample_data()
+    d = TMP / "mail"
+    d.mkdir()
+    pd.DataFrame(rows, columns=["time", "volt", "temp", "mode"]).to_csv(d / "hk.csv", index=False)
+    path = d / "sat.json"
+    path.write_text(json.dumps({"name": "MailSat", "source": {"type": "csv", "path": "hk.csv", "time_column": "time"},
+                                "notify": [target]}))
+
+    def inbox():
+        return requests.get(f"{api}/messages", timeout=10).json()["messages"]
+    # a test message first, as a team would send one before going live
+    tried(path, "--send-test")
+    m = wait(inbox, 30)[0]
+    say("test message:", json.dumps(m)[:600])
+    assert m["Subject"] == "ChronoScope test: answers about MailSat anomalies will arrive here", m
+    assert m["Username"] == "chronoscope" and m["To"][0]["Address"] == "ops@example.org" and m["Attachments"] == 0
+    # a real answer with its report attached, through the queue that 'pilot watch' sends from
+    assert main(["ingest", "--store", str(d / "s"), "--config", str(path)]) == 0
+    st, cfg = Store(d / "s"), load_config(path)
+    r = rank(st, at)
+    _, page = write_report(st, r, d / "reports")
+    nt.enqueue(st, cfg.notify, nt.answer(st, r, page), log=say)
+    assert nt.deliver(st, cfg.notify, log=say) == 1
+    m = wait(lambda: [x for x in inbox() if "Look first at" in x["Subject"]], 30)[0]
+    full = requests.get(f"{api}/message/{m['ID']}", timeout=10).json()
+    say("answer:", full["Subject"], [a["FileName"] for a in full["Attachments"]], full["Username"])
+    assert "volt" in full["Subject"] and "mode" in full["Subject"] and nt.CAVEAT in full["Text"]
+    assert [a["FileName"] for a in full["Attachments"]] == [page.name]
+    # refusals, explained
+    test = nt.test_answer("MailSat")
+    refused(lambda: nt.send_email({k: v for k, v in target.items() if k != "ca_file"}, test),
+            r"not trusted .*set notify email\.ca_file")
+    os.environ["MAIL_PASSWORD"] = "not-the-password"
+    refused(lambda: nt.send_email(target, test), "refused the login .*MAIL_USER and MAIL_PASSWORD")
+    assert "notify[0]" in tried(path, "--send-test", code=1)
 
 
 def _fleet_sats(root, n=3, hit=(0, 1)):
@@ -674,7 +791,7 @@ if __name__ == "__main__":
     try:
         {"influx": influx, "influx1": influx1, "grafana": grafana, "yamcs": yamcs,
          "yamcs-login": lambda: yamcs(login=True), "timescale": timescale, "kafka": kafka, "mqtt": mqtt,
-         "dashboard": dashboard, "openmct": openmct}[sys.argv[1]]()
+         "email": email, "dashboard": dashboard, "openmct": openmct}[sys.argv[1]]()
         say("OK")
     except BaseException:
         say(traceback.format_exc(), level="error")

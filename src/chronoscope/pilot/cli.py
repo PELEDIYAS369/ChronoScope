@@ -1,6 +1,7 @@
 """
 Pilot command line. Start with docs/PILOT_QUICKSTART.md.
 
+    python -m src.chronoscope.cli pilot try    --config sat.yaml --send-test
     python -m src.chronoscope.cli pilot ingest --config sat.yaml --store sat_store
     python -m src.chronoscope.cli pilot check  --store sat_store
     python -m src.chronoscope.cli pilot report --store sat_store --time 2026-03-01T12:00:00Z
@@ -80,6 +81,16 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--max-data-age", help="Also count it as not OK when the newest sample is older than this, "
                                           "e.g. 3h, 90min or 2d.")
     s.add_argument("--json", action="store_true", help="Print the status as JSON.")
+    text = ("Try a mapping file before the first import: read a sample of the data, compare its channels with the "
+            "mapping file, and check the alert targets. Nothing is stored.")
+    s = sub.add_parser("try", help=text, description=text)
+    s.add_argument("--config", required=True, type=Path, help="Mapping file (YAML or JSON).")
+    s.add_argument("--hours", type=float, default=24, help="Databases: hours of data to read (default 24).")
+    s.add_argument("--until", help="Databases: end of those hours (default: now), e.g. 2026-03-01T00:00:00Z.")
+    s.add_argument("--seconds", type=float, default=20, help="Kafka and MQTT: how long to wait for messages "
+                                                             "(default 20).")
+    s.add_argument("--send-test", action="store_true", help="Send a test message to each alert target (notify).")
+    s.add_argument("--json", type=Path, help="Also write the findings and the channels found to this file.")
     text = "One page for several satellites: which ones have unusual channels, now or at a given time."
     s = sub.add_parser("fleet", help=text, description=text)
     s.add_argument("--stores", required=True, nargs="+", type=Path,
@@ -187,6 +198,18 @@ def _run(args: argparse.Namespace) -> int | None:
     if args.cmd == "fleet":
         _fleet(args)
         return
+    if args.cmd == "try":
+        from src.chronoscope.pilot.trial import run
+
+        cfg = load_config(args.config)
+        print(f"Trying {args.config.name} ({cfg.name}). Nothing is stored.")
+        t = run(cfg, hours=args.hours, until=args.until, seconds=args.seconds, send_test=args.send_test)
+        for f in t.findings:
+            print(f"{f.level.upper():<5} {f.what:<9} {f.text}")
+        if args.json:
+            args.json.write_text(json.dumps(t.as_json(), indent=1), encoding="utf-8")
+        print(t.verdict())
+        return 1 if t.failed else 0
     if args.cmd == "key":
         from src.chronoscope.pilot.incident import write_key
 

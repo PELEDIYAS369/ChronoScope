@@ -123,6 +123,32 @@ def test_email(tmp_path, monkeypatch):
                        "password_env": "PW"}, _answer(), smtp=s)
 
 
+def test_email_login_refused_says_so(monkeypatch):
+    import smtplib
+
+    monkeypatch.setenv("SMTP_U", "ops")
+    monkeypatch.setenv("SMTP_PW", "wrong")
+
+    class Smtp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            pass
+
+        def starttls(self, context):
+            pass
+
+        def login(self, u, p):
+            raise smtplib.SMTPAuthenticationError(535, b"5.7.8 Authentication credentials invalid")
+    with pytest.raises(PilotError) as e:
+        nt.send_email({"type": "email", "host": "smtp.example.org", "from": "a@x", "to": ["b@x"], "user_env": "SMTP_U",
+                       "password_env": "SMTP_PW"}, _answer(), smtp=Smtp())
+    assert str(e.value) == ("cannot send e-mail through smtp.example.org: the server refused the login (535 5.7.8 "
+                            "Authentication credentials invalid): check the user name and password (environment "
+                            "variables SMTP_U and SMTP_PW)")
+
+
 def test_queue_retries_then_gives_up(tmp_path, monkeypatch):
     st = Store(tmp_path / "s", create=True)
     targets = [{"type": "webhook", "url": "https://ops.example.org/h"}]

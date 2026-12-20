@@ -48,7 +48,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        server: [influx, influx1, grafana, yamcs, yamcs-login, timescale, kafka, mqtt, dashboard, openmct]
+        server: [influx, influx1, grafana, yamcs, yamcs-login, timescale, kafka, mqtt, email, dashboard, openmct]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -83,6 +83,11 @@ jobs:
               chmod a+r /tmp/mq/passwd
               docker run -d --name srv --network host -v $s/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro -v /tmp/certs:/certs:ro \
                 -v /tmp/mq/passwd:/mosquitto/passwd:ro eclipse-mosquitto:2.0.20 ;;
+            email)
+              # Mailpit, a real SMTP server: STARTTLS required (with the test authority's certificate) and a login
+              docker run -d --name srv --network host -v /tmp/certs:/certs:ro -e MP_SMTP_TLS_CERT=/certs/server.pem \
+                -e MP_SMTP_TLS_KEY=/certs/server.key -e MP_SMTP_REQUIRE_STARTTLS=true \
+                -e MP_SMTP_AUTH=chronoscope:live-test-mail-password axllent/mailpit:v1.35.1 ;;
             dashboard)
               # the Infinity data source, pinned and checked, then the shipped provisioning files
               v=4.1.9; z=yesoreyeram-infinity-datasource-$v.linux_amd64.zip
