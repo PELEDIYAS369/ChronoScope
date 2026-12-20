@@ -3,7 +3,7 @@
 Read this first in every session. Update it at the end. The detailed record is in
 [DECISIONS.md](DECISIONS.md) and [EXPERIMENTS.md](EXPERIMENTS.md).
 
-**Last updated:** 2026-12-19
+**Last updated:** 2026-12-20
 
 ## Where we are
 
@@ -22,18 +22,19 @@ Read this first in every session. Update it at the end. The detailed record is i
 
 | Source | State |
 |---|---|
-| CSV, Parquet | Works; CI runs it on 3 operating systems |
-| InfluxDB 2, Yamcs 5.14 | CI-tested against real servers (not a real team's) |
-| InfluxDB 1, Yamcs login | Tested with made-up answers only |
+| CSV, Parquet | Works; CI runs it on Linux, Windows and macOS. A growing CSV is read from where the last round stopped (EXP-029) |
+| InfluxDB 1.8 and 2.7, Yamcs 5.14 | CI-tested against real servers (not a real team's), with logins on; InfluxDB 2 over HTTPS with a certificate from the team's own authority (DEC-039) |
 | SatNOGS frames | Works; needs the AGPL extra |
 | **Raw CCSDS packets + XTCE** | **New (DEC-026).** Matches an independent decoder on 1.49M NASA field values (EXP-019). Not run on a team's own XTCE file yet |
-| **PostgreSQL / TimescaleDB, Kafka, MQTT** | **New (DEC-027).** CI-tested against real TimescaleDB 2.17, Kafka 3.9, Mosquitto 2.0 (EXP-020). JSON or CCSDS messages. TLS/SASL logins not tested on a real server |
+| **PostgreSQL / TimescaleDB, Kafka, MQTT** | **New (DEC-027).** CI-tested against real TimescaleDB 2.17, Kafka 3.9, Mosquitto 2.0 (EXP-020). JSON or CCSDS messages. TLS with passwords (SCRAM for Kafka) and with client certificates, tested on those servers (DEC-039) |
 | **Offline (air-gapped) bundle** | **New (DEC-028).** Installs and runs with networking off (CI, Linux). SBOM, pip-audit (clean, 2026-12-11), licence report, threat model. Not signed |
 | Grafana webhook, Yamcs alarms, `POST /alarm` | Start a report automatically; tested with Grafana 11.2 and Yamcs 5.14 |
-| **Answers out: Slack, e-mail, webhook, Grafana annotation, Yamcs event, `GET /answers`** | **New (DEC-029).** Alarm to answer in 8.5 s end to end with 10 s rounds (EXP-021). Grafana/Yamcs tested on real servers; Slack/e-mail with stand-ins only |
+| **Answers out: Slack, e-mail, webhook, Grafana annotation, Yamcs event, `GET /answers`** | **New (DEC-029).** Alarm to answer in 8.5 s end to end with 10 s rounds (EXP-021). Grafana, Yamcs and e-mail (Mailpit: STARTTLS and a login) tested on real servers; Slack with a stand-in only |
 | **Fleet view (`pilot fleet`)** | **New (DEC-030).** One page and JSON for several satellites; shared-factor hint when 2+ stand out. "Stands out" levels set on invented data (EXP-022), not on a real fleet |
 | **Grafana dashboard, Open MCT plugin** | **New (DEC-031).** Latest answers + fleet table; read-only token. CI-checked on Grafana 12.3.0 + Infinity 4.1.9 and Open MCT 4.3.1 in Chromium (EXP-023). Not in a team's own Grafana/Open MCT yet |
 | **Sealed incident package, free checker** | **New (DEC-036).** One zip per anomaly (report, ranking, evidence, input fingerprints), manifest signed with Ed25519; the checker is one file, standard library only (tested on Python 3.11 to 3.13). No trusted timestamp; not used by a team yet |
+| **Setup check (`pilot try`)** | **New.** Reads a sample without storing it, names channel settings that match no channel, checks the alert targets and with `--send-test` sends each a test message. Run against every real server in CI |
+| Live mode (`pilot watch`) | Keeps going when its own files are damaged; one writer per store; chunked store (DEC-038): one round with 1,000 channels about 7 s, a year of 20 channels at 10 s 0.25 s (EXP-029); alerts check every stored sample; `pilot status` and `GET /health` say whether it is running |
 | Docker | Image builds in CI |
 
 ## Space weather and cause engine (research side)
@@ -48,6 +49,9 @@ Read this first in every session. Update it at the end. The detailed record is i
   reverse edges on 9.5 years of field data (raw scorecard PASS). Discovery and explanation runs can be written to the
   signed audit log, and are served under `/api/v1/causal`. Still known physics reproduced, not causes in telemetry.
 - The sandbox cannot reach NASA's mirrors, GFZ or CDAWeb: checks on real files run in GitHub Actions.
+- **ISS Live recorder (DEC-037, EXP-028):** GitHub Actions records NASA's public ISS Live feed into one release
+  per month. It is started every hour, since GitHub skipped most of the three-hourly runs. The feed sent no data on
+  2026-12-19, so its rates and volume are still to measure.
 
 ## Operator gap list (ranked 2026-12-11)
 
@@ -70,7 +74,7 @@ Live detection stays research (DEC-020, DEC-032): do not promise it. Missions 1,
 - Pilot emails went to four Indian space companies on 2026-12-11 (from the project's Gmail; who is in E:\ChronoScope-outreach\OUTREACH_LOG.md, not in git).
   If one replies: the free pilot is longer than the 32-day Free Trial licence allows for a company, so agree a
   short written pilot licence first (LICENSE: other commercial use needs one).
-- Get one team to run `pilot ingest` on their own packets, database or stream; report what breaks.
+- Get one team to run `pilot try`, then `pilot ingest`, on their own packets, database or stream; report what breaks.
 - If a team shares a labelled archive with numeric channels: plan the next heads-up feed test on it (DEC-032) before reading it.
 - Researcher feedback (sent 2026-12-14): record any criticism, and any change it leads to, in DECISIONS.md or
   EXPERIMENTS.md. The first reply came the same day: the data is now called ESA-AD and both dataset papers are
