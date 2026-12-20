@@ -13,6 +13,7 @@ site, so the page also works on a network without internet.
 from __future__ import annotations
 
 import math
+import re
 import threading
 from pathlib import Path
 
@@ -87,6 +88,27 @@ def channels_view(root) -> dict:
 
 
 MAX_POINTS = 600
+ALERT_LINE = re.compile(r"^UNVALIDATED ALERT (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) UTC (.+?): (.+)$")
+
+
+def alerts_view(root, limit: int = 100) -> dict:
+    """The newest alerts that 'pilot watch' wrote to alerts.log, newest first (lines it cannot read are left out)."""
+    path = Path(root) / "alerts.log"
+    try:
+        with path.open("rb") as f:  # only the end: the log grows for as long as the watch runs
+            f.seek(0, 2)
+            f.seek(max(0, f.tell() - 256 * 1024))
+            lines = f.read().decode("utf-8", errors="replace").splitlines()
+    except FileNotFoundError:
+        lines = []
+    out = []
+    for line in reversed(lines):
+        m = ALERT_LINE.match(line.strip())
+        if m:
+            out.append({"time": m[1].replace(" ", "T") + "Z", "channel": m[2], "message": m[3]})
+            if len(out) >= limit:
+                break
+    return {"alerts": out}
 
 
 def series_view(root, name: str, hours: float = 72) -> dict:
@@ -171,10 +193,12 @@ button.ghost{background:transparent;border:1px solid var(--line);color:var(--tex
   <section class="cards">
     <div class="card"><small>Channels</small><b id="cChannels">–</b></div>
     <div class="card"><small>Outside limits now</small><b id="cOut">–</b></div>
+    <div class="card"><small>Alerts in the last hour</small><b id="cAlerts">–</b></div>
     <div class="card"><small>Quiet for over a day</small><b id="cStale">–</b></div>
     <div class="card"><small>Reports written</small><b id="cAnswers">–</b></div>
   </section>
   <section class="panel"><h2>Latest reports</h2><div id="answers"></div></section>
+  <section class="panel"><h2>Recent alerts <span style="text-transform:none;letter-spacing:0">(unvalidated range checks)</span></h2><div id="alerts"></div></section>
   <section class="panel" id="chartPanel" hidden><div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap">
     <h2 id="chartTitle" style="margin:0"></h2><span class="spacer"></span>
     <button class="ghost rng" data-h="0.25">15 min</button><button class="ghost rng" data-h="1">1 h</button>
@@ -260,6 +284,16 @@ function renderAnswers(rows) {
   });
 }
 
+function renderAlerts(rows) {
+  const hour = rows.filter(a => Date.now() - Date.parse(a.time) < 3600000).length;
+  $('cAlerts').textContent = hour;
+  if (!rows.length) { $('alerts').innerHTML = '<div class="empty">No alerts. "pilot watch" writes one when a new sample leaves its limits or everything seen before.</div>'; return; }
+  $('alerts').innerHTML = '<table><tr><th>When</th><th>Channel</th><th>What</th></tr>' + rows.slice(0, 15).map(a =>
+    '<tr data-a="' + esc(a.channel) + '" style="cursor:pointer"><td class="num">' + ago(a.time) + '</td><td>' + esc(a.channel) + '</td><td>' + esc(a.message) + '</td></tr>').join('') +
+    '</table>' + (rows.length > 15 ? '<div class="empty">' + rows.length + ' recent alerts; the 15 newest are shown. All are in alerts.log.</div>' : '');
+  document.querySelectorAll('#alerts tr[data-a]').forEach(tr => tr.onclick = () => openChart(tr.dataset.a));
+}
+
 function attention(c) { return c.out_of_limits ? 0 : stale(c) ? 1 : 2; }
 
 function renderChannels() {
@@ -307,6 +341,8 @@ async function load() {
       $('cChannels').textContent = chans.length; $('cOut').textContent = chans.filter(x => x.out_of_limits).length;
       $('cStale').textContent = chans.filter(stale).length; renderChannels();
     } else { $('channels').innerHTML = '<div class="err">' + esc((await c.json()).detail || 'channels could not be read') + '</div>'; }
+    const al = await get('/alerts');
+    if (al.ok) renderAlerts((await al.json()).alerts);
     const f = await get('/fleet?format=table');
     if (f.ok) renderFleet(await f.json());
     $('updated').textContent = 'updated ' + new Date().toLocaleTimeString();

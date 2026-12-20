@@ -13,6 +13,7 @@ data have arrived. Alarms within 30 minutes of a marked time are taken as the sa
         GET  /channels  each channel's newest sample, its age, and whether it is outside the limits
         GET  /reports/NAME  a report named in /answers
         GET  /series/NAME   one channel's recent samples, thinned for a chart (?hours=72)
+        GET  /alerts        the newest unvalidated alerts from alerts.log
         GET  /          a web page showing all of the above (the token is typed into it)
     Dashboards can use a second, read-only token (CHRONOSCOPE_READ_TOKEN): GET only, it cannot mark alarms.
     Browser consoles on another address (OpenMCT) need --allow-origin https://that.address
@@ -113,7 +114,7 @@ def build_app(store: Store, token: str, fleet_json=None, origins: tuple[str, ...
     from starlette.responses import HTMLResponse, JSONResponse
     from starlette.routing import Route
 
-    from src.chronoscope.pilot.page import PAGE_HTML, channels_view, series_view
+    from src.chronoscope.pilot.page import PAGE_HTML, alerts_view, channels_view, series_view
 
     def check(request, read_only=False):
         given = request.headers.get("authorization", "").encode()
@@ -242,6 +243,11 @@ def build_app(store: Store, token: str, fleet_json=None, origins: tuple[str, ...
             return JSONResponse({"detail": str(err)}, status_code=400)
         return JSONResponse(data)
 
+    async def alerts(request):
+        """The newest unvalidated alerts from alerts.log (page.alerts_view)."""
+        check(request, read_only=True)
+        return JSONResponse(await run_in_threadpool(alerts_view, store.root))
+
     async def report(request):
         """A report named in answers.jsonl (only those, so no other file can be asked for)."""
         check(request, read_only=True)
@@ -265,6 +271,7 @@ def build_app(store: Store, token: str, fleet_json=None, origins: tuple[str, ...
 
     routes = [Route("/", page, methods=["GET"]), Route("/channels", channels, methods=["GET"]),
               Route("/reports/{name}", report, methods=["GET"]), Route("/series/{name:path}", series, methods=["GET"]),
+              Route("/alerts", alerts, methods=["GET"]),
               Route("/grafana", hook, methods=["POST"]), Route("/alarm", alarm, methods=["POST"]),
               Route("/answers", answers, methods=["GET"]), Route("/fleet", fleet, methods=["GET"]),
               Route("/health", health, methods=["GET"])]

@@ -299,6 +299,19 @@ ESA-AD is the data. ESA-ADB is the benchmark built on it (its train/test split, 
 
 ## Quick Start
 
+**See it working in two minutes** (Python 3.11 or newer):
+
+```bash
+git clone https://github.com/PELEDIYAS369/ChronoScope.git
+cd ChronoScope
+pip install -r requirements.txt
+python -m src.chronoscope.cli pilot demo      # Windows: or double-click demo.bat
+```
+
+It replays an invented satellite live and opens the results page in your browser: watch state, channels with
+their limits and charts, alerts, and a report that appears by itself after a short fault. Nothing leaves your
+computer.
+
 To use the pilot kit on satellite telemetry, see [docs/PILOT_QUICKSTART.md](docs/PILOT_QUICKSTART.md). To work on the code:
 
 ```bash

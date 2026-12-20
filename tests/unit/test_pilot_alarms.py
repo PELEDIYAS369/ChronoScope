@@ -214,3 +214,17 @@ def test_live_demo_fault_is_reported(tmp_path):
         (tmp_path / "mine" / "keep.txt").write_text("x")
         demo.prepare(tmp_path / "mine", tmp_path / "mine_feed", now)
     demo.prepare(store_dir, feed_dir, now)  # but rebuilds its own
+
+
+def test_alerts_newest_first(store):
+    lines = ["UNVALIDATED ALERT 2026-03-01 10:00:00 UTC batt_voltage: 6.58 is outside your limits (6.8 to 8.4)",
+             "something unreadable",
+             "UNVALIDATED ALERT 2026-03-01 10:05:00 UTC mode: new state 'SAFE'"]
+    c = TestClient(al.build_app(store, TOKEN))
+    assert c.get("/alerts", headers=AUTH).json() == {"alerts": []}  # no alerts.log yet
+    (store.root / "alerts.log").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    assert c.get("/alerts").status_code == 401
+    got = c.get("/alerts", headers=AUTH).json()["alerts"]
+    assert [(a["time"], a["channel"]) for a in got] == [("2026-03-01T10:05:00Z", "mode"),
+                                                        ("2026-03-01T10:00:00Z", "batt_voltage")]
+    assert got[1]["message"] == "6.58 is outside your limits (6.8 to 8.4)"

@@ -295,7 +295,7 @@ def _alerts_as_before(st, since, days):
             if high is not None:
                 outside |= new > high
             bad = new[outside]
-            what = f"{bad.iloc[0]:.4g} is outside {why} ({low} to {high})" if len(bad) else ""
+            what = f"{bad.iloc[0]:.4g} is outside {why} ({w._span(low, high)})" if len(bad) else ""
         else:
             known = set(past)
             bad = new[~new.isin(known)] if len(past) >= w.MIN_PAST and len(known) <= MAX_STATES else new[:0]
