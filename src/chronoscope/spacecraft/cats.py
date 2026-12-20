@@ -78,8 +78,8 @@ def build_store(df: pd.DataFrame, root: str) -> None:
 
     store = Store(root, create=True)
     with store.writer():
-        for c in df.columns:
-            store.append({c: df[c]})
+        for c in df.columns:  # the store keeps UTC times without a zone, as ingest does
+            store.append({c: df[c].tz_convert("UTC").tz_localize(None)})
 
 
 def baseline_order(df: pd.DataFrame, f: Fault, mean: pd.Series, sd: pd.Series) -> list[str]:
