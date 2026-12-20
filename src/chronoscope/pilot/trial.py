@@ -151,7 +151,8 @@ def _sample(cfg: PilotConfig, hours: float, until, seconds: float, session) -> t
         name = f"PostgreSQL table {src['table']} on {src.get('host', 'localhost')}"
         batches = streams.fetch_postgres(src, start, stop)
     elif kind == "influxdb":
-        name, batches = f"InfluxDB at {src['url']}", sources.fetch_influxdb(src, start, stop, session)
+        name = f"{sources.influx_server(src, session) or 'InfluxDB'} at {src['url']}"
+        batches = sources.fetch_influxdb(src, start, stop, session, log=notes.append)
     else:
         name = f"Yamcs at {src['url']}, instance {src['instance']}"
         batches = sources.fetch_yamcs(src, start, stop, session)
@@ -186,10 +187,30 @@ def _source(cfg: PilotConfig, t: Trial, hours: float, until, seconds: float, ses
                                     "clock that stamped the data)?")
     for note in notes:
         t.add("warn", "source", note)
+    if cfg.source["type"] == "influxdb":
+        _measurements(cfg.source, t, session)
     t.channels = {c: {"samples": int(v["samples"]), "first": _iso(v["first"]), "last": _iso(v["last"]),
                       "kept": cfg.wants(c)} for c, v in sorted(found.items())} if found else {}
     if found:
         _names(cfg, set(found), t)
+
+
+def _measurements(src: dict, t: Trial, session) -> None:
+    """source.measurements the database or bucket does not have: the sample would only look empty, or short."""
+    where = f"bucket {src['bucket']}" if sources.influx_version(src) == 2 else f"database {src['database']}"
+    try:
+        there = sources.influx_measurements(src, session)
+    except Exception as e:  # noqa: BLE001 - the check is a help; the sample above already said if the source works
+        why = str(e) if isinstance(e, PilotError) else f"{type(e).__name__}: {str(e)[:300]}"
+        return t.add("warn", "source", f"could not list the measurements to check source.measurements: {why}")
+    own = sorted(m for m in there if not m.startswith("_"))
+    for m in map(str, src["measurements"]):
+        if m in there:
+            continue
+        close = difflib.get_close_matches(m, own, n=1, cutoff=0.6)
+        hint = (f"did you mean {close[0]}?" if close else
+                f"it has: {', '.join(own[:10])}{', ...' if len(own) > 10 else ''}" if own else "it has none")
+        t.add("fail", "source", f"source.measurements names {m}, which {where} does not have ({hint})")
 
 
 def _names(cfg: PilotConfig, found: set[str], t: Trial) -> None:
@@ -199,8 +220,8 @@ def _names(cfg: PilotConfig, found: set[str], t: Trial) -> None:
         t.add("fail", "channels", f"the mapping file keeps none of the {_plural(len(found), 'channel')} in the "
                                   "sample: check channels.include and channels.exclude")
     elif len(kept) == len(found):
-        t.add("ok", "channels", "the mapping file keeps " + (f"all {len(found):,} channels" if len(found) > 1
-                                                             else "the one channel") + " in the sample")
+        every = {1: "the one channel", 2: "both channels"}.get(len(found), f"all {len(found):,} channels")
+        t.add("ok", "channels", f"the mapping file keeps {every} in the sample")
     else:
         out = sorted(found - set(kept))
         t.add("ok", "channels", f"the mapping file keeps {len(kept):,} of the {_plural(len(found), 'channel')} in "

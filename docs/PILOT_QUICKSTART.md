@@ -168,8 +168,8 @@ telemetry, 60 days of history ranked about as well as years (EXP-024); shorter h
 
 ## 4. Straight from a ground system
 
-> **Tested on real servers, not on a real team's.** Every change runs against InfluxDB 2.7 over HTTPS, InfluxDB
-> 1.8 with logins on, and the Yamcs 5.14 example simulator with and without logins.
+> **Tested on real servers, not on a real team's.** Every change runs against InfluxDB 3 Core 3.12 and InfluxDB
+> 2.7 over HTTPS, InfluxDB 1.8 with logins on, and the Yamcs 5.14 example simulator with and without logins.
 
 All of them only read. Give ChronoScope a read-only account. Tokens go in an environment variable that
 the mapping file names; never write one in the file.
@@ -178,7 +178,7 @@ the mapping file names; never write one in the file.
 source:
   type: influxdb
   url: https://influx.example.org
-  version: 2                       # or 1, with database: instead of org and bucket
+  version: 2                       # or 3 (InfluxDB 3) or 1, with database: instead of org and bucket
   org: myteam
   bucket: telemetry
   measurements: [eps, obc]
@@ -186,6 +186,18 @@ source:
   token_env: INFLUX_TOKEN          # version 1: user_env and password_env
   start: 2026-01-01T00:00:00Z
 ```
+
+**Which version.** `version: 2` reads Flux: InfluxDB 2, or 1.8 with Flux turned on. `version: 3` (InfluxDB 3 Core
+or Enterprise, which have no Flux) and `version: 1` read InfluxQL through the version 1 query API; InfluxDB 2
+answers it too, with a bucket's name as the database. When the setting does not fit the server, `pilot try` and
+`pilot ingest` name the version the server runs and what to set; a database, bucket or organisation that is not
+there is named with the ones that are, and `pilot try` checks every name in `measurements`.
+
+**InfluxDB 3 Core** reads at most 432 files in one request (`--query-file-limit`; about 3 days of its 10-minute
+files). When a server refuses a request as too big, ChronoScope halves the window until the server takes it, down
+to 10 minutes, and says which `chunk_days` avoids the refusals. Core has only admin tokens, which can also write and
+delete: keep the token in the environment variable and nowhere else. Enterprise can make a token that only reads
+one database (`--permission "db:telemetry:read"`). InfluxData's cloud services are not tested.
 
 ```yaml
 source:
@@ -295,7 +307,7 @@ usually the user name the server sees (PostgreSQL wants them equal). When a conn
 why: a certificate from an authority ChronoScope was not told to trust, a certificate for another name, a server
 that wants a client certificate, or a port that does not speak TLS.
 
-Tested on every change: InfluxDB 2 over HTTPS; PostgreSQL that refuses unencrypted logins, with a password and
+Tested on every change: InfluxDB 2 and 3 over HTTPS; PostgreSQL that refuses unencrypted logins, with a password and
 with a client certificate; Kafka with SCRAM-SHA-512 over TLS and with client certificates; Mosquitto with a
 password over TLS and with client certificates. All with certificates from a throwaway test authority (DEC-039).
 
