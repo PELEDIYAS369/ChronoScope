@@ -10,7 +10,7 @@ Format: most recent decisions at the top.
 
 **Date:** 2026-12-19
 
-**Status:** Proposed (pull request)
+**Status:** Accepted; on main since 2026-12-20.
 
 **Context:**
 - Ground systems usually run on internal networks. Their servers' certificates often come from the organisation's
@@ -69,7 +69,7 @@ Format: most recent decisions at the top.
 
 **Date:** 2026-12-19
 
-**Status:** Proposed (pull request); stores written before it are read as they are and upgraded when next written.
+**Status:** Accepted; on main since 2026-12-19. Stores written before it are read as they are and upgraded when next written.
 
 **Context:**
 - A pilot store kept one Parquet file per channel. Adding samples rewrote the whole file, and every live round also
