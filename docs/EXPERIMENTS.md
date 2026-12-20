@@ -14,8 +14,9 @@ Format: most recent experiments at the top. Number them sequentially
 ## EXP-031: Live one-channel alerts on NASA's SMAP and MSL telemetry, settings frozen on MSL, tested once on SMAP
 
 **Date:** 2026-12-20
-**Status:** PLANNED. Plan written and pushed before any EXP-031 code. The SMAP and MSL test arrays have been opened
-only to check that their lengths match the label file; nothing has been scored.
+**Status:** COMPLETE: FAIL. On SMAP, ChronoScope found more anomalies than the tuned threshold (48 vs 30 of 68) but
+raised 311 false alerts against 34, so its F0.5 was lower (0.13 vs 0.45). Plan pushed before any EXP-031 code (commit
+959ab69), freeze record pushed before SMAP was scored (a01b232), SMAP run once.
 
 **Question:** run live (each step sees only the past), with every setting frozen on one spacecraft, do ChronoScope's
 one-channel alerts find labelled anomalies on a second spacecraft better than a simple threshold tuned the same way?
@@ -90,6 +91,36 @@ F0.5 0.51); B found 19 of 36 with 22 false alerts (precision 0.41, F0.5 0.43).
 Said openly: M's best T is the top of the planned grid. F0.5 is flat from 7.5 to 8.0 (27 found, 21 false at both,
 for S = 25), and the grid was not widened after seeing this. Alerts cover about 16% of MSL's unlabelled test time for
 M and 11% for B, mostly long stretches where a test array sits outside its train range.
+
+**RESULT on SMAP (run once, 2026-12-20, frozen S = 25, T = 8.0, k = 6.0):**
+
+| | Found (of 68) | False alerts | Unlabelled time alerted | Corrected precision | Recall | F0.5 |
+|---|---|---|---|---|---|---|
+| M (ChronoScope) | 48 | 311 | 17% | 0.11 | 0.71 | 0.13 |
+| B (threshold, k = 6) | 30 | 34 | 4% | 0.45 | 0.44 | 0.45 |
+
+- Rule 1 (F0.5 above B, CI above 0): **fail.** 95% CI of F(M) - F(B), resampling channels: -0.71 to -0.03.
+- Rule 2 (at least half found): pass, 48 of 68.
+- By class: point anomalies M 36, B 28 of 42; contextual M 12, B 2 of 26.
+- Found by M and not by B: 20. Found by B and not by M: 2.
+
+**Where the false alerts came from (looked at after the result; no effect on the verdict):** 295 of the 311 come from
+six channels (T-3 85, D-6 54, D-3 50, A-6 40, F-2 36, E-8 30), and on every SMAP channel the alerts at T = 8 came from
+the shape score, not from jump or envelope. The shape score's rarity uses an exponential tail fitted to about 1,400
+train windows per channel, and on these channels test windows that are merely unlike the short train array get
+rarities far above 8. MSL did not show this, so tuning there could not catch it.
+
+**Also after the fact, not a result:** the same rule without the shape score (jump and envelope only, T = 8) finds 17
+of 68 on SMAP with 2 false alerts (F0.5 0.59), and 9 of 36 with 9 false alerts on MSL (F0.5 0.41). This was chosen
+after seeing SMAP, so it shows nothing; SMAP and MSL are now both used, so it would need fresh labelled data to test.
+
+**What it means:**
+- ChronoScope's live one-channel detector, as built for EXP-025, does not carry over from MSL to SMAP. It reaches more
+  anomalies than a threshold, the contextual ones especially, but at a false-alert rate no operator would accept.
+- The weak part is the shape score's fitted tail on short references. A detector meant for a team's archive should
+  not let one score with a fitted tail raise an alert alone, or should need a longer reference before it does.
+- Together with EXP-015 and EXP-025, ChronoScope has not shown live detection better than a tuned threshold. Its
+  claims stay with ranking, cause hints and the operator tools.
 
 ---
 
