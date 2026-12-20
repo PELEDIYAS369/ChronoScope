@@ -11,6 +11,76 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-031: Live one-channel alerts on NASA's SMAP and MSL telemetry, settings frozen on MSL, tested once on SMAP
+
+**Date:** 2026-12-20
+**Status:** PLANNED. Plan written and pushed before any EXP-031 code. The SMAP and MSL test arrays have been opened
+only to check that their lengths match the label file; nothing has been scored.
+
+**Question:** run live (each step sees only the past), with every setting frozen on one spacecraft, do ChronoScope's
+one-channel alerts find labelled anomalies on a second spacecraft better than a simple threshold tuned the same way?
+EXP-025 could not separate ChronoScope from a tuned threshold on ESA-Mission3 (a tie), and ESA Missions 1 to 3 are
+used up for detection. This is a fresh test on public data that the method has never seen.
+
+**Data:** NASA's labelled SMAP and MSL telemetry (Hundman et al., KDD 2018, the "telemanom" set): 82 rows in
+`labeled_anomalies.csv`, one train and one test array per channel. Column 0 is the telemetry value, scaled to about
+-1..1; the other columns are commands sent, encoded 0/1. NASA's own download (s3 `telemanom/data.zip`) now answers
+403, so the arrays come from a public copy (github.com/imperial-qore/TranAD, `data/SMAP_MSL/`). All 82 test arrays
+have exactly the length the label file gives. The fetch step records a SHA-256 of every file, and the result names them.
+- MSL: 27 channels, 36 labelled anomalies. **Development (tuning) data.**
+- SMAP: 54 channels, 68 labelled anomalies. **Test data, run once.** The label file lists P-2 twice with two
+  overlapping labels; they are joined into one anomaly (steps 5300 to 6575).
+
+**Method M (ChronoScope, one channel, live):** at every step of a channel's test array, three errors computed from
+past values of column 0 only:
+1. jump: distance of the value from the mean of the 10 steps before it;
+2. envelope: how far the value lies outside the min..max of the 250 steps before it (0 inside);
+3. shape: EXP-018's eleven shape features of the last S steps, turned into normal scores and scored by the mean
+   distance to the 5 nearest train windows (EXP-025's shape score; half of the train windows, chosen with a fixed
+   seed, are the basis, the other half give the distance's tail).
+Each error becomes a rarity against the same error over that channel's **train** array (taken as normal, as the data's
+authors intend); the channel's rarity is the largest of the three; an alert is raised where it reaches T. Alerts at
+most 10 steps apart are one alert.
+
+**Baseline B (tuned threshold):** alert where the value is more than k train SDs from the train mean (SD at least
+0.01, since some train arrays are constant). Same merging.
+
+**Same for both:** no alerts in the first 250 steps of a test array (no labelled anomaly starts there). Command
+columns are not used by either.
+
+**Tuning on MSL (development, so optimistic):** objective = ESA-ADB's corrected event-wise F0.5 (as in EXP-015),
+pooled over MSL's channels. M: S in {25, 50, 100}, T from 1.5 to 8 in steps of 0.25. B: k from 1 to 30 in steps of
+0.5. Every setting tried is counted in the freeze record. The best setting of each is frozen before SMAP is run.
+
+**Scoring:** an anomaly is found if an alert overlaps it; a false alert overlaps no anomaly; corrected precision =
+found / (found + false alerts) x the share of unlabelled steps without an alert; F0.5 from that and recall (share of
+anomalies found). Pooled over the spacecraft's channels.
+
+**Pass rule (both, on SMAP):**
+1. M's F0.5 is higher than B's: the 95% CI of the difference, resampling SMAP's 54 channels 10,000 times
+   (seed 31), lies above 0.
+2. M finds at least half of SMAP's 68 anomalies.
+
+**Always reported:** found, false alerts, corrected precision, recall and F0.5 for M and B on SMAP and MSL (MSL
+marked as tuned on); anomalies found by M and not by B, and the reverse; results by NASA's two classes (point and
+contextual); how many steps before or after the labelled start the first alert came.
+
+**Said in advance:**
+- This tests detection on one channel at a time. It does not test cause-finding, and it does not test ChronoScope's
+  rule that needs several channels to agree.
+- SMAP and MSL are widely used, and widely criticised: Wu and Keogh (2021) argue that many of their anomalies can be
+  found by a one-line rule and that some labels are doubtful. A tie with the threshold is quite possible, and a FAIL with
+  a tie will be reported as "could not separate them".
+- Train arrays may hold unlabelled oddities; both methods are affected the same way.
+- Published results on this data use other scoring rules, so they are not compared here.
+- A PASS would show that the alerts carry over from one spacecraft to another on this data. It would not replace a
+  test on a team's own labelled archive.
+
+**Procedure:** push this plan; write the code and its unit tests; tune on MSL; push the freeze record; then run SMAP
+once (the test refuses to run if its output file exists) and record the result, pass or fail.
+
+---
+
 ## EXP-030: The pilot kit on 11 days of real ISS telemetry recorded by others
 
 **Date:** 2026-12-20
