@@ -125,6 +125,15 @@ def slot_end(now: datetime, hours: float = 3.0, overlap_minutes: float = 30.0, o
     return origin + (slots + 1) * period + timedelta(minutes=overlap_minutes)
 
 
+def feed_alive(live_updates: int, last_received: datetime | None, now: datetime, quiet_minutes: float = 60.0) -> bool:
+    """
+    Is the feed still sending? Some live update came in this run (not only the last known values), the latest
+    within ``quiet_minutes``. At the end of its slot a recording run starts the next one itself only then; while
+    the feed is off, the hourly schedule tries again.
+    """
+    return live_updates > 0 and last_received is not None and now - last_received <= timedelta(minutes=quiet_minutes)
+
+
 # -- rows ------------------------------------------------------------------------------------------------ #
 
 def update_row(channel: str, values: Mapping[str, object], received: datetime, snapshot: bool = False) -> list[str]:

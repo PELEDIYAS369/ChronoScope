@@ -8,6 +8,7 @@ Record NASA's public ISS telemetry feed (ISS Live), and get recorded spans back 
   check    is the feed sending? Subscribe a few channels the way Lightstreamer's own ISS Live demo does
            and print what arrives (``--variants`` also tries the recorder's ways of subscribing)
   record   connect to the feed and write every update to a CSV file until a stop time, then gzip it
+           (in CI, ``--hand-over`` starts the workflow's next run at the end of the slot while the feed sends)
   finish   gzip a recording that was cut off before ``record`` could (run after it in CI, always)
   tag      print the monthly release tag for a recorded file
   get      download the recorded files that overlap a time span from the repository's monthly
@@ -225,6 +226,39 @@ def _finish(out: Path, start: datetime | None = None, end: datetime | None = Non
     return gz
 
 
+def dispatch_next(repo: str, workflow: str, ref: str, token: str | None, after_run: str = "") -> str | None:
+    """
+    Start the next run of the recording workflow. GitHub creates a run for a workflow_dispatch event even when the
+    workflow's own token sends it (unlike most events). Returns None, or why the run could not be started.
+    """
+    if not token:
+        return "no GITHUB_TOKEN"
+    req = urllib.request.Request(
+        f"https://api.github.com/repos/{repo}/actions/workflows/{workflow}/dispatches",
+        data=json.dumps({"ref": ref, "inputs": {"minutes": "0", "after_run": after_run}}).encode(),
+        method="POST",
+        headers={"Accept": "application/vnd.github+json", "Authorization": f"Bearer {token}",
+                 "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=60):
+            return None
+    except Exception as e:  # noqa: BLE001 - this run records on; the hourly schedule is the fallback
+        return str(e)
+
+
+def _hand_over(rec: Recorder, now: datetime, args) -> str:
+    """At the end of its slot, a run that still gets live updates starts the next run itself (DEC-037)."""
+    if not iss_live.feed_alive(rec.rows - rec.snapshot_rows, rec.last_received, now):
+        result = "next run not started: no live update in the last hour (the hourly schedule tries again)"
+    else:
+        error = dispatch_next(args.repo, args.workflow, os.environ.get("GITHUB_REF_NAME") or "main",
+                              os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN"),
+                              os.environ.get("GITHUB_RUN_ID", ""))
+        result = "started the next run" if error is None else f"could not start the next run: {error}"
+    rec.event("hand_over", result)
+    return result
+
+
 def cmd_record(args) -> int:
     from lightstreamer.client import LightstreamerClient, Subscription
 
@@ -277,6 +311,9 @@ def cmd_record(args) -> int:
     silent_since: datetime | None = None
     failed = None
     silent = False
+    # the end of the slot (the stop less the overlap): the next run, started now, records the slot after
+    hand_over_at = stop - timedelta(minutes=args.overlap_minutes) if args.hand_over and args.minutes <= 0 else None
+    hand_over: str | None = None
 
     def gap(a: datetime, b: datetime, note: str = "") -> None:
         gaps.append([iss_live.iso(a), iss_live.iso(b), f"{(b - a).total_seconds():.0f}" + (f" {note}" if note else "")])
@@ -310,6 +347,8 @@ def cmd_record(args) -> int:
             continue
         if silent_since is None and (now - rec.last_received).total_seconds() >= SILENT_SECONDS:
             silent_since = rec.last_received
+        if hand_over_at is not None and hand_over is None and now >= hand_over_at:
+            hand_over = _hand_over(rec, now, args)
 
     try:
         client.unsubscribe(sub)
@@ -342,6 +381,7 @@ def cmd_record(args) -> int:
         "rows_per_channel": dict(sorted(rec.per_channel.items())),
         "events": rec.events,
         "feed_silent": silent,
+        "hand_over": hand_over,
         "failed": failed,
     }
     summary_path = out / iss_live.file_name(start, end).replace(".csv.gz", ".json")
@@ -356,6 +396,8 @@ def cmd_record(args) -> int:
            f"{'unknown' if aos is None else f'{aos:.0%}'} of the time; {len(gaps)} silent spells over "
            f"{SILENT_SECONDS} s; dispatching {mode}; {rec.lost_updates} updates lost by the server; "
            f"file {summary['file']} ({summary['bytes'] / 1e6:.2f} MB)")
+    if hand_over and hand_over.startswith("could not"):
+        notice("ISS live feed", f"{hand_over}; the hourly schedule is the fallback", "warning")
     if failed:
         notice("ISS live feed failed", failed, "error")
         return 1
@@ -605,6 +647,10 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--all-fields", action="store_true", help="also keep Status.Indicator, Status.Color, "
                                                               "CalibratedData")
     r.add_argument("--log-level", choices=["DEBUG", "INFO", "WARN"], help="print the client library's log")
+    r.add_argument("--hand-over", action="store_true",
+                   help="in CI: at the end of the slot, start the workflow's next run if the feed is still sending")
+    r.add_argument("--repo", default=os.environ.get("GH_REPO") or DEFAULT_REPO, help="for --hand-over")
+    r.add_argument("--workflow", default="iss-live.yml", help="for --hand-over")
     f = sub.add_parser("finish", help="gzip a recording that was cut off")
     f.add_argument("out")
     t = sub.add_parser("tag", help="monthly release tag of a recorded file")

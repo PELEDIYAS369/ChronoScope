@@ -5,9 +5,10 @@ name: ISS live feed
 # so consecutive runs overlap, then adds its files to this month's release,
 # iss-live-recordings-YYYY-MM. Releases cannot change once published in this repository (immutable releases),
 # so the month being recorded is a draft, and the first run to finish in a new month publishes the months before.
-# GitHub drops some scheduled runs (on 2026-12-19 it started two of the first six three-hourly slots), so the
-# workflow is triggered every hour; a run that finds an earlier one still recording for more than 45 minutes exits
-# at once ("iss_feed.py busy"), and the next trigger after that takes over.
+# GitHub drops many scheduled runs and starts others hours late, so a run on main that is still getting data at the
+# end of its slot starts the next run itself (workflow_dispatch, "record --hand-over"). The hourly schedule restarts
+# recording after the feed has been off: a run that finds an earlier one still recording for more than 45 minutes
+# exits at once ("iss_feed.py busy").
 # The development sandbox cannot reach the feed; GitHub's runners can.
 # A pull request that changes the recorder records 10 minutes into a draft release (iss-live-test).
 on:
@@ -18,6 +19,9 @@ on:
       minutes:
         description: "Minutes to record (0: to the end of the current three-hour slot plus 30 minutes)"
         default: "0"
+      after_run:
+        description: "Set by the run that started this one at the end of its slot (empty when started by hand)"
+        default: ""
   pull_request:
     paths:
       - scripts/iss_feed.py
@@ -27,7 +31,7 @@ on:
 
 permissions:
   contents: write   # to add files to the data releases
-  actions: read     # to see whether another run is still recording
+  actions: write    # to see whether another run is still recording, and to start the next run
 
 concurrency:
   # a newer push replaces a pull request's test run; recording runs overlap each other ("busy" keeps it to two)
@@ -62,7 +66,7 @@ jobs:
       - run: pip install lightstreamer-client-lib==2.2.3
         if: steps.busy.outputs.busy != 'true'
       - name: Is the feed sending?
-        if: github.event_name != 'schedule' && steps.busy.outputs.busy != 'true'
+        if: github.event_name != 'schedule' && !inputs.after_run && steps.busy.outputs.busy != 'true'
         timeout-minutes: 5
         continue-on-error: true
         run: python scripts/iss_feed.py check --seconds 30
@@ -71,8 +75,11 @@ jobs:
         if: steps.busy.outputs.busy != 'true'
         timeout-minutes: 225
         env:
+          GH_TOKEN: ${{ github.token }}
           MINUTES: ${{ github.event_name == 'pull_request' && '10' || inputs.minutes || '0' }}
-          EXTRA: ${{ github.event_name == 'pull_request' && '--all-fields --silent-minutes 5' || '--silent-minutes 10' }}
+          EXTRA: >-
+            ${{ github.event_name == 'pull_request' && '--all-fields --silent-minutes 5'
+            || github.ref_name == 'main' && '--silent-minutes 10 --hand-over' || '--silent-minutes 10' }}
         run: python scripts/iss_feed.py record --out "$RUNNER_TEMP/iss-live" --minutes "$MINUTES" $EXTRA
       - name: Keep what was written if the recording was cut off
         id: finish

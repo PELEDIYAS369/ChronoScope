@@ -77,6 +77,23 @@ def test_slot_end(now, stop):
     assert iss_live.slot_end(now) == stop
 
 
+@pytest.mark.parametrize("live, last, alive", [
+    (120, t(2026, 12, 20, 9, 40), True),     # updates up to a minute ago
+    (120, t(2026, 12, 20, 8, 41), True),     # the latest exactly an hour ago
+    (120, t(2026, 12, 20, 8, 30), False),    # quiet for more than an hour
+    (0, t(2026, 12, 20, 9, 40), False),      # only the last known values, no live update
+    (0, None, False),
+])
+def test_feed_alive(live, last, alive):
+    assert iss_live.feed_alive(live, last, t(2026, 12, 20, 9, 41)) is alive
+
+
+def test_the_run_started_at_the_end_of_a_slot_records_the_next_slot():
+    stop = iss_live.slot_end(t(2026, 12, 20, 9, 50))                  # a run of the 09:41 slot stops at 13:11
+    hand_over = stop - timedelta(minutes=30)                          # and hands over at 12:41
+    assert iss_live.slot_end(hand_over + timedelta(seconds=40)) == stop + timedelta(hours=3)
+
+
 # -- rows ----------------------------------------------------------------------------------------------- #
 
 def test_update_row():
@@ -258,6 +275,33 @@ def test_busy_lets_one_run_record_at_a_time(tmp_path, monkeypatch, others, busy)
     assert (tmp_path / "out").read_text().strip() == f"busy={busy}"
 
 
+class _Response:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def test_dispatch_next_starts_the_workflow_on_main(monkeypatch):
+    sent = []
+    monkeypatch.setattr(iss_feed.urllib.request, "urlopen", lambda req, timeout: sent.append(req) or _Response())
+    assert iss_feed.dispatch_next("o/r", "iss-live.yml", "main", "tok", "77") is None
+    (req,) = sent
+    assert req.full_url == "https://api.github.com/repos/o/r/actions/workflows/iss-live.yml/dispatches"
+    assert req.get_method() == "POST" and req.get_header("Authorization") == "Bearer tok"
+    assert json.loads(req.data) == {"ref": "main", "inputs": {"minutes": "0", "after_run": "77"}}
+
+
+def test_dispatch_next_says_why_it_could_not(monkeypatch):
+    def refuse(req, timeout):
+        raise iss_feed.urllib.error.HTTPError(req.full_url, 403, "Resource not accessible by integration", {}, None)
+
+    monkeypatch.setattr(iss_feed.urllib.request, "urlopen", refuse)
+    assert "403" in iss_feed.dispatch_next("o/r", "iss-live.yml", "main", "tok")
+    assert iss_feed.dispatch_next("o/r", "iss-live.yml", "main", None) == "no GITHUB_TOKEN"
+
+
 def test_busy_records_anyway_when_github_cannot_be_asked(tmp_path, monkeypatch, capsys):
     def fail(url, token):
         raise OSError("no route")
@@ -430,6 +474,37 @@ def test_record_when_the_feed_is_silent_or_unreachable(tmp_path, monkeypatch, si
     assert (s["failed"] is None) is connects
     if not connects:
         assert "could not connect" in s["failed"]
+
+
+@pytest.mark.parametrize("silent, extra, handed", [
+    (False, ["--hand-over"], True),                      # the feed sends: start the next run at the slot's end
+    (True, ["--hand-over"], False),                      # silent: leave it to the schedule
+    (False, [], False),                                  # not asked to (pull requests, branches, by hand)
+    (False, ["--hand-over", "--minutes", "0.02"], False),   # a fixed length is not a slot
+])
+def test_record_hands_over_to_the_next_run(tmp_path, monkeypatch, silent, extra, handed):
+    pkg, mod, log = _fake_lightstreamer(silent=silent)
+    monkeypatch.setitem(sys.modules, "lightstreamer", pkg)
+    monkeypatch.setitem(sys.modules, "lightstreamer.client", mod)
+    monkeypatch.setattr(iss_feed, "POLL_SECONDS", 0.02)
+    monkeypatch.setattr(iss_feed, "SETTLE_SECONDS", 0.05)
+    monkeypatch.setattr(iss_feed, "load_channels", lambda: ([{"channel": "S0000004"}], "test"))
+    monkeypatch.setattr(iss_live, "slot_end", lambda now, *a: now + timedelta(seconds=1.2))  # a short slot
+    calls = []
+    monkeypatch.setattr(iss_feed, "dispatch_next", lambda *a: calls.append(a))
+    for k, v in {"GITHUB_TOKEN": "tok", "GITHUB_RUN_ID": "77", "GITHUB_REF_NAME": "main",
+                 "GITHUB_OUTPUT": str(tmp_path / "gh_output")}.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.delenv("GH_TOKEN", raising=False)
+
+    args = ["record", "--out", str(tmp_path / "rec"), "--overlap-minutes", "0.01", "--silent-minutes", "0.005",
+            "--repo", "o/r"] + extra
+    assert iss_feed.main(args) == 0
+    assert calls == ([("o/r", "iss-live.yml", "main", "tok", "77")] if handed else [])
+    outputs = dict(line.split("=", 1) for line in (tmp_path / "gh_output").read_text().splitlines())
+    summary = json.loads((tmp_path / "rec" / outputs["summary"]).read_text())
+    assert summary["hand_over"] == ("started the next run" if handed else None)
+    assert summary["feed_silent"] is silent
 
 
 def test_finish_keeps_a_cut_off_recording(tmp_path):
