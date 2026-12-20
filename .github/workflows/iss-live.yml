@@ -1,15 +1,18 @@
 name: ISS live feed
 
 # Records NASA's public ISS telemetry feed (ISS Live) around the clock (DEC-037, docs/ISS_LIVE_DATA.md).
-# A run starts every three hours (00:41, 03:41, ... UTC) and records to the end of its slot plus 30 minutes,
-# so runs overlap even when GitHub starts one late; then it adds its files to this month's release,
+# Runs record in three-hour slots (00:41, 03:41, ... UTC): a run records to the end of its slot plus 30 minutes,
+# so consecutive runs overlap, then adds its files to this month's release,
 # iss-live-recordings-YYYY-MM. Releases cannot change once published in this repository (immutable releases),
 # so the month being recorded is a draft, and the first run to finish in a new month publishes the months before.
+# GitHub drops some scheduled runs (on 2026-12-19 it started two of the first six three-hourly slots), so the
+# workflow is triggered every hour; a run that finds an earlier one still recording for more than 45 minutes exits
+# at once ("iss_feed.py busy"), and the next trigger after that takes over.
 # The development sandbox cannot reach the feed; GitHub's runners can.
 # A pull request that changes the recorder records 10 minutes into a draft release (iss-live-test).
 on:
   schedule:
-    - cron: "41 */3 * * *"
+    - cron: "41 * * * *"
   workflow_dispatch:
     inputs:
       minutes:
@@ -24,9 +27,10 @@ on:
 
 permissions:
   contents: write   # to add files to the data releases
+  actions: read     # to see whether another run is still recording
 
 concurrency:
-  # a newer push replaces a pull request's test run; scheduled runs may overlap each other
+  # a newer push replaces a pull request's test run; recording runs overlap each other ("busy" keeps it to two)
   group: ${{ github.event_name == 'pull_request' && format('iss-live-pr-{0}', github.event.pull_request.number) || format('iss-live-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -44,28 +48,38 @@ jobs:
         Columns, gaps and limits are described in docs/ISS_LIVE_DATA.md. The values are NASA's.
     steps:
       - uses: actions/checkout@v4
+      - name: Is an earlier run still recording?
+        id: busy
+        if: github.event_name != 'pull_request'
+        continue-on-error: true   # if it cannot tell, record anyway
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/iss_feed.py busy --repo "$GH_REPO"
       - uses: actions/setup-python@v5
+        if: steps.busy.outputs.busy != 'true'
         with:
           python-version: "3.12"
       - run: pip install lightstreamer-client-lib==2.2.3
+        if: steps.busy.outputs.busy != 'true'
       - name: Is the feed sending?
-        if: github.event_name != 'schedule'
+        if: github.event_name != 'schedule' && steps.busy.outputs.busy != 'true'
         timeout-minutes: 5
         continue-on-error: true
         run: python scripts/iss_feed.py check --seconds 30
       - name: Record
         id: rec
+        if: steps.busy.outputs.busy != 'true'
         timeout-minutes: 225
         env:
           MINUTES: ${{ github.event_name == 'pull_request' && '10' || inputs.minutes || '0' }}
-          EXTRA: ${{ github.event_name == 'pull_request' && '--all-fields --silent-minutes 5' || '' }}
+          EXTRA: ${{ github.event_name == 'pull_request' && '--all-fields --silent-minutes 5' || '--silent-minutes 10' }}
         run: python scripts/iss_feed.py record --out "$RUNNER_TEMP/iss-live" --minutes "$MINUTES" $EXTRA
       - name: Keep what was written if the recording was cut off
         id: finish
-        if: always()
+        if: always() && steps.busy.outputs.busy != 'true'
         run: python scripts/iss_feed.py finish "$RUNNER_TEMP/iss-live"
       - name: Add the files to the release
-        if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        if: always() && steps.busy.outputs.busy != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event_name == 'pull_request' && 'iss-live-test' || steps.rec.outputs.tag || steps.finish.outputs.tag }}

@@ -236,6 +236,39 @@ def test_get_reads_the_monthly_releases_and_the_draft_month_with_a_token(tmp_pat
         assert len(f.read().strip().splitlines()) == 1 + len(seen)
 
 
+def _run(run_id, started, event="schedule"):
+    return {"id": run_id, "event": event, "run_started_at": started}
+
+
+@pytest.mark.parametrize("others, busy", [
+    ([], "false"),                                                   # no other recording
+    ([_run(1, "2026-12-19T12:46:00Z")], "true"),                     # records until 16:11, long after 14:27
+    ([_run(1, "2026-12-19T09:46:00Z")], "false"),                    # stops at 13:11: take over now
+    ([_run(1, "2026-12-19T12:46:00Z", "pull_request")], "false"),    # pull request test runs do not count
+    ([_run(9, "2026-12-19T13:41:30Z")], "false"),                    # started after this run: it defers
+    ([_run(3, "2026-12-19T13:41:20Z")], "true"),                     # started together: the lower id records
+])
+def test_busy_lets_one_run_record_at_a_time(tmp_path, monkeypatch, others, busy):
+    me = _run(5, "2026-12-19T13:41:20Z")
+    monkeypatch.setattr(iss_feed, "_api", lambda url, token: {"workflow_runs": others + [me]})
+    monkeypatch.setattr(iss_feed, "now_utc", lambda: t(2026, 12, 19, 13, 42))
+    monkeypatch.setenv("GITHUB_RUN_ID", "5")
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "out"))
+    assert iss_feed.main(["busy", "--repo", "o/r"]) == 0
+    assert (tmp_path / "out").read_text().strip() == f"busy={busy}"
+
+
+def test_busy_records_anyway_when_github_cannot_be_asked(tmp_path, monkeypatch, capsys):
+    def fail(url, token):
+        raise OSError("no route")
+
+    monkeypatch.setattr(iss_feed, "_api", fail)
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "out"))
+    assert iss_feed.main(["busy", "--repo", "o/r"]) == 0
+    assert (tmp_path / "out").read_text().strip() == "busy=false"
+    assert "recording anyway" in capsys.readouterr().out
+
+
 # -- the recorder, against a stand-in for the Lightstreamer client ----------------------------------------- #
 
 class _Update:

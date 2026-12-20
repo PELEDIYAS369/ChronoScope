@@ -14,6 +14,8 @@ Record NASA's public ISS telemetry feed (ISS Live), and get recorded spans back 
            iss-live-recordings-YYYY-MM releases, and merge them into one file (each update once). The month
            being recorded is a draft release: reading it needs GH_TOKEN or GITHUB_TOKEN with push access
   merge    the same for files already on disk
+  busy     in CI: is an earlier run of the workflow still recording well past now? (the workflow is triggered
+           every hour because GitHub drops some scheduled runs; a run that finds one busy exits at once)
 
     python scripts/iss_feed.py record --out /tmp/iss --minutes 10
     python scripts/iss_feed.py record --out /tmp/iss                  # to the end of this 3-hour slot + 30 min
@@ -541,6 +543,44 @@ def cmd_get(args) -> int:
     return 0
 
 
+def cmd_busy(args) -> int:
+    """
+    Print whether an earlier run of the recording workflow will still be recording ``--margin`` minutes from now.
+
+    The workflow is triggered every hour, because GitHub drops some scheduled runs, but one recorder at a time is
+    enough: a run stops 30 minutes after the next three-hour mark (``slot_end``), so a run that finds an earlier
+    one stopping later than ``--margin`` minutes from now exits, and the next trigger after that takes over with
+    an overlap. Pull request runs are ignored. If GitHub cannot be asked, the answer is "not busy": two
+    recordings are better than none.
+    """
+    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+    me = int(os.environ.get("GITHUB_RUN_ID") or 0)
+    now = now_utc()
+    try:
+        runs = _api(f"https://api.github.com/repos/{args.repo}/actions/workflows/{args.workflow}/runs"
+                    "?status=in_progress&per_page=100", token)["workflow_runs"]
+    except Exception as e:  # noqa: BLE001 - any failure means "record anyway"
+        notice("ISS live feed", f"could not list the running recordings ({e}); recording anyway", "warning")
+        github_output(busy="false")
+        return 0
+    mine = next((r for r in runs if r["id"] == me), None)
+    my_start = _when(mine["run_started_at"]) if mine else now
+    for r in runs:
+        if r["id"] == me or r["event"] == "pull_request" or not r.get("run_started_at"):
+            continue
+        start = _when(r["run_started_at"])
+        if (start, r["id"]) > (my_start, me):
+            continue   # a run that started after this one leaves the recording to it
+        stop = iss_live.slot_end(start)
+        if stop > now + timedelta(minutes=args.margin):
+            print(f"run {r['id']} (started {iss_live.iso(start)}) records until {iss_live.iso(stop)}: "
+                  "nothing to do")
+            github_output(busy="true")
+            return 0
+    github_output(busy="false")
+    return 0
+
+
 def cmd_merge(args) -> int:
     _write(iss_live.merge(args.files, _when(args.start) if args.start else None,
                           _when(args.end) if args.end else None), args.out)
@@ -575,6 +615,10 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--out", required=True, help="output CSV (.csv.gz to compress)")
     g.add_argument("--repo", default=DEFAULT_REPO)
     g.add_argument("--cache", default=".cache/iss-live", help="where downloaded files are kept")
+    b = sub.add_parser("busy", help="is an earlier run of the workflow still recording? (CI)")
+    b.add_argument("--repo", default=os.environ.get("GH_REPO") or DEFAULT_REPO)
+    b.add_argument("--workflow", default="iss-live.yml")
+    b.add_argument("--margin", type=float, default=45.0, help="minutes: a run stopping sooner leaves room")
     m = sub.add_parser("merge", help="merge recorded files on disk")
     m.add_argument("files", nargs="+")
     m.add_argument("--out", required=True)
@@ -582,7 +626,7 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("--end")
     args = p.parse_args(argv)
     return {"check": cmd_check, "record": cmd_record, "finish": cmd_finish, "tag": cmd_tag, "get": cmd_get,
-            "merge": cmd_merge}[args.cmd](args)
+            "merge": cmd_merge, "busy": cmd_busy}[args.cmd](args)
 
 
 if __name__ == "__main__":
