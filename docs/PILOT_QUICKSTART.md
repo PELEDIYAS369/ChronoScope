@@ -402,6 +402,11 @@ $env:CHRONOSCOPE_HOOK_TOKEN = "your-long-secret"
 chronoscope pilot listen --store mysat_store
 ```
 
+**Web page:** while the listener runs, open `http://localhost:8787/` and type the secret (or the read-only
+`CHRONOSCOPE_READ_TOKEN`). It shows whether `pilot watch` is running, the latest reports (click one for its
+ranked channels and the full report), and every channel's newest value, age and limits, with channels outside
+their limits listed first. It refreshes every 30 seconds and loads nothing from the internet.
+
 In Grafana: Alerting, Contact points, Add, type **Webhook**, URL `http://localhost:8787/grafana`. Under the
 optional settings, Authorization header scheme `Bearer`, credentials your secret. Press Test: it marks a time.
 Then choose this contact point in your alert rules or notification policy.

@@ -1,0 +1,260 @@
+# Copyright (c) 2026 Utsav.
+# Licensed under the PolyForm Noncommercial License 1.0.0 or the PolyForm Free Trial License 1.0.0.
+# See LICENSE. Commercial use beyond the free trial needs a separate licence from Utsav.
+
+"""
+The web page of ``pilot listen``: one look at a satellite's store.
+
+GET / is the page (it holds no data); GET /channels gives each channel's newest sample, how old it is, and
+whether it is outside the mapping file's limits. The page reads /health, /answers, /channels and /fleet with
+the token typed into it, so it shows only what those endpoints already allow. Nothing is loaded from another
+site, so the page also works on a network without internet.
+"""
+from __future__ import annotations
+
+import math
+import threading
+from pathlib import Path
+
+import pandas as pd
+
+from src.chronoscope.pilot.store import Store
+
+_lock = threading.Lock()
+_last: dict[tuple[str, int], tuple] = {}  # (chunk file, rows) -> newest sample; a rewritten chunk gets a new key
+
+
+def _number(x):
+    try:
+        x = float(x)
+    except (TypeError, ValueError):
+        return None
+    return x if math.isfinite(x) else None
+
+
+def _newest(store: Store, chunk: dict) -> tuple:
+    """(time, number or None, text or None) of the chunk's last sample."""
+    key = (chunk["file"], chunk["rows"])
+    with _lock:
+        if key in _last:
+            return _last[key]
+    df = store._read([chunk["file"]])
+    if df.empty:
+        out = (None, None, None)
+    else:
+        row = df.sort_values("timestamp", kind="stable").iloc[-1]
+        text = row.get("text")
+        out = (pd.Timestamp(row["timestamp"]), _number(row.get("value")),
+               None if text is None or pd.isna(text) else str(text))
+    with _lock:
+        if len(_last) > 20_000:
+            _last.clear()
+        _last[key] = out
+    return out
+
+
+def _iso(ns) -> str | None:
+    return None if ns is None else pd.Timestamp(int(ns)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def channels_view(root) -> dict:
+    """Each channel's newest sample and figures, read afresh, so a running 'pilot watch' shows up at once."""
+    if not (Path(root) / "meta.json").exists():  # nothing ingested yet
+        return {"store": Path(root).name, "newest_sample": None, "channels": []}
+    store = Store(root)
+    meta = store.meta
+    out = []
+    for name in store.channels:
+        cs = meta["chunks"].get(name, [])
+        kind = store.kind(name)
+        low, high = (_number(x) for x in (list(meta["limits"].get(name) or []) + [None, None])[:2])
+        row = {"channel": name, "kind": kind, "unit": meta["units"].get(name, ""), "low": low, "high": high,
+               "rows": sum(c["rows"] for c in cs), "first": _iso(cs[0]["first"]) if cs else None,
+               "last": _iso(cs[-1]["last"]) if cs else None, "min": None, "max": None,
+               "value": None, "text": None, "out_of_limits": False}
+        mins = [_number(c.get("min")) for c in cs if _number(c.get("min")) is not None]
+        maxs = [_number(c.get("max")) for c in cs if _number(c.get("max")) is not None]
+        row["min"], row["max"] = (min(mins) if mins else None), (max(maxs) if maxs else None)
+        if cs:
+            _t, value, text = _newest(store, cs[-1])
+            row["value"], row["text"] = value, text
+            if value is not None:
+                row["out_of_limits"] = (low is not None and value < low) or (high is not None and value > high)
+        out.append(row)
+    newest = store.last_time()
+    return {"store": meta.get("name") or store.root.name, "newest_sample": _iso(newest.value) if newest else None,
+            "channels": out}
+
+
+PAGE_HTML = r"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ChronoScope</title>
+<style>
+:root{--bg:#0b0f17;--panel:#121826;--line:#1f2a3d;--text:#dbe4f0;--dim:#8796ad;--ok:#2ecc8f;--warn:#f2b84b;--bad:#ff5d6c;--accent:#5aa9ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{display:flex;align-items:center;gap:16px;padding:14px 22px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+h1{font-size:17px;margin:0;letter-spacing:.04em}h1 span{color:var(--dim);font-weight:400}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);margin:0 0 10px}
+.badge{padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;background:#1c2536;color:var(--dim)}
+.badge.ok{background:rgba(46,204,143,.15);color:var(--ok)}.badge.warn{background:rgba(242,184,75,.15);color:var(--warn)}
+.badge.bad{background:rgba(255,93,108,.15);color:var(--bad)}
+.spacer{flex:1}.dim{color:var(--dim)}main{padding:18px 22px;display:grid;gap:18px;max-width:1400px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.card,.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.card b{display:block;font-size:24px;margin-top:2px}.card small{color:var(--dim)}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--dim);font-weight:500;font-size:12px;cursor:pointer;user-select:none}td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.out td:first-child{border-left:3px solid var(--bad)}tr.stale td:first-child{border-left:3px solid var(--warn)}
+tr.answer{cursor:pointer}tr.detail td{color:var(--dim);background:#0f1420}
+input{background:#0f1420;border:1px solid var(--line);color:var(--text);border-radius:6px;padding:6px 10px;font:inherit}
+button.open{margin-top:8px;padding:5px 12px}button{background:var(--accent);border:0;color:#04101f;border-radius:6px;padding:7px 14px;font-weight:600;cursor:pointer}
+#login{max-width:420px;margin:12vh auto}#login p{color:var(--dim)}.reasons{color:var(--warn);margin:6px 0 0;padding-left:18px}
+.empty{color:var(--dim);padding:14px 0}.err{color:var(--bad)}
+</style></head><body>
+<div id="login" class="panel" hidden>
+  <h2>ChronoScope</h2>
+  <p>Type the token this server was started with (CHRONOSCOPE_READ_TOKEN, or CHRONOSCOPE_HOOK_TOKEN). It is kept only in this tab.</p>
+  <form id="loginForm"><input id="token" type="password" autocomplete="off" style="width:100%" placeholder="token">
+  <p id="loginErr" class="err"></p><button type="submit">Open</button></form>
+</div>
+<div id="app" hidden>
+<header><h1>CHRONOSCOPE <span id="storeName"></span></h1><span id="watch" class="badge">…</span>
+  <span class="dim" id="newest"></span><span class="spacer"></span><span class="dim" id="updated"></span></header>
+<main>
+  <ul id="reasons" class="reasons" hidden></ul>
+  <section class="cards">
+    <div class="card"><small>Channels</small><b id="cChannels">–</b></div>
+    <div class="card"><small>Outside limits now</small><b id="cOut">–</b></div>
+    <div class="card"><small>Quiet for over a day</small><b id="cStale">–</b></div>
+    <div class="card"><small>Reports written</small><b id="cAnswers">–</b></div>
+  </section>
+  <section class="panel"><h2>Latest reports</h2><div id="answers"></div></section>
+  <section class="panel"><div style="display:flex;gap:12px;align-items:center;margin-bottom:10px">
+    <h2 style="margin:0">Channels</h2><span class="spacer"></span><input id="filter" placeholder="Filter channels"></div>
+    <div id="channels"></div></section>
+  <section class="panel" id="fleetPanel" hidden><h2>Fleet</h2><div id="fleet"></div></section>
+</main></div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let token = sessionStorage.getItem('pilotToken') || '', chans = [], sortKey = 'attention', sortUp = true, openRow = null;
+
+function ago(iso) {
+  if (!iso) return '–';
+  const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
+  if (s < 120) return Math.round(s) + ' s ago';
+  if (s < 7200) return Math.round(s / 60) + ' min ago';
+  if (s < 172800) return Math.round(s / 3600) + ' h ago';
+  return Math.round(s / 86400) + ' d ago';
+}
+const fmt = x => x == null ? '–' : (Math.abs(x) >= 1e5 || (x !== 0 && Math.abs(x) < 1e-3)) ? x.toExponential(3) : +x.toFixed(4);
+const stale = c => c.last && Date.now() - Date.parse(c.last) > 86400000;
+
+async function get(path) {
+  const res = await fetch(path, { headers: { Authorization: 'Bearer ' + token } });
+  if (res.status === 401) throw Object.assign(new Error('token'), { auth: true });
+  return res;
+}
+
+function showLogin(msg) { $('app').hidden = true; $('login').hidden = false; $('loginErr').textContent = msg || ''; $('token').focus(); }
+
+$('loginForm').onsubmit = e => {
+  e.preventDefault(); token = $('token').value.trim();
+  sessionStorage.setItem('pilotToken', token); load();
+};
+
+function renderHealth(h) {
+  const cls = { running: 'ok', late: 'warn', failing: 'bad', stopped: 'bad', never: '', unknown: 'warn' }[h.state] || '';
+  const label = { running: 'Watch running', late: 'Watch late', failing: 'Watch failing', stopped: 'Watch stopped',
+                  never: 'Watch never ran', unknown: 'Watch unknown' }[h.state] || h.state;
+  $('watch').className = 'badge ' + cls; $('watch').textContent = label;
+  const r = h.reasons || [];
+  $('reasons').hidden = !r.length; $('reasons').innerHTML = r.map(x => '<li>' + esc(x) + '</li>').join('');
+}
+
+function renderAnswers(rows) {
+  $('cAnswers').textContent = rows.length;
+  if (!rows.length) { $('answers').innerHTML = '<div class="empty">No reports yet. A report appears here when an alarm or "pilot mark" asks for one and "pilot watch" has the data.</div>'; return; }
+  const list = rows.slice().reverse().slice(0, 20);
+  $('answers').innerHTML = '<table><tr><th>Written</th><th>Problem time (UTC)</th><th>Look first</th><th>Summary</th></tr>' +
+    list.map((a, i) => {
+      const look = (a.top || []).filter(t => t.unusual).slice(0, 3).map(t => t.channel).join(', ') || 'no channel stood out';
+      const det = (a.top || []).slice(0, 5).map(t => '<b>' + esc(t.channel) + '</b> score ' + esc(t.score) + (t.detail ? ': ' + esc(t.detail) : '')).join('<br>');
+      return '<tr class="answer" data-i="' + i + '"><td class="num">' + ago(a.sent_at) + '</td><td class="num">' + esc((a.anomaly_start || '').replace('T', ' ').slice(0, 16)) +
+        '</td><td>' + esc(look) + '</td><td>' + esc(a.summary) + '</td></tr>' +
+        '<tr class="detail" data-d="' + i + '"' + (openRow === i ? '' : ' hidden') + '><td colspan="4">' + (det || 'No ranked channels.') +
+        (a.caveat ? '<br><i>' + esc(a.caveat) + '</i>' : '') + (a.report ? '<br><button class="open" data-r="' + esc(a.report) + '">Open full report</button>' : '') + '</td></tr>';
+    }).join('') + '</table>';
+  document.querySelectorAll('tr.answer').forEach(tr => tr.onclick = () => {
+    const i = +tr.dataset.i, d = document.querySelector('tr[data-d="' + i + '"]');
+    d.hidden = !d.hidden; openRow = d.hidden ? null : i;
+  });
+  document.querySelectorAll('button.open').forEach(b => b.onclick = async e => {
+    e.stopPropagation();
+    const tab = window.open('', '_blank');
+    try {
+      const res = await get('/reports/' + encodeURIComponent(b.dataset.r));
+      if (!res.ok) throw new Error(await res.text());
+      tab.location = URL.createObjectURL(new Blob([await res.text()], { type: 'text/html' }));
+    } catch (err) { if (tab) tab.close(); alert('The report could not be opened: ' + (err.message || err)); }
+  });
+}
+
+function attention(c) { return c.out_of_limits ? 0 : stale(c) ? 1 : 2; }
+
+function renderChannels() {
+  const q = $('filter').value.trim().toLowerCase();
+  let rows = chans.filter(c => !q || c.channel.toLowerCase().includes(q));
+  const key = { attention: c => [attention(c), c.channel], channel: c => [c.channel], last: c => [c.last || ''],
+                rows: c => [c.rows] }[sortKey];
+  rows.sort((a, b) => { const x = key(a), y = key(b); for (let i = 0; i < x.length; i++) { if (x[i] < y[i]) return sortUp ? -1 : 1; if (x[i] > y[i]) return sortUp ? 1 : -1; } return 0; });
+  if (!chans.length) { $('channels').innerHTML = '<div class="empty">The store has no channels yet. Run "pilot ingest" or "pilot watch".</div>'; return; }
+  const shown = rows.slice(0, 500);
+  $('channels').innerHTML = '<table><tr><th data-k="channel">Channel</th><th>Now</th><th data-k="last">Last sample</th><th>Range seen</th><th>Limits</th><th data-k="rows">Samples</th></tr>' +
+    shown.map(c => {
+      const now = c.value != null ? fmt(c.value) + (c.unit ? ' ' + esc(c.unit) : '') : esc(c.text ?? '–');
+      const lim = c.low == null && c.high == null ? '<span class="dim">none</span>' : fmt(c.low) + ' to ' + fmt(c.high);
+      const cls = c.out_of_limits ? 'out' : stale(c) ? 'stale' : '';
+      return '<tr class="' + cls + '"><td>' + esc(c.channel) + (c.out_of_limits ? ' <span class="badge bad">outside limits</span>' : '') +
+        '</td><td class="num">' + now + '</td><td class="num">' + ago(c.last) + '</td><td class="num">' +
+        (c.kind === 'numeric' ? fmt(c.min) + ' to ' + fmt(c.max) : '<span class="dim">states</span>') +
+        '</td><td class="num">' + lim + '</td><td class="num">' + c.rows.toLocaleString() + '</td></tr>';
+    }).join('') + '</table>' + (rows.length > shown.length ? '<div class="empty">Showing 500 of ' + rows.length + '. Filter to find others.</div>' : '');
+  document.querySelectorAll('#channels th[data-k]').forEach(th => th.onclick = () => {
+    sortUp = sortKey === th.dataset.k ? !sortUp : true; sortKey = th.dataset.k; renderChannels();
+  });
+}
+
+function renderFleet(rows) {
+  $('fleetPanel').hidden = false;
+  $('fleet').innerHTML = '<table><tr><th>Satellite</th><th>Stands out</th><th>Unusual channels</th><th>Top</th><th>Last data</th></tr>' +
+    rows.map(r => '<tr><td>' + esc(r.satellite) + '</td><td>' + (r.stands_out ? '<span class="badge warn">yes</span>' : 'no') +
+      '</td><td class="num">' + esc(r.unusual) + '</td><td>' + esc(r.top) + (r.error ? ' <span class="err">' + esc(r.error) + '</span>' : '') +
+      '</td><td class="num">' + ago(r.last_data) + '</td></tr>').join('') + '</table>';
+}
+
+async function load() {
+  if (!token) return showLogin();
+  try {
+    const [h, a, c] = await Promise.all([get('/health'), get('/answers'), get('/channels')]);
+    $('login').hidden = true; $('app').hidden = false;
+    renderHealth(await h.json());
+    renderAnswers(a.ok ? (await a.json()).answers : []);
+    if (c.ok) {
+      const d = await c.json(); chans = d.channels;
+      $('storeName').textContent = d.store; $('newest').textContent = d.newest_sample ? 'newest sample ' + ago(d.newest_sample) : 'no samples yet';
+      $('cChannels').textContent = chans.length; $('cOut').textContent = chans.filter(x => x.out_of_limits).length;
+      $('cStale').textContent = chans.filter(stale).length; renderChannels();
+    } else { $('channels').innerHTML = '<div class="err">' + esc((await c.json()).detail || 'channels could not be read') + '</div>'; }
+    const f = await get('/fleet?format=table');
+    if (f.ok) renderFleet(await f.json());
+    $('updated').textContent = 'updated ' + new Date().toLocaleTimeString();
+  } catch (e) {
+    if (e.auth) { sessionStorage.removeItem('pilotToken'); token = ''; return showLogin('That token was not accepted.'); }
+    $('updated').textContent = 'cannot reach the server; retrying';
+  }
+}
+$('filter').oninput = renderChannels;
+load(); setInterval(load, 30000);
+</script></body></html>
+"""
