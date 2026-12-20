@@ -7,11 +7,12 @@ ChronoScope AI — Dashboard Routes
 Full mission control dashboard with multi-source support.
 """
 from __future__ import annotations
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 import structlog
 from datetime import datetime, timezone, timedelta
 from src.chronoscope.controller import ChronoScopeController
+from src.chronoscope.api.security import verify_api_key
 from src.chronoscope.ingestion.noaa_dscovr import NOAADscovrIngester
 from src.chronoscope.ingestion.ace import ACEIngester
 from src.chronoscope.ingestion.opensky import OpenSkyIngester
@@ -42,7 +43,10 @@ async def dashboard():
 DASHBOARD_HEADER = "X-ChronoScope-Dashboard"
 
 
-@dashboard_router.post("/dashboard/ingest/{source}", tags=["Dashboard"])
+# An ingest makes the server fetch outside feeds and store what comes back, so it needs
+# an API key like /api/v1. The page asks for the key once and keeps it for the tab.
+@dashboard_router.post("/dashboard/ingest/{source}", tags=["Dashboard"],
+                       dependencies=[Depends(verify_api_key)])
 def dashboard_ingest(source: str, request: Request):
     global _sessions
     if request.headers.get(DASHBOARD_HEADER) != "1":
@@ -915,8 +919,17 @@ async function ingest(source) {
   log(`Ingesting ${source.toUpperCase()}...`);
 
   try {
-    const res = await fetch('/dashboard/ingest/' + source, { method: 'POST', headers: { 'X-ChronoScope-Dashboard': '1' } });
+    let key = sessionStorage.getItem('chronoscopeKey');
+    if (!key) {
+      key = (window.prompt('API key for this server (from CHRONOSCOPE_API_KEYS):') || '').trim();
+      if (!key) { btn.classList.remove('loading'); log(`✗ ${source}: an API key is needed`, 'err'); return; }
+      sessionStorage.setItem('chronoscopeKey', key);
+    }
+    const res = await fetch('/dashboard/ingest/' + source, {
+      method: 'POST', headers: { 'X-ChronoScope-Dashboard': '1', 'X-API-Key': key } });
     const d = await res.json();
+    if (res.status === 401 || res.status === 403) sessionStorage.removeItem('chronoscopeKey');
+    if (!res.ok && d.detail) d.error = d.detail;
 
     if (d.success) {
       btn.classList.remove('loading');

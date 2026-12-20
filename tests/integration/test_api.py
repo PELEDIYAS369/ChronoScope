@@ -350,11 +350,19 @@ class TestAudit:
 class TestDashboardCrossSite:
 
     def test_ingest_without_dashboard_header_is_refused(self, client):
-        resp = client.post("/dashboard/ingest/dscovr")
+        resp = client.post("/dashboard/ingest/dscovr", headers={"X-API-Key": VALID_KEY})
         assert resp.status_code == 403
 
-    def test_ingest_with_dashboard_header_is_accepted(self, client):
-        resp = client.post("/dashboard/ingest/nosuchsource", headers={"X-ChronoScope-Dashboard": "1"})
+    def test_ingest_without_api_key_is_refused(self, client):
+        resp = client.post("/dashboard/ingest/dscovr", headers={"X-ChronoScope-Dashboard": "1"})
+        assert resp.status_code == 401
+        resp = client.post("/dashboard/ingest/dscovr",
+                           headers={"X-ChronoScope-Dashboard": "1", "X-API-Key": "wrong-key"})
+        assert resp.status_code == 401
+
+    def test_ingest_with_header_and_key_is_accepted(self, client):
+        resp = client.post("/dashboard/ingest/nosuchsource",
+                           headers={"X-ChronoScope-Dashboard": "1", "X-API-Key": VALID_KEY})
         assert resp.status_code == 200
         assert resp.json() == {"success": False, "error": "Unknown source: nosuchsource"}
 
@@ -369,4 +377,6 @@ class TestDashboardCrossSite:
         assert "access-control-allow-origin" not in resp.headers
 
     def test_dashboard_page_sends_the_header(self, client):
-        assert "X-ChronoScope-Dashboard" in client.get("/dashboard").text
+        page = client.get("/dashboard").text
+        assert "X-ChronoScope-Dashboard" in page
+        assert "'X-API-Key': key" in page
