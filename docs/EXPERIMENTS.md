@@ -87,7 +87,7 @@ Found by ChronoScope only: 55; by the threshold only: 3. Both alert on about 0.0
 
 Chance for the 1st place: 0.10. 95% CI of ChronoScope minus B for the root cause in 1st place: -0.21 to -0.06
 (rule 1 not met); root cause in top 3 for 81% (rule 2 met). ChronoScope flags the root cause (score >= 3.29) in 40% of
-faults. By category, ChronoScope ties or beats B only in categories 1, 7, 10 and 13; both miss most of category 12
+faults. By category, ChronoScope ties or beats B only in categories 1, 7, 10, 12 and 13; both miss most of category 12
 (3 of 20).
 
 **What it means:**
