@@ -10,9 +10,9 @@ server ``SERVER``, adapter set ``ADAPTER_SET``, one item per channel (for exampl
 alpha rotary joint angle), MERGE mode, with the fields in ``FIELDS``. The channel list, with descriptions and
 units, is published with Lightstreamer's ISS Live demo (``CHANNEL_LIST_URL``).
 
-The feed keeps no history. scripts/iss_feed.py records it (.github/workflows/iss-live.yml runs it every three
-hours on GitHub's runners) into gzip CSV files, one row per update, kept as assets of one release per month
-(tag ``iss-live-YYYY-MM``); see docs/ISS_LIVE_DATA.md. The rows have the columns in ``COLUMNS``:
+The feed keeps no history. scripts/iss_feed.py records it (.github/workflows/iss-live.yml runs it in three-hour
+slots on GitHub's runners) into gzip CSV files, one row per update, kept as assets of one release per month
+(tag ``iss-live-recordings-YYYY-MM``); see docs/ISS_LIVE_DATA.md. The rows have the columns in ``COLUMNS``:
 
     time_utc      when the station's ground system stamped the value (the TimeStamp field), ISO 8601 UTC
     channel       the item (channel) name, e.g. S0000004
@@ -24,6 +24,9 @@ hours on GitHub's runners) into gzip CSV files, one row per update, kept as asse
 
 TimeStamp counts hours from 00:00 UTC on 31 December of the year before, so 1 January 00:00 is 24.0 (ISS Mimic
 reads it this way, and Lightstreamer's demo shows it as day-of-year/hh:mm:ss). The year is not sent.
+
+An older recording made by others covers 2025-08-06 to 2025-08-17 (``ARCHIVE_REPO``); ``archive_rows`` reads
+its files.
 This module is standard library only, so the recorder runs without ChronoScope's own dependencies;
 ``merge`` imports pandas when called.
 """
@@ -37,7 +40,7 @@ import re
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Iterable, Mapping
+from typing import Iterable, Iterator, Mapping
 
 SERVER = "https://push.lightstreamer.com"
 ADAPTER_SET = "ISSLIVE"
@@ -106,6 +109,76 @@ def file_span(name: str) -> tuple[datetime, datetime] | None:
 def release_tag(t: datetime) -> str:
     """The monthly release that keeps the files of runs started at ``t``."""
     return f"{TAG_PREFIX}{t.astimezone(timezone.utc):%Y-%m}"
+
+
+# An older recording of the feed by others: one row a minute (Unix time, then one value per column, no header row)
+# in 41 files, 165 columns in all, 2025-08-06 09:01 to 2025-08-17 15:47 UTC, published "to use as you see fit". Which
+# ISS Live item each column holds was not published, so a column is named after its file and position.
+ARCHIVE_REPO = "iss-dashboard/ISS-Telemetry-Data"
+ARCHIVE_COMMIT = "b550dd8cf278339750fc7a1899aa1a43bd583954"   # the last one, 2025-08-17
+ARCHIVE_COLUMNS = ("time_utc", "channel", "value")
+ARCHIVE_FILES = (
+    "communication/commands_received.csv",
+    "communication/ku_band.csv",
+    "communication/s_band.csv",
+    "control_moment_gyroscopes/cmg_bearing_temperatures.csv",
+    "control_moment_gyroscopes/cmg_momentum.csv",
+    "control_moment_gyroscopes/cmg_online_count.csv",
+    "control_moment_gyroscopes/cmg_roll_pitch_yaw.csv",
+    "control_moment_gyroscopes/cmg_spin_motor_current.csv",
+    "control_moment_gyroscopes/cmg_vibrations.csv",
+    "control_moment_gyroscopes/cmg_wheel_speed.csv",
+    "life_support/airlock_pressures.csv",
+    "life_support/airlock_tanks.csv",
+    "life_support/cabin_readings.csv",
+    "life_support/harmony_coolant_temperatures.csv",
+    "life_support/lab_air_composition.csv",
+    "life_support/lab_coolant_temperatures.csv",
+    "life_support/o2_production.csv",
+    "life_support/tanks_various.csv",
+    "life_support/tranquility_air_composition.csv",
+    "life_support/tranquility_coolant_temperatures.csv",
+    "power/battery_charger_assemblies.csv",
+    "power/in_flight_refill_unit.csv",
+    "power/port_solar_arrays.csv",
+    "power/spacesuit_power_supply.csv",
+    "power/stbd_solar_arrays.csv",
+    "radiators/port_thermal_radiator.csv",
+    "radiators/stbd_thermal_radiator.csv",
+    "robotics/spdm1_joints.csv",
+    "robotics/spdm2_joints.csv",
+    "robotics/spdm_body_roll.csv",
+    "robotics/ssrms_joints.csv",
+    "spacecraft_state/altitude.csv",
+    "spacecraft_state/commanded_attitude_quaternions.csv",
+    "spacecraft_state/gnc_propagated_state_vectors.csv",
+    "spacecraft_state/inertial_attitude_rate.csv",
+    "spacecraft_state/longitude_latitude.csv",
+    "spacecraft_state/lvlh_attitude_quaternions.csv",
+    "spacecraft_state/solar_beta_angle.csv",
+    "spacecraft_state/total_mass.csv",
+    "spacecraft_state/yaw_pitch_roll.csv",
+    "spacecraft_state/yaw_pitch_roll_error.csv",
+)
+ARCHIVE_MISSING = {"", "undefined", "null", "NaN"}
+
+
+def archive_rows(name: str, text: str) -> Iterator[tuple[str, str, str]]:
+    """
+    The values in one file of the older recording (``ARCHIVE_FILES``) as (time_utc, channel, value) rows. A file
+    of one column gives its name as the channel (``total_mass``); otherwise the columns are numbered from 1
+    (``cmg_wheel_speed_1``). Missing values ("undefined") are left out.
+    """
+    stem = name.rsplit("/", 1)[-1].removesuffix(".csv")
+    for row in csv.reader(text.splitlines()):
+        if not row or not row[0].strip().isdigit():
+            continue
+        t = iso(datetime.fromtimestamp(int(row[0]), timezone.utc))
+        values = row[1:]
+        for i, v in enumerate(values, 1):
+            v = v.strip()
+            if v not in ARCHIVE_MISSING:
+                yield t, stem if len(values) == 1 else f"{stem}_{i}", v
 
 
 def slot_end(now: datetime, hours: float = 3.0, overlap_minutes: float = 30.0, offset_minutes: int = 41) -> datetime:

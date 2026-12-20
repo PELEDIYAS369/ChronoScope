@@ -207,6 +207,39 @@ def test_merge_command_writes_a_file_pilot_can_read(tmp_path):
     assert dropped == 0 and list(channels) == ["S0000004"] and channels["S0000004"].iloc[0] == "10.5"
 
 
+def test_archive_rows_name_the_columns_after_the_file():
+    one = "1754470860,485727.0625\n1754470920,undefined\nnot a time,1\n"
+    assert list(iss_live.archive_rows("spacecraft_state/total_mass.csv", one)) == [
+        ("2025-08-06T09:01:00.000Z", "total_mass", "485727.0625")]
+    four = "1754470860,6601,undefined,6600, 6599\n"
+    assert list(iss_live.archive_rows("control_moment_gyroscopes/cmg_wheel_speed.csv", four)) == [
+        ("2025-08-06T09:01:00.000Z", "cmg_wheel_speed_1", "6601"),
+        ("2025-08-06T09:01:00.000Z", "cmg_wheel_speed_3", "6600"),
+        ("2025-08-06T09:01:00.000Z", "cmg_wheel_speed_4", "6599")]
+    assert len(iss_live.ARCHIVE_FILES) == 41 and len(set(iss_live.ARCHIVE_FILES)) == 41
+
+
+def test_archive_writes_one_file_that_the_pilot_kit_ingests(tmp_path, monkeypatch):
+    texts = {"spacecraft_state/total_mass.csv": "1754470860,485727.0625\n1754470920,472008.34375\n",
+             "control_moment_gyroscopes/cmg_wheel_speed.csv": "1754470860,6601,6600\n"}
+    urls = []
+    monkeypatch.setattr(iss_live, "ARCHIVE_FILES", tuple(texts))
+    monkeypatch.setattr(iss_feed, "_fetch_text", lambda url: urls.append(url) or texts[url.split("/abc1234/", 1)[1]])
+    out = tmp_path / "iss_archive" / "2025-08.csv.gz"
+    assert iss_feed.main(["archive", "--out", str(out), "--commit", "abc1234"]) == 0
+    assert urls[0] == ("https://raw.githubusercontent.com/iss-dashboard/ISS-Telemetry-Data/abc1234/"
+                       "spacecraft_state/total_mass.csv")
+
+    from src.chronoscope.pilot.config import load_config
+    from src.chronoscope.pilot.sources import ingest
+    from src.chronoscope.pilot.store import Store
+    (tmp_path / "iss_archive.yaml").write_text(
+        (ROOT / "examples" / "pilot" / "iss_archive.yaml").read_text(encoding="utf-8"), encoding="utf-8")
+    store = Store(tmp_path / "store", create=True)
+    ingest(load_config(tmp_path / "iss_archive.yaml"), store, log=lambda *_: None)
+    assert sorted(store.channels) == ["cmg_wheel_speed_1", "cmg_wheel_speed_2", "total_mass"]
+
+
 @pytest.mark.parametrize("token", [None, "secret"])
 def test_get_reads_the_monthly_releases_and_the_draft_month_with_a_token(tmp_path, monkeypatch, token):
     def rec(start, end):

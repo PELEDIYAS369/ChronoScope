@@ -15,6 +15,8 @@ Record NASA's public ISS telemetry feed (ISS Live), and get recorded spans back 
            iss-live-recordings-YYYY-MM releases, and merge them into one file (each update once). The month
            being recorded is a draft release: reading it needs GH_TOKEN or GITHUB_TOKEN with push access
   merge    the same for files already on disk
+  archive  download an older recording of the feed made by others (2025-08-06 to 2025-08-17, one value a
+           minute on 165 columns) and write it as one long CSV that the pilot kit reads (iss_archive.yaml)
   busy     in CI: is an earlier run of the workflow still recording well past now? (the workflow is triggered
            every hour because GitHub drops some scheduled runs; a run that finds one busy exits at once)
 
@@ -22,6 +24,7 @@ Record NASA's public ISS telemetry feed (ISS Live), and get recorded spans back 
     python scripts/iss_feed.py record --out /tmp/iss                  # to the end of this 3-hour slot + 30 min
     python scripts/iss_feed.py get --start 2026-12-20 --end 2026-12-21 --out iss_2026-12-20.csv.gz
     python scripts/iss_feed.py merge a.csv.gz b.csv.gz --out merged.csv.gz
+    python scripts/iss_feed.py archive --out examples/pilot/iss_archive/2025-08.csv.gz
 
 ``record`` needs lightstreamer-client-lib (Apache-2.0) and nothing else; ``get`` and ``merge`` need pandas
 (ChronoScope's own install). The columns are described in docs/ISS_LIVE_DATA.md.
@@ -31,6 +34,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import gzip
 import json
 import os
 import signal
@@ -419,7 +423,6 @@ def cmd_check(args) -> int:
     counts: Counter[str] = Counter()
     first: dict[str, str] = {}
     lock = threading.Lock()
-
     class Listen(SubscriptionListener):
         def __init__(self, tag):
             self.tag = tag
@@ -623,6 +626,33 @@ def cmd_busy(args) -> int:
     return 0
 
 
+def _fetch_text(url: str) -> str:
+    with urllib.request.urlopen(url, timeout=120) as r:
+        return r.read().decode("utf-8")
+
+
+def cmd_archive(args) -> int:
+    """The older recording by others (``iss_live.ARCHIVE_REPO``), as one long CSV: time_utc, channel, value."""
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_name(out.name + ".part")
+    opener = gzip.open if out.name.endswith(".gz") else open
+    total = 0
+    with opener(tmp, "wt", newline="", encoding="utf-8") as f:
+        w = csv.writer(f, lineterminator="\n")
+        w.writerow(iss_live.ARCHIVE_COLUMNS)
+        for name in iss_live.ARCHIVE_FILES:
+            rows = list(iss_live.archive_rows(name, _fetch_text(
+                f"https://raw.githubusercontent.com/{iss_live.ARCHIVE_REPO}/{args.commit}/{name}")))
+            w.writerows(rows)
+            total += len(rows)
+            print(f"{name}: {len(rows):,} values", flush=True)
+    os.replace(tmp, out)
+    print(f"{out}: {total:,} values from {len(iss_live.ARCHIVE_FILES)} files of "
+          f"github.com/{iss_live.ARCHIVE_REPO} at {args.commit[:7]}")
+    return 0
+
+
 def cmd_merge(args) -> int:
     _write(iss_live.merge(args.files, _when(args.start) if args.start else None,
                           _when(args.end) if args.end else None), args.out)
@@ -665,6 +695,9 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument("--repo", default=os.environ.get("GH_REPO") or DEFAULT_REPO)
     b.add_argument("--workflow", default="iss-live.yml")
     b.add_argument("--margin", type=float, default=45.0, help="minutes: a run stopping sooner leaves room")
+    a = sub.add_parser("archive", help="download the older recording by others (August 2025)")
+    a.add_argument("--out", required=True, help="output CSV (.csv.gz to compress)")
+    a.add_argument("--commit", default=iss_live.ARCHIVE_COMMIT, help="the archive's commit to read")
     m = sub.add_parser("merge", help="merge recorded files on disk")
     m.add_argument("files", nargs="+")
     m.add_argument("--out", required=True)
@@ -672,7 +705,7 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("--end")
     args = p.parse_args(argv)
     return {"check": cmd_check, "record": cmd_record, "finish": cmd_finish, "tag": cmd_tag, "get": cmd_get,
-            "merge": cmd_merge, "busy": cmd_busy}[args.cmd](args)
+            "merge": cmd_merge, "busy": cmd_busy, "archive": cmd_archive}[args.cmd](args)
 
 
 if __name__ == "__main__":
