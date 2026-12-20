@@ -50,6 +50,28 @@ chronoscope pilot ingest --store iss_store --config examples/pilot/iss_live.yaml
 chronoscope pilot check --store iss_store
 ```
 
+## An older recording by others (August 2025)
+
+Someone else recorded part of the feed from 2025-08-06 09:01 to 2025-08-17 15:47 UTC and published it "to use as
+you see fit" ([iss-dashboard/ISS-Telemetry-Data](https://github.com/iss-dashboard/ISS-Telemetry-Data)): 41 CSV
+files, one row a minute, 165 value columns (control moment gyroscopes, attitude, mass and altitude, power,
+radiators, life support, communication, the robotic arms). Until NASA's feed sends again, it is the real station
+telemetry with a history that ChronoScope can be tried on (EXP-030):
+
+```bash
+python scripts/iss_feed.py archive --out examples/pilot/iss_archive/2025-08.csv.gz
+chronoscope pilot ingest --store iss_archive_store --config examples/pilot/iss_archive.yaml
+chronoscope pilot rank --store iss_archive_store --time 2025-08-12T16:00:00Z
+```
+
+- The files have no header row, and the code that wrote them is not public, so which ISS Live item each column
+  holds is not known. `archive` names each column after its file and position (`cmg_wheel_speed_1` to `_4`;
+  `total_mass` for a file of one column); the values are as written there, minus the missing ones ("undefined").
+- About 74% of the minutes are there: the longest gap is 63.8 hours (14 to 16 August), and the ranking needs
+  about 4 days of history before the time it looks at, so it can be asked about 10 to 17 August only.
+- Known events in the span: Crew-10's Dragon left the station on 8 August 2025 (hatch closed 20:20 UTC, undocked
+  22:15 UTC); `total_mass` drops by 13,719 at 20:32 UTC.
+
 ## Columns
 
 | Column | What it is |

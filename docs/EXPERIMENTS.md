@@ -11,6 +11,61 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-030: The pilot kit on 11 days of real ISS telemetry recorded by others
+
+**Date:** 2026-12-20
+**Status:** COMPLETE. Nothing in the data is labelled, so this is not an accuracy test: it measures how often the
+frozen ranking calls something unusual on real station telemetry with a short history, and what stands out most.
+
+**Question:** NASA's feed has sent nothing since recording began (EXP-028). An older recording made by others
+covers 6 to 17 August 2025. Does the pilot kit read it, and what does the ranking say, window by window?
+
+**Data:** [iss-dashboard/ISS-Telemetry-Data](https://github.com/iss-dashboard/ISS-Telemetry-Data) at b550dd8 (its
+last commit, 2025-08-17), published "to use as you see fit": 41 CSV files without a header row, one row a minute
+(Unix time, then values), 165 columns, 2025-08-06 09:01 to 2025-08-17 15:47 UTC, 1,891,687 values. Which ISS Live
+item each column holds was not published, so each column is named after its file and position
+(`cmg_wheel_speed_1`, `total_mass`). 74% of the minutes are there; the longest gap is 63.8 hours (14 to 16 August).
+`iss_feed.py archive` downloads and converts it; `examples/pilot/iss_archive.yaml` reads the result.
+
+**Setup:** `pilot ingest` (6.5 s), then `scripts/iss_archive_scan.py`: `pilot rank` (EXP-012's frozen method) on
+every 30-minute window from 10 August 10:00 to 17 August 15:30 UTC. The ranking needs about 4 days of history
+before a window and refuses earlier ones. A channel counts as flagged at a score of 3.29 or more.
+
+**Results:**
+- The first ingest failed: since the change that reads only the new lines of a growing CSV file (pull request #55),
+  `pilot ingest` read a .csv.gz file's compressed bytes as text and stopped ("cannot read ... 'utf-8' codec can't
+  decode byte 0x8b"). The ISS recordings were affected too, since `iss_feed.py get` writes .csv.gz. Fixed with this
+  experiment: a compressed file is read whole, by name, as before.
+- 215 windows ranked; 132 fell in the gaps and were skipped.
+- 151 windows (70%) had at least one channel flagged; per window, the median was 1 flagged channel, the 90th
+  percentile 11, the most 16.
+- The channel most often on top of a flagged window was `solar_beta_angle` (27 windows). It drifts slowly (from
+  -35.7 to -33.0 degrees over the 3 days before 12 August), so every day takes it beyond anything in a reference of
+  a few days; its whole cycle takes about two months.
+- The highest scores, 12 August 14:00 to 18:00 UTC: `ku_band_3` (35.8), then the seven `ssrms_joints` columns
+  (Canadarm2's joint angles, up to 33.7). After at least three days without moving (joint 3 at 45 degrees, for
+  example), every joint swept through 80 to 300 degrees in those hours: the arm was moved. `ku_band_3` left a value
+  it had held for three days (1653.5) in the same hours.
+- Next, 11 August 09:00 to 11:00 UTC: `stbd_thermal_radiator_1` (32.5) stopped moving, held at -0.4 after ranging
+  from -30 to -0.4 in the 3 days before.
+- Crew-10's Dragon left on 8 August 2025 (hatch closed 20:20 UTC, undocked 22:15 UTC, according to NASA's station
+  blog); `total_mass` drops by 13,719 (from 485,727) at 20:32 UTC. The ranking could not be asked about it: only
+  2.5 days of history come before.
+
+**What it means:**
+- The pilot kit handles a real station's telemetry at this size (165 channels, 11 days, ingested in seconds) once
+  compressed files are read again.
+- The strongest answers point at real operations that the data itself confirms: the robotic arm moved, a radiator
+  stopped. They are operations, not faults; telling those apart needs the team's schedule (the known-events list).
+- With 4 to 7 days of history the ranking flags something in most half-hour windows, far too often for alerts,
+  as its own warning says (it needs months of history). Slowly drifting channels such as orbit geometry are the
+  main cause. A team should load months of history before relying on the flags.
+
+**What it does not show:** accuracy (no labels); anything that depends on which item a column is; how the ranking
+behaves on this station with months of history.
+
+---
+
 ## EXP-029: How long a live round takes once a store holds a year of telemetry
 
 **Date:** 2026-12-19
