@@ -368,6 +368,15 @@ that are checked only after their previous newest sample, and the log names thos
 A sample dated more than a day after the computer's clock is kept and named once in the log: after a wrong clock or
 time zone, a report could be written before its data are in.
 
+**Unusual-change alerts (optional).** Add `unusual: true` under `channels:` to also flag a number that changes far
+more than the channel ever has: a jump away from the mean of its last 10 samples, or a step beyond the range of its
+last 250, rarer than 1 in a million of its past samples (rarity 6). This rule passed one test on a simulated system
+(EXP-032: 153 of 200 faults found with 58 false alerts, against 101 and 169 for a threshold) and failed in other forms on
+real ESA and NASA data, so its lines are marked `UNVALIDATED ALERT` too. A channel needs 1,000 earlier samples; its
+past (the last million samples within `--baseline-days`) is summed up in the store's `unusual` folder once a day of
+data. Past faults are not left out of it (`known_events` is not used here), so a channel that often misbehaves alerts
+less.
+
 - **One writer per store.** Only one `pilot watch` or `pilot ingest` can write a store at a time; a second one stops
   with a message. Reports, ranks, packages and the fleet view can run meanwhile. To add older files while a watch
   runs, put them where the mapping file's `path` points: the watch reads new and changed files by itself.

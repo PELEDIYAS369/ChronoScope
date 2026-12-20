@@ -6,6 +6,29 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-041: Offer the CATS-tested change rule as optional live alerts
+
+**Date:** 2026-12-20
+**Status:** Proposed (pull request)
+
+**Decision:** live mode gets a second, optional kind of alert (`channels.unusual: true`, off by default): EXP-032's
+jump + envelope rule at rarity 6, per numeric channel, on every sample a round stores (`src/chronoscope/pilot/unusual.py`).
+Lines keep the `UNVALIDATED ALERT` prefix, so the page and logs show them with the range checks.
+
+**Why:** it is the only automatic detection rule that has passed a fixed-plan test (EXP-032, frozen on SMAP and MSL,
+run once on CATS: F0.5 0.73 against 0.39 for a threshold). The range checks stay, since operators know them.
+
+**How it differs from the test:** the test's past was each channel's first million rows, all nominal. Live mode has no
+labels, so the past is the channel's last million samples within the baseline, before the new samples, faults included.
+Only the 10,000 largest past errors and their count are kept (enough for rarity 6), rebuilt once a day of data time.
+
+**Alternatives considered:** on by default (rejected: one simulated system is not enough, and the rule failed in
+other forms on ESA and NASA data); the shape score as well (rejected: its fitted tail caused EXP-031's false alerts).
+
+**Open question:** whether it should become the default once a team's own labelled archive has been scored with it.
+
+---
+
 ## DEC-040: Read InfluxDB 3 through the version 1 query API; narrow windows a server refuses; name what to fix
 
 **Date:** 2026-12-20
