@@ -93,12 +93,26 @@ The rule's F0.5 is higher (95% CI of the difference 0.05 to 0.31, rule 1 met), b
 met). Neither is usable here: one misses most faults, the other alerts a fifth of the time.
 
 **What it means:**
-- **The shipped `rank` is the wrong tool for faults lasting minutes.** On CATS and on SMD, a plain z-score at the data's
-  own sampling beats it. The gain comes from the finer sampling, not from ChronoScope's rarity rule, which only ties
-  the z-score. This does not touch EXP-012 and EXP-013, whose events and history are far longer.
-- By the plan, `rank` stays as it is. Offering a short-fault order in the pilot is a separate decision.
+- **On CATS and on SMD, the shipped `rank` does worse in faults lasting minutes than a plain z-score** at the data's
+  own sampling. The gain comes from the finer sampling, not from the new rarity rule, which only ties the z-score.
+- **It does not follow for spacecraft (addendum below), so `rank` stays as it is**, as the plan also says.
 - **EXP-032's alert result does not carry over to data with a short past.** With about 28,000 past samples, rarity 6 asks
   for too large a change, as the plan expected. SMD is now used for both questions.
+
+**Addendum, 2026-12-21, not planned: would a z-score in short faults hurt on ESA's spacecraft?** EXP-012 was run again on
+ESA Mission 1 with its frozen method (same totals: 51 and 32 of 55), and its events split by length. A labelled channel
+in the top 3:
+
+| ESA Mission 1 anomalies | `rank`'s method | z-score (GlobalSTD) |
+|---|---|---|
+| At most 2 h, before 2007 (method developed here) | 25 of 25 | 22 of 25 |
+| At most 2 h, from 2007 | 21 of 21 | 19 of 21 |
+| Longer, from 2007 | 30 of 34 | 13 of 34 |
+
+So on real spacecraft telemetry with years of history, the shipped method is at least as good in short faults too, and
+switching by length would have been a step back. These events were used before, so this guards a decision; it is not a
+new score. CATS and SMD differ in many ways (58 days and 5 weeks of history, simulated and servers), and nothing here
+says which difference matters.
 
 ---
 

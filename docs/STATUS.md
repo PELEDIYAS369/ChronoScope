@@ -18,8 +18,10 @@ Read this first in every session. Update it at the end. The detailed record is i
 - **One live-alert pass, on simulated data only (EXP-032):** a change rule found 153 of 200 CATS faults with 58 false
   alerts, against 101 and 169 for a threshold. On 28 real servers (EXP-033) the same rule found only 45 of 327: it needs
   about a million past samples.
-- **Short faults (EXP-032, EXP-033):** for faults lasting minutes, `pilot rank` does worse than a plain z-score (labelled
-  channels in 62% against 79% of the top places on real servers). A finer rule ties the z-score. `rank` is unchanged.
+- **Short faults (EXP-032, EXP-033):** for faults lasting minutes, `pilot rank` does worse than a plain z-score on a
+  simulated system and on servers (labelled
+  channels in 62% against 79% of the top places on real servers). A finer rule ties the z-score. On ESA Mission 1
+  the shipped method keeps its lead in short faults (46 of 46 against 41), so `rank` is unchanged.
 - **Users:** none yet. No pilot, no operator data. Storm-study reports went to six CubeSat teams on 2026-12-07, with no offer; who and when is in E:\ChronoScope-outreach\OUTREACH_LOG.md (not in git). Outreach to four Indian operators sent 2026-12-11. Requests for criticism of the method went to nine university
   researchers on 2026-12-14, with no offer; who is in the same private log.
 
