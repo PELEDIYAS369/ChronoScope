@@ -14,7 +14,9 @@ Format: most recent experiments at the top. Number them sequentially
 ## EXP-033: Ranking channels in short faults, and live alerts, on 28 real servers (SMD)
 
 **Date:** 2026-12-21
-**Status:** PLANNED. Plan pushed before any EXP-033 code. Read so far: the README, the licence and the fault label files
+**Status:** COMPLETE: Test A (ranking) FAIL, a tie with the z-score, though well ahead of the shipped `rank`; Test B (live
+alerts) FAIL. Plan pushed (fd13a44) before any code, code (a9c4bcc) before the measurements; each test run once.
+When the plan was written, these had been read: the README, the licence and the fault label files
 (their number, lengths and channel counts). Of the measurements, only the first 101 bytes of one file have been
 requested, to see whether the download works; they were not looked at.
 
@@ -64,6 +66,39 @@ samples as the first past. Corrected event-wise F0.5 pooled over servers.
 **Procedure:** push this plan; write the code and unit tests on made-up data; download the measurements; run each test
 once (the command refuses to run if its output exists); record the result, pass or fail. If Test A passes, R goes
 into `pilot rank` for short faults; if not, `rank` stays as it is.
+
+**Data used:** 84 files, digest `859472eaa82c43bb698c59a912dc9b84efd63c7b686b775827a904d3a5309a6d` (SHA-256 over the names
+and SHA-256s that `smd fetch` lists).
+
+**RESULT, Test A (ranking), FAIL.** Share of the top n places that hold one of the n labelled channels:
+
+| | Faults of at most 2 h (268, the verdict) | A labelled channel first | All 327 faults |
+|---|---|---|---|
+| R (new rule) | 0.77 | 86% | 0.76 |
+| B (z-score) | 0.79 | 90% | 0.79 |
+| S (`rank` as shipped) | 0.62 | 71% | 0.63 |
+| Chance | 0.17 | | 0.19 |
+
+R minus B: 95% CI -0.07 to 0.03 (rule 1 not met: the test could not separate them). R minus S: 0.10 to 0.21 (rule 2
+met). The 268 faults come from 27 of the 28 servers. Not planned, computed afterwards: B minus S is 0.10 to 0.23.
+
+**RESULT, Test B (live alerts), FAIL:**
+
+| | Found (of 327) | False alerts | Unlabelled time alerted | F0.5 |
+|---|---|---|---|---|
+| EXP-032's rule (T = 6) | 45 | 160 | 0.8% | 0.20 |
+| Threshold (k = 7) | 315 | 4,890 | 20% | 0.06 |
+
+The rule's F0.5 is higher (95% CI of the difference 0.05 to 0.31, rule 1 met), but it finds 14% of the faults (rule 2 not
+met). Neither is usable here: one misses most faults, the other alerts a fifth of the time.
+
+**What it means:**
+- **The shipped `rank` is the wrong tool for faults lasting minutes.** On CATS and on SMD, a plain z-score at the data's
+  own sampling beats it. The gain comes from the finer sampling, not from ChronoScope's rarity rule, which only ties
+  the z-score. This does not touch EXP-012 and EXP-013, whose events and history are far longer.
+- By the plan, `rank` stays as it is. Offering a short-fault order in the pilot is a separate decision.
+- **EXP-032's alert result does not carry over to data with a short past.** With about 28,000 past samples, rarity 6 asks
+  for too large a change, as the plan expected. SMD is now used for both questions.
 
 ---
 

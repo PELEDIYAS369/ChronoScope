@@ -16,6 +16,8 @@ that test was set up so it could fail, what else was tested, and what did fail.
 | ESA Mission 3: status channels turned into 0/1 (EXP-016) | 4 of 4; GlobalSTD also 4 of 4 | Fail: a tie |
 | Automatic detection, with no event time given (EXP-015) | F0.5 0.707, against 0.700 for a tuned threshold | Fail |
 | Alerts on top of a limit alarm, on fresh Mission 3 data (EXP-025) | Both found all 32 events | Fail: a tie |
+| Live alerts, on NASA's SMAP (EXP-031), a simulated system (EXP-032) and 28 real servers (EXP-033) | Passed on the simulated system only | Fail, pass, fail |
+| Ranking channels in faults lasting minutes (EXP-032, EXP-033) | Worse than a plain z-score on both datasets | Fail |
 | Do geomagnetic storms make CubeSats reset more? 8 CubeSats (EXP-011) | Rate ratio 0.96 (95% CI 0.83 to 1.11) | No detectable effect |
 | Which channel moved first, as a guide to the affected one (EXP-008, EXP-010) | No better than chance | Fail |
 
@@ -189,7 +191,7 @@ counted.
 ## What this does not show
 
 - **The cause of any anomaly.** ESA's labels say which channels look wrong, not why.
-- **Detection you can rely on in a live stream** (EXP-015, EXP-025).
+- **Detection you can rely on in a live stream** (EXP-015, EXP-025, EXP-031 to EXP-033).
 - **Results on any team's own data.** No satellite team has run ChronoScope on its own archive yet.
 - **Breadth.** Most of the evidence comes from one mission. Mission 2 adds 6 anomalies, and Mission 3 is a tie.
 
@@ -222,7 +224,7 @@ for companies ([LICENSE](https://github.com/PELEDIYAS369/ChronoScope/blob/main/L
 
 - Every number above, with its plan, freeze record and counts:
   [docs/EXPERIMENTS.md](https://github.com/PELEDIYAS369/ChronoScope/blob/main/docs/EXPERIMENTS.md)
-  (EXP-008 to EXP-025).
+  (EXP-008 to EXP-033).
 - The frozen ranking method:
   [src/chronoscope/spacecraft/root_channel.py](https://github.com/PELEDIYAS369/ChronoScope/blob/main/src/chronoscope/spacecraft/root_channel.py).
 - The pilot-kit run on real ESA data, in GitHub Actions:
