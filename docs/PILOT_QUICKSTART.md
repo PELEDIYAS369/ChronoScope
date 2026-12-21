@@ -274,7 +274,8 @@ CCSDS packets, decoded with `xtce:` and `time:` as below.
 **When messages are kept.** Kafka keeps messages itself; ChronoScope records its place only after the samples
 are stored, so nothing is lost if it stops. MQTT does not: under `pilot watch` ChronoScope stays subscribed
 and stores what arrived at each round, but messages that arrive while it is not running wait at the broker
-only up to the broker's limit (Mosquitto: 1,000), and a round that is received but not yet stored is lost if
+only up to the broker's limit (Mosquitto: 1,000; raise `max_queued_messages`, which also covers bursts that arrive
+faster than ChronoScope reads them), and a round that is received but not yet stored is lost if
 ChronoScope stops. With `per_listener_settings true`, our Mosquitto 2.0.20 test broker kept none of them (0 of 100);
 Mosquitto's 2.0.23 release notes list a fix for disconnected sessions with that setting, so use 2.0.23 or later, or
 leave the setting off. Use Kafka, or a database, where every sample counts.
