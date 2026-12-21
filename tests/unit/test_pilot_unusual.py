@@ -70,7 +70,7 @@ def test_the_reference_is_cached_then_rebuilt_after_a_day(tmp_path, monkeypatch)
     round_, st = _live(tmp_path, on=True)
     built = []
     real = u.Reference.build
-    monkeypatch.setattr(u.Reference, "build", classmethod(lambda cls, v, t: built.append(t) or real.__func__(cls, v, t)))
+    monkeypatch.setattr(u.Reference, "build", classmethod(lambda cls, v, t, *a: built.append(t) or real.__func__(cls, v, t, *a)))
     round_("0001.csv", _times(2), a=[0.1, 0.2])
     round_("0002.csv", _times(2, 2), a=[0.1, 0.2])
     assert len(built) == 1
@@ -92,3 +92,44 @@ def test_config_must_be_true_or_false(tmp_path):
     p.write_text("name: X\nsource: {type: csv, path: in, time_column: time}\nchannels: {unusual: yes please}\n")
     with pytest.raises(PilotError, match="unusual must be true or false"):
         load_config(p)
+
+
+def _spiky(spike_at=()):
+    """20,000 one-second samples of small noise; each spike is 10,000 high and 20 long."""
+    v = np.random.default_rng(7).normal(size=20_000)
+    for i in spike_at:
+        v[i:i + 20] += 1e4
+    return pd.Series(v, index=pd.date_range(T0, periods=len(v), freq="s"))
+
+
+def _build(s, alerts=(), known=()):
+    ns = [np.array([[s.index[a].value, s.index[b].value] for a, b in x], np.int64).reshape(-1, 2) for x in (alerts, known)]
+    return u.Reference.build(s, s.index[-1], *ns)
+
+
+def test_earlier_alerts_and_known_events_are_left_out_of_the_past():
+    s = _spiky([9_000])
+    assert _build(s).top[0][-1] > 5_000  # the fault would make the next one look normal
+    assert _build(s, alerts=[(9_000, 9_019)]).top[0][-1] < 100
+    assert _build(s, known=[(8_990, 9_300)]).top[0][-1] < 100
+
+
+def test_a_channel_that_changed_for_good_is_learned():
+    s = _spiky(range(5_000, 20_000, 500))
+    runs = [(i, i + 19) for i in range(5_000, 20_000, 500)]
+    assert _build(s, alerts=runs).top[0][-1] > 5_000
+
+
+def test_a_second_equal_fault_days_later_still_alerts(tmp_path):
+    """Its first occurrence must not have become normal."""
+    st = Store(tmp_path / "s", create=True)
+    rng, found, step = np.random.default_rng(2), [], pd.Timedelta("1min")
+    for day in range(8):
+        t = pd.date_range(T0 + pd.Timedelta(days=day), periods=1440, freq=step)
+        v = rng.normal(size=1440)
+        if day in (3, 6):
+            v[700:710] += 1e5
+        new = pd.Series(v, index=t)
+        st.append({"a": new})
+        found.append(bool(u.check(st, "a", new, 365, w.PREFIX)))
+    assert found == [False, False, False, True, False, False, True, False]

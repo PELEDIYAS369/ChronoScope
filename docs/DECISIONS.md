@@ -19,8 +19,18 @@ Lines keep the `UNVALIDATED ALERT` prefix, so the page and logs show them with t
 run once on CATS: F0.5 0.73 against 0.39 for a threshold). The range checks stay, since operators know them.
 
 **How it differs from the test:** the test's past was each channel's first million rows, all nominal. Live mode has no
-labels, so the past is the channel's last million samples within the baseline, before the new samples, faults included.
-Only the 10,000 largest past errors and their count are kept (enough for rarity 6), rebuilt once a day of data time.
+labels, so the past is the channel's last million samples within the baseline, before the new samples. Left out of it:
+known events, and 1,000 samples either side of the rule's own earlier alerts, unless that would drop over a quarter of
+the past (then the channel has changed for good). Only the 10,000 largest past errors and their count are kept (enough
+for rarity 6), rebuilt once a day of data time.
+
+**Checked on CATS, now development data:** with nothing left out, faults became normal and the rule found only 51 of
+200 (12 false alerts). As shipped it finds 153 with 70 false alerts (F0.5 0.70), against 153 and 58 (0.73) in EXP-032.
+Of the margins tried (250, 1,000 and 3,600 samples), 1,000 was taken as four times the envelope's length, not as the
+best score (3,600 gave fewer false alerts).
+
+**Limit:** rarity 6 needs a long past. With 10,000 past samples a change must be about a hundred times the largest one
+before, so slowly sampled channels will seldom alert.
 
 **Alternatives considered:** on by default (rejected: one simulated system is not enough, and the rule failed in
 other forms on ESA and NASA data); the shape score as well (rejected: its fitted tail caused EXP-031's false alerts).
