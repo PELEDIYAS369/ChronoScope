@@ -1,0 +1,35 @@
+"""
+EXP-033's rule R: how unusual was one channel inside a short fault, at the data's own sampling?
+
+Two errors from past samples only, as in the live alerts of EXP-032: jump (distance from the mean of the JUMP samples
+before) and envelope (distance outside the min..max of the ENVELOPE samples before). The largest of each inside the
+fault is compared with the largest in every back-to-back stretch of the same length in the channel's past. The score is
+the larger of the two rarities. EXP-012's method does this on 5-minute bins, too coarse for faults lasting minutes.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+
+from src.chronoscope.spacecraft.nasa_smap import ENVELOPE, JUMP, envelope_error, jump_error
+
+MAX_PAST = 1_000_000
+
+
+def rarity(x: float, past: np.ndarray) -> float:
+    """-log10 of the share of ``past`` at least as large as x, plus log10 of the excess over its largest value."""
+    if x < 0 or not len(past):
+        return 0.0
+    k, top = int((past >= x).sum()), float(past.max())
+    return float(-np.log10((1 + k) / (1 + len(past))) + (np.log10(max(1.0, x / max(top, 1e-9))) if k == 0 else 0.0))
+
+
+def score(v: np.ndarray, a: int, b: int) -> float:
+    """The channel's score for the fault v[a:b] (b excluded), against at most MAX_PAST samples before it."""
+    lo, n = max(0, a - MAX_PAST), b - a
+    v, a = np.asarray(v[lo:b], float), a - lo
+    best, blocks = 0.0, a // n
+    for e in (jump_error(v, JUMP), envelope_error(v, ENVELOPE)):
+        past = e[a - blocks * n:a].reshape(blocks, n).max(axis=1) if blocks else e[:0]
+        best = max(best, rarity(float(e[a:].max()), past[past >= 0]))  # -1: too few samples before it
+    return best
