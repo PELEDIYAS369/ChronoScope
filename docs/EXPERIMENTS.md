@@ -11,6 +11,62 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-033: Ranking channels in short faults, and live alerts, on 28 real servers (SMD)
+
+**Date:** 2026-12-21
+**Status:** PLANNED. Plan pushed before any EXP-033 code. Read so far: the README, the licence and the fault label files
+(their number, lengths and channel counts). Of the measurements, only the first 101 bytes of one file have been
+requested, to see whether the download works; they were not looked at.
+
+**Why:** EXP-032's ranking test failed: on faults lasting minutes, `rank` (5-minute bins, a window starting 2 h early) put
+the root cause first less often than a plain z-score. A finer rule was then built on CATS, which is development data
+from here on. EXP-031 and EXP-032 said a fair retest needs a team's own archive; that was too narrow. Labelled
+data from outside spaceflight can test the rule too, though not whether it works on a spacecraft.
+
+**Data:** Server Machine Dataset (Su et al., KDD 2019; github.com/NetManAIOps/OmniAnomaly, MIT): 28 servers of an
+internet company, 38 measurements each, one a minute for five weeks. The first half of each is the train file, the
+second half (test) holds 327 labelled faults, each with the channels that took part in it. Median fault: 12 minutes
+and 4 channels; 268 last at most 2 hours. Real data, never used here.
+
+**Rule R (new, frozen):** at the data's own sampling, two errors per channel from past samples only: jump (distance from
+the mean of the 10 before) and envelope (distance outside the range of the 250 before), as in EXP-032's alerts. The
+largest of each inside the fault is compared with the largest in every back-to-back stretch of the same length in the
+channel's past; the score is the larger of the two rarities (-log10 of the share of stretches at least as large, plus
+log10 of the excess over the largest one). The past is everything before the fault (train, then test), at most 1
+million samples, earlier faults included, since a team may not have listed them.
+
+**Development on CATS (14 scores tried, each with two choices of past, so 28 variants):** with this past, R put the
+root cause first in 73% of faults and the root cause or the affected channel in 86%, against 66% and 69% for the
+z-score with the same past.
+
+**Baselines, same past:** B = largest |value - mean| / SD inside the fault. S = the pilot's `rank` as shipped.
+
+**Test A, ranking.** Fault times are given; all 38 channels are ranked; equal scores are ordered at random (seed 33, the
+same order for all methods). Measure: with n labelled channels, the share of the top n places that hold a labelled
+channel, averaged over faults. **The verdict uses the 268 faults of at most 2 hours**, since that is what R is for.
+- Pass rule (both): the 95% CI of the difference, resampling the 28 servers 10,000 times (seed 33), is above 0 for
+  (1) R minus B and (2) R minus S.
+- Always reported: all 327 faults; how often the first place is a labelled channel; chance.
+
+**Test B, live alerts.** EXP-032's alert rule and settings, unchanged (T = 6.0; threshold k = 7.0; merging 10 steps;
+reference = the train file; a server alerts when any channel does), run live on the test file with the last train
+samples as the first past. Corrected event-wise F0.5 pooled over servers.
+- Pass rule (both): (1) the rule's F0.5 minus the threshold's has a 95% CI above 0, resampling servers; (2) the rule
+  finds at least half of the 327 faults.
+
+**Said in advance:**
+- Test B will probably fail rule 2. Rarity 6 with about 28,000 past samples needs a change some 35 times the largest
+  one before. It is run because the rule is offered in live mode, and teams with slow sampling should know.
+- These are computers, not spacecraft. A PASS shows the ranking is not tied to one simulated system, no more.
+- SMD's labels were made by people looking at the data, and have been criticised as partly doubtful.
+- The labels say which channels took part, not which one came first, so root cause is not tested.
+
+**Procedure:** push this plan; write the code and unit tests on made-up data; download the measurements; run each test
+once (the command refuses to run if its output exists); record the result, pass or fail. If Test A passes, R goes
+into `pilot rank` for short faults; if not, `rank` stays as it is.
+
+---
+
 ## EXP-032: Root cause and live alerts on the CATS simulated system (200 labelled faults, root cause channel given)
 
 **Date:** 2026-12-20
