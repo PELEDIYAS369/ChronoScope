@@ -45,7 +45,7 @@ _SOURCE_KEYS = {
 _NEEDED = {"csv": {"path", "time_column"}, "parquet": {"path"}, "satnogs": {"decoder"},
            "influxdb": {"url", "measurements", "start"}, "yamcs": {"url", "instance", "parameters", "start"},
            "ccsds": {"path", "xtce", "time"}, **_STREAM_NEEDED}
-_CHANNEL_KEYS = {"include", "exclude", "units", "status", "numeric", "limits", "groups"}
+_CHANNEL_KEYS = {"include", "exclude", "units", "status", "numeric", "limits", "groups", "unusual"}
 _COMMAND_KEYS = {"path", "time_column", "name_column", "time_format", "timezone", "delimiter"}
 
 
@@ -100,6 +100,7 @@ class PilotConfig:
     numeric: list[str] = field(default_factory=list)
     limits: dict[str, list] = field(default_factory=dict)
     groups: dict[str, str] = field(default_factory=dict)
+    unusual: bool = False  # unusual-change alerts in live mode (pilot/unusual.py)
     known_events: list[list[str]] = field(default_factory=list)
     commands: dict | None = None
     notify: list[dict] = field(default_factory=list)
@@ -175,6 +176,8 @@ def load_config(path: str | Path) -> PilotConfig:
         for x in lim:
             if x is not None and (isinstance(x, bool) or not isinstance(x, (int, float))):
                 raise PilotError(f"channels.limits.{c} must hold numbers or null, not {x!r}")
+    if not isinstance(ch.get("unusual", False), bool):
+        raise PilotError("channels.unusual must be true or false")
     cmd = raw.get("commands")
     if cmd is not None:
         _only(cmd, _COMMAND_KEYS, "commands")

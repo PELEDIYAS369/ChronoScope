@@ -98,6 +98,8 @@ channels:
     panel_temp_mx: thermal
   # Your own operating limits, if you have them; used only by live mode's unvalidated alerts.
   limits: {batt_voltage: [6.8, 8.4], batt_temp: [0, 45]}
+  # Also flag changes far larger than a channel has ever made (unvalidated; see the quick start):
+  # unusual: true
 # A log of sent telecommands lets reports say whether an unusual command came just before (optional):
 # commands: {path: commands.csv, time_column: time_utc, name_column: command}
 # Past problems, so that they do not count as normal behaviour:
