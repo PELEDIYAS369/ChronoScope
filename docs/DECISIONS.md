@@ -6,6 +6,30 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-042: Let a team score the ranking on its own past anomalies
+
+**Date:** 2026-12-21
+**Status:** Proposed (pull request)
+
+**Decision:** two commands (`src/chronoscope/pilot/blind.py`). `pilot blind` ranks a list of past anomalies once, with
+the default settings, and seals the answers with a SHA-256 before anyone names the affected channels. `pilot score`
+compares them with the filled form, next to chance and a plain z-score with the same past and channels.
+
+**Why:** the labelled spacecraft datasets tried so far are used up, so the next proof has to come from an operator's
+archive, and many operators cannot send theirs. The runbook had this as hand work; as commands it is the same every
+time, and a team can run it alone.
+
+**Rules built in:** no settings to try; earlier answers are never replaced; anomalies that cannot be ranked are misses;
+unknown ones are left out and counted; a wrong channel name stops the scoring; under 10 anomalies the result says it
+proves nothing; when the z-score is better the result says so (EXP-032 and EXP-033 found that it can be on short faults).
+
+**Checked** on every fourth CATS fault (50, already development data): 40 hits against 46 for the z-score and 15 by luck.
+The difference was not clear at this size, in line with EXP-032.
+
+**Limit:** the seal shows that the answers did not change, not that nobody looked at the channels first.
+
+---
+
 ## DEC-041: Offer the CATS-tested change rule as optional live alerts
 
 **Date:** 2026-12-20
