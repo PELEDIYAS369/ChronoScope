@@ -14,7 +14,9 @@ Format: most recent experiments at the top. Number them sequentially
 ## EXP-037: A live alert for slow faults, tested once on real wind turbines (CARE to Compare)
 
 **Date:** 2026-12-22
-**Status:** PLAN. Farm A was used for development; farms B and C have not been opened.
+**Status:** COMPLETE: FAIL on all three rules. The slow-fault alert found 16 of 33 failures with a false alarm on 16 of 40 healthy
+recordings. It is not better than a tuned threshold or the dataset authors' published detector, and it is not offered in live mode.
+Plan pushed (fbdab29) and code frozen (0ef9ca0) before farms B and C were opened; run once.
 
 **Why:** the live alerts tested so far (EXP-025, 031, 034, 035) look for a sudden jump. Many real failures build up over days: a
 bearing runs a little warm, then warmer. No single sample looks strange. EXP-034 also ended with "stays inside the usual
@@ -70,6 +72,37 @@ PASS needs all three. The verdict on each is reported.
 the same CARE score as the authors' own code on 40 made-up recordings. On farm A the final code gives D 0.656 (7 of 12
 failures, no false alarm), T 0.661 (6, none) and 0.652 (5, none), AE 0.612 (3.7, none), M 0.480 (1, none).
 
+**RESULTS, farms B and C (run once, 2026-12-22): FAIL.**
+
+| | CARE | Failures found (33) | Healthy recordings with a false alarm (40) | Coverage | Earliness | Accuracy |
+|---|---|---|---|---|---|---|
+| **D, slow-fault alert** | **0.582** | 16 | 16 | 0.35 | 0.28 | 0.89 |
+| T, 2.75 SDs | 0.346 | 32 | 39 | 0.65 | 0.75 | 0.35 |
+| T, 85% of the past | 0.585 | 27 | 31 | 0.57 | 0.49 | 0.68 |
+| AE, published detector (mean of ten runs) | 0.633 | 24.3 | 21.4 | 0.49 | 0.46 | 0.83 |
+| M, the shipped live rule (reported only) | 0.591 | 13 | 8 | 0.32 | 0.25 | 0.92 |
+
+1. D minus AE: -0.051, CI -0.110 to 0.014. **Fail.**
+2. D minus the better T: -0.003, CI -0.067 to 0.066. **Fail.**
+3. 16 failures found (17 needed), 16 false alarms (8 allowed). **Fail.**
+
+**A fault in the frozen code:** a channel that never moves can get a tiny SD from rounding instead of 0. It was then kept, turned into 0/0,
+and silenced the alert for the whole recording. The verdict stands as run. With the fault fixed (and a test for it) the numbers of
+18 recordings change and D scores 0.593: 20 failures found, 21 false alarms, -0.040 to AE (CI -0.090 to 0.013), +0.008 to T
+(CI -0.043 to 0.060). All three rules would still fail.
+
+**Looked at afterwards (no effect on the verdict; B and C are used up now):**
+- 96 variants of D were tried: comparing with the last two weeks, one month or three months instead of the whole past, only the most unusual
+  channels, one view alone, stricter limits. None scores above 0.611 on B and C, and none meets rule 3. Tuning is not what is
+  missing.
+- The published detector has the same problem: false alarms on about half of the healthy recordings. The likely reason is
+  that a machine often changes its behaviour without failing, and measurements alone do not say which change matters.
+- The shipped rule M raises the fewest false alarms, but still on one healthy recording in five.
+
+**What it means:** on real machines a live alert is a reason to look, not a verdict. What can separate a harmless change from a
+failure is what the team knows. That is what the ranking (which channels) and "Seen before?" (what it was last time) build on; both
+passed on spacecraft data (EXP-012, EXP-036). A next step worth testing is to let a team mark an alert as harmless and stay quiet when the
+same pattern returns.
 
 ---
 

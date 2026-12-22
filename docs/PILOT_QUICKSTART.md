@@ -396,6 +396,9 @@ power-station faults, 5 of 72 server faults and 0 of 33 on a helicopter testbed.
 too high or too low. **It cannot see a fault that stays inside the usual range**, such as a frozen sensor, so silence does
 not mean that all is well. Its lines are marked `UNVALIDATED ALERT` too.
 
+On real wind turbines (EXP-037) the same rule found 13 of 33 failures and raised a false alarm on 8 of 40 healthy recordings.
+Treat an alert as a reason to look, not as a verdict.
+
 - A channel needs 1,000 earlier samples within `--baseline-days`, and 20,000 or more is better. Below that the alert says
   how many it has: with only 400 samples of a pump testbed, the rule alerted during 68% of the fault-free time (EXP-035).
 - List past faults in `known_events`: one that is not listed counts as normal. The list can be changed later.

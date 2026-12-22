@@ -107,7 +107,7 @@ def judge(job: tuple) -> dict:
     past, new, normal = r["past"], r["new"], r["normal"]
     seen = new[normal]
     mean, sd = past.mean(0), past.std(0)
-    moves = sd > 0
+    moves = np.ptp(past, axis=0) > 0
     a, b = (np.abs((x[:, moves] - mean[moves]) / sd[moves]).max(1) for x in (past, seen))
     shipped = np.zeros(len(seen), bool)
     for c in range(past.shape[1]):

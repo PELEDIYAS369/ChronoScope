@@ -103,3 +103,12 @@ def test_whole_run_on_a_small_archive(tmp_path):
     assert (out["recordings"], out["failures"], out["rules"]["D"]["found"]) == (4, 2, 2)
     assert out["rules"]["AE"]["found"] == 1 and out["rules"]["AE"]["care"] == pytest.approx((0.5 + 0.5 + 1.25 / 1.5 + 2) / 5)
     assert out["difference"]["AE"][0] == pytest.approx(out["rules"]["D"]["care"] - out["rules"]["AE"]["care"])
+
+
+def test_a_constant_that_rounding_makes_look_alive_is_left_out():
+    """The mean of many equal numbers is not always that number, so their SD can be tiny instead of 0."""
+    past = np.column_stack([PAST[:, :3], np.full(len(PAST), 0.1), np.full(len(PAST), 1234.56789)])
+    new = np.column_stack([_system(400, 2)[:, :3], np.full(400, 0.1), np.full(400, 1234.56789)])
+    new[100:, 2] += 0.4
+    assert DriftAlert(past).channels.tolist() == [0, 1, 2]
+    assert drift_alerts(past, new)[-100:].all()

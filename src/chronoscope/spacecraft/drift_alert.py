@@ -8,6 +8,8 @@ when the higher of the two ranks is above what KEEP of the past reached.
 
 All channels must be sampled together, and the past should be normal operation only. ``explain`` names the channels
 that stand out most.
+
+Tested once on real wind turbines and FAILED (EXP-037), so live mode does not use it.
 """
 
 from __future__ import annotations
@@ -44,7 +46,7 @@ class DriftAlert:
     def __init__(self, past: np.ndarray, window: int = WINDOW, keep: float = KEEP) -> None:
         past = np.asarray(past, float)
         self.window = window
-        self.channels = np.flatnonzero(past.std(0) > 0)
+        self.channels = np.flatnonzero(np.ptp(past, axis=0) > 0)
         past = past[:, self.channels]
         if len(past) < 10 * window or not len(self.channels):
             raise ValueError(f"needs at least {10 * window} past samples and one channel that moves")
