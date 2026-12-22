@@ -11,6 +11,61 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-039: The live alert and the report as shipped, tested once on real heating stations (PreDist)
+
+**Date:** 2026-12-22
+**Status:** PLAN. Written before the test half of the data was opened.
+
+**Why:** the live alert that ships (EXP-034's rule M) and the channel ranking (EXP-012) were built on spacecraft and testbed data.
+Do they work, without any change, on another kind of real machine? And how often does the alert go off in weeks when nothing happened?
+
+**Data:** PreDist (enercity, zenodo 19496480, CC BY 4.0): 93 district heating substations in Germany, one value every 10 minutes for up
+to seven years, 10 to 41 channels, with the service team's fault reports: when the customer called, what was wrong and
+what was repaired. It is not spacecraft data.
+- **Practice:** manufacturer 1 (35 stations, 29 usable faults, 35 healthy weeks picked by the dataset's authors).
+- **Test, once:** manufacturer 2 (58 other stations). None of its files has been opened. Known from the dataset paper (arXiv 2511.14791):
+  26 usable faults, and the results of the authors' autoencoders on its picked weeks (26 faults: 35%, 42% and 65% found; precision
+  0.90, 0.85 and 0.77).
+
+**Seen in practice, on manufacturer 1:**
+- The picked healthy weeks are cleaner than ordinary ones. EXP-037's slow-fault alert went off in 1 of the 35 picked weeks (3%), but in 12% of
+  617 ordinary weeks without any report or maintenance nearby. So this test counts false alarms on ordinary weeks too.
+- About 50 variants of other alerts were tried (days compared with similar days, with the outdoor temperature taken out, with the
+  station's own last months, or with its sister stations). At the same rate of alerts in ordinary weeks they find about as many
+  faults as each other and as a plain threshold: 8 to 13 of 29 at 5%. None is taken further.
+- The shipped alert, unchanged: 9 of 29 faults, 1 of 35 picked weeks, 2.8% of ordinary weeks.
+- The shipped ranking, unchanged: right part of the station for 16 of 22 faults.
+
+**Test A, the live alert.** Rule M exactly as in live mode, every channel except the two meter counters.
+- *Fault week:* the 7 days up to the report; for a fault the authors saw more than 7 days before the report, its first 7 days. A fault is
+  found if any channel alerts in it. Past: the authors' training span, ending at least 14 days before the report.
+- *Ordinary week:* every 28 days from day 180 of each station, if no report or maintenance is listed from 14 days before to 14 days after
+  it. Past: from day 30, at most two years, ending 7 days before.
+- Reported faults in the past are left out with 2 days on both sides.
+- **Pass:** (1) the share of faults found minus the share of ordinary weeks with an alert has a 95% CI above 0; (2) alerts in at most 5%
+  of ordinary weeks; (3) at least a quarter of the faults found.
+
+**Test B, the report.** `pilot rank`'s method exactly as shipped, on the last 24 hours before the report (of the fault week), with everything
+before as history.
+- *Answer key:* the customer's complaint. "No hot water" means the hot water part (channels with `dhw` in the name), "no heat" or "not enough
+  heat" the heating part (`hc1`). Faults with another or both complaints do not count, nor do faults for which one part has no channel to rank.
+- An answer is right if the highest-ranked channel of the two parts belongs to the right one.
+- **Pass:** the mean of the two shares of right answers (hot water, heating) has a 95% CI above 0.5, which is what guessing gives.
+
+95% CI: 10,000 resamples of stations (seed 39), faults and weeks of a station together.
+
+**Reported, no effect on the verdict:** the picked healthy weeks and F0.5 next to the published autoencoders; a plain threshold set on
+manufacturer 1 (the largest distance from the mean over all channels, in SDs, above 99% of the past, for 6 hours more than not);
+how often the report calls a channel unusual on the day of a fault and on ordinary days.
+
+**Said in advance:**
+- About 26 faults make wide intervals. Test B may have fewer than 20.
+- The complaint is what the customer felt, not where the broken part was. A fault on the network side can cause either.
+- Many faults, such as a wrong setting or a small leak, may not be visible in the data at all; the authors rate a third as hard to monitor.
+- A pass shows that the methods carry over to another machine, not that they were tested on another spacecraft.
+
+---
+
 ## EXP-038: What does marking harmless alerts do over a year?
 
 **Date:** 2026-12-22
