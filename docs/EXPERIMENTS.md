@@ -14,7 +14,9 @@ Format: most recent experiments at the top. Number them sequentially
 ## EXP-035: A live alert that also watches how channels move together, tested once on a water-pump testbed (SKAB)
 
 **Date:** 2026-12-22
-**Status:** PLANNED. Plan pushed (c4259d0) before the code; code frozen before any measurement was read.
+**Status:** COMPLETE: FAIL. With 400 samples of past, R alerted during 95% of the fault-free time, so its 34 of 34 faults found
+mean nothing; a plain threshold was far better (F0.5 0.71 vs 0.06). Plan pushed (c4259d0) before the code, code (bf746fe)
+before any measurement was read; run once.
 
 **Why:** the range alert of EXP-034 (M) gave no false alert on new data but found only 17% of the faults, because most faults
 stay inside each channel's usual range.
@@ -72,6 +74,40 @@ is). Otherwise live mode stays as it is.
 script that left out the first 250 samples of each past and thinned the fit on CATS. The committed rule R gives, on
 the same sets: SMAP 31 / 5 / 0.70, MSL 21 / 8 / 0.59, SMD 228 / 199 / 0.34, CATS 138 / 2 / 0.91, QAPPD 4 / 3 / 0.33, RCF-Power
 126 / 4 / 0.84, PSM 13 / 3 / 0.45; mean F0.5 0.59.
+**After the freeze:** the first attempt stopped before printing any result, because the runs in SKAB's `other` folder are
+numbered 1 to 14, not 0 to 13. Only that list was changed.
+
+**Data used:** SKAB at commit b2c0d46, digest `6421618bd08a9b7d4f2e6bd21e6851ee7a7ba30ab1d956f61e28057f6ac22274` (`pump_set digest`).
+
+**RESULT (run once, 2026-12-22), 34 runs with 34 faults:**
+
+| | Found | False incidents | Fault-free time spent alerting | F0.5 |
+|---|---|---|---|---|
+| R (new rule) | 34 | 0 | 95% | 0.06 |
+| M (shipped optional rule) | 33 | 1 | 68% | 0.36 |
+| B (threshold, k = 9) | 19 | 4 | 8% | 0.71 |
+
+- Rule 1 (R above B): **fail**, 95% CI of the difference -0.77 to -0.50.
+- Rules 2 and 3 are met on paper only: one alert that never stops touches every fault and counts as one incident.
+- R minus M: -0.37 to -0.23, so the relation view does not go into live mode.
+- 296 of the 13,600 samples in the pasts are labelled as faults.
+
+**Looked at afterwards (no effect on the verdict): how much past does the shipped rule M need?** The four long used sets
+again, with only the last part of each past kept. Share of the fault-free time spent alerting:
+
+| Samples of past | 400 | 1,000 | 5,000 | 20,000 | all |
+|---|---|---|---|---|---|
+| SMD | 74% | 66% | 34% | 20% | 17% |
+| PSM | 30% | 27% | 23% | 7% | 7% |
+| RCF-Power | 3.3% | 2.9% | 2.8% | 0.3% | 0.0% |
+| CATS | 0.4% | 0.4% | 0.5% | 0.3% | 0.0% |
+
+**What it means:**
+- "Beyond everything seen before" says little when little has been seen. Live mode started this rule at 1,000 samples; its
+  alerts now say so when there are fewer than 20,000.
+- The incident counts alone would have looked perfect here. The time spent alerting has to be reported next to them.
+- The relation view helped on used sets with long pasts. This test does not show whether it helps on new data with a
+  long past; that is still open.
 
 ---
 

@@ -163,3 +163,11 @@ def test_an_unreadable_state_is_built_again(tmp_path):
     _told(st, _day(st, 1))
     (st.root / u.FOLDER / f"{st.meta['channels']['a']}.npz").write_bytes(b"cut off")
     assert _told(st, _day(st, 2, spike=[700]))
+
+
+def test_a_short_history_is_said(tmp_path, monkeypatch):
+    for enough, said in ((10**9, True), (1, False)):
+        monkeypatch.setattr(u, "ENOUGH", enough)
+        (tmp_path / str(enough)).mkdir()
+        found = _live(tmp_path / str(enough), on=True)[0]("0001.csv", _times(5), a=[5000.0] * 5)
+        assert len(found) == 1 and ("samples of history, so this may be a false alert" in found[0]) is said

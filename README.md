@@ -55,6 +55,7 @@ check them.
 | Ranking channels in faults lasting minutes, 28 real servers (EXP-033) | A finer rule ties a plain z-score (77% vs 79%); the shipped ranking gets 62%. **FAIL** |
 | The same live alerts on those servers (EXP-033) | 45 of 327 faults found. **FAIL** |
 | A simpler live alert on three new sets: a helicopter testbed, power stations, servers (EXP-034) | No false alerts, but 0 of 33, 101 of 228 and 5 of 72 faults found; mean F0.5 0.36 vs 0.46 for a tuned threshold. **FAIL** |
+| A live alert on how channels move together, 34 runs of a water-pump testbed (EXP-035) | With only 400 samples of past it alerted during 95% of the fault-free time; F0.5 0.06 vs 0.71 for a threshold. **FAIL** |
 | Do geomagnetic storms make CubeSats reset more? 8 CubeSats, public SatNOGS data (EXP-009, EXP-011) | No detectable effect: rate ratio 0.96 (95% CI 0.83 to 1.11) |
 | Which channel moved first, as a guide to the labelled channel (EXP-008, EXP-010) | No better than chance. **FAIL** |
 
@@ -296,6 +297,7 @@ yourself: `docs/CHECK_IT_YOURSELF.md`.
 | QAPPD ([Zenodo 24590864](https://zenodo.org/records/24590864), CC BY-SA 4.0) | A two-axis helicopter testbed, 10 runs with labelled faults | ✅ EXP-034 |
 | RCF-Power ([Zenodo 20565892](https://zenodo.org/records/20565892), CC BY 4.0) | Three electricity stations with 16 types of induced fault | ✅ EXP-034 |
 | PSM (eBay, KDD 2021, CC BY 4.0) | Pooled server measurements with labelled faults | ✅ EXP-034 |
+| [SKAB](https://github.com/waico/SKAB) (GPL-3.0) | A water circuit with a pump, 34 short runs with one labelled fault each | ✅ EXP-035 |
 | NASA ISS Live (public feed) | About 300 live International Space Station channels, recorded around the clock; no anomaly labels | 🟡 Recorder in place ([DEC-037](docs/DECISIONS.md), [notes](docs/ISS_LIVE_DATA.md)); no data yet: the feed has sent nothing since recording began (EXP-028). An older 11-day recording by others (August 2025) reads in the pilot kit (EXP-030) |
 
 ### Citing the spacecraft datasets
