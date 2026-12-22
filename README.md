@@ -9,6 +9,10 @@
 
 Built for small-satellite ground operations.
 
+**Watch the 2-minute video:** what it does, how it was tested, and what doesn't work yet (1:53, with captions; the picture downloads it, 8 MB).
+
+[![The 2-minute video: 51 of 55 anomalies with an affected channel in the top 3](https://raw.githubusercontent.com/PELEDIYAS369/ChronoScope/media/chronoscope-2min.jpg)](https://github.com/PELEDIYAS369/ChronoScope/raw/media/chronoscope-2min.mp4)
+
 **Technical write-up:** [how the tests were set up, what passed and what failed](docs/WRITEUP.md).
 
 ---
