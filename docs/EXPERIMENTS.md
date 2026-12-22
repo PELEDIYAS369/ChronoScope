@@ -11,6 +11,64 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-037: A live alert for slow faults, tested once on real wind turbines (CARE to Compare)
+
+**Date:** 2026-12-22
+**Status:** PLAN. Farm A was used for development; farms B and C have not been opened.
+
+**Why:** the live alerts tested so far (EXP-025, 031, 034, 035) look for a sudden jump. Many real failures build up over days: a
+bearing runs a little warm, then warmer. No single sample looks strange. EXP-034 also ended with "stays inside the usual
+range" as the main reason for misses.
+
+**Data:** CARE to Compare (Fraunhofer IEE, zenodo 15846963, CC BY-SA 4.0): 95 recordings from 36 real wind turbines at three
+wind farms, one value every 10 minutes. Each has about a year of past and then a stretch of days or weeks that either leads up to
+a real failure or is healthy. It is not spacecraft data. It was chosen because it has real failures, healthy stretches to
+count false alarms on, a long past, and a published score with a published detector to compare with.
+
+- **Development:** farm A (22 recordings, 12 failures). About 500 settings were compared on it before this plan was written.
+- **Test, once:** farms B and C (73 recordings, 33 failures), offshore turbines with other sensors.
+- **Known before the test:** the dataset authors publish their detector's result for every recording. Those tables show which B and C
+  recordings are failures, and they were seen. No measurement, sensor list or event table of B or C was opened.
+
+**Method D ("drift"), frozen:** averages only (no minimum, maximum or spread columns); angles become sine and cosine;
+counters are left out; the past is limited to samples the operator marks as normal operation.
+1. Relation view: every channel is predicted from the others at the same moment (ridge 0.1, as in EXP-035), but each tenth of the past
+   is judged by weights fitted on the other nine tenths. What the prediction leaves over is averaged over 72 samples (12 hours).
+2. Level view: the same average of each channel itself.
+3. Each view gives one number: the mean over channels of the squared distance from the usual value, in SDs. Each number becomes
+   its rank among the past's values, and the higher rank of the two views counts.
+4. Alert when that is higher than in 97% of the past.
+Samples outside normal operation do not enter the averages; the alert state stays as it was until normal operation returns.
+
+**Compared with:**
+- **AE**, the dataset authors' autoencoder: their ten published runs, scored per recording.
+- **T**, a tuned threshold: alert when any channel is unusual at one moment. Two versions, both tuned on farm A: a fixed 2.75 SDs, and
+  the largest distance compared with 85% of the past. The better one *in the test* counts.
+- The shipped live rule (EXP-034's M), reported only.
+
+**Score:** the authors' CARE score, 0 to 1, with the settings of their published code: mean of coverage, earliness, reliability and, counted twice, accuracy. A
+recording counts as an alarm when alerts outweigh quiet samples by 72 (12 hours). Farm A gave D 0.655, T 0.661 and 0.652, AE
+0.612 (mean of ten runs). AE on B and C together: 0.633, 24.3 of 33 failures found, 21.4 of 40 healthy recordings with a
+false alarm.
+
+**Pass rules, on B and C together.** 95% CI: 10,000 resamples of turbines within each farm, seed 37.
+1. CARE of D minus the mean CARE of AE's ten runs: CI above 0.
+2. CARE of D minus the better T: CI above 0.
+3. Useful in practice: D finds at least half of the failures (17 of 33) with a false alarm on at most a fifth of the healthy recordings (8 of 40).
+
+PASS needs all three. The verdict on each is reported.
+
+**What follows:** if rules 2 and 3 hold, D is offered in live mode for channels sampled together. If not, it is not.
+
+**Said in advance:**
+- On farm A, D is no better than a tuned threshold. B and C have three to four times more channels, where a threshold on any
+  single channel should raise more false alarms; that is the expectation being tested.
+- Recordings of one turbine can overlap in time, so turbines, not recordings, are resampled.
+- A pass would show the alert works on real machines, not that it works on a spacecraft.
+
+
+---
+
 ## EXP-036: "Seen before?": does the most similar past event have the same main cause?
 
 **Date:** 2026-12-22
