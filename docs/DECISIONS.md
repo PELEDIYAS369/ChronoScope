@@ -43,7 +43,7 @@ other forms on ESA and NASA data); the shape score as well (rejected: its fitted
 
 **Date:** 2026-12-20
 
-**Status:** Proposed (pull request)
+**Status:** Accepted; on main since 2026-12-20 (PR #63)
 
 **Context:**
 - InfluxDB 3 (Core and Enterprise; 3.12 in December 2026) is what new installations get, and InfluxDB 1 and 2 are

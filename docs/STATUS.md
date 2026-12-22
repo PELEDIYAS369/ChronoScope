@@ -3,7 +3,7 @@
 Read this first in every session. Update it at the end. The detailed record is in
 [DECISIONS.md](DECISIONS.md) and [EXPERIMENTS.md](EXPERIMENTS.md).
 
-**Last updated:** 2026-12-20
+**Last updated:** 2026-12-21
 
 ## Where we are
 
@@ -13,8 +13,15 @@ Read this first in every session. Update it at the end. The detailed record is i
   history: 52 of 55 (Mission 1) and 4 of 6 (Mission 2) ESA anomalies had a labelled channel in the top 3; the
   signed answer loop worked on 6 real events. Same events as EXP-012/013, so a software check, not a new score.
 - **Failed or not shown:** live automatic detection (EXP-015 failed; EXP-025's heads-up feed tied a tuned threshold
-  on fresh Mission3, 32 of 32 events each, after a tuned development gain of 35 vs 17 anomalies); cause of an anomaly;
-  any result on a team's own data. Mission 3 was a tie (EXP-016).
+  on fresh Mission3, 32 of 32 events each, after a tuned development gain of 35 vs 17 anomalies; EXP-031 failed on
+  NASA's SMAP, 311 false alerts against a threshold's 34); cause of an anomaly; any result on a team's own data. Mission 3 was a tie (EXP-016).
+- **One live-alert pass, on simulated data only (EXP-032):** a change rule found 153 of 200 CATS faults with 58 false
+  alerts, against 101 and 169 for a threshold. On 28 real servers (EXP-033) the same rule found only 45 of 327: it needs
+  about a million past samples.
+- **Short faults (EXP-032, EXP-033):** for faults lasting minutes, `pilot rank` does worse than a plain z-score on a
+  simulated system and on servers (labelled
+  channels in 62% against 79% of the top places on real servers). A finer rule ties the z-score. On ESA Mission 1
+  the shipped method keeps its lead in short faults (46 of 46 against 41), so `rank` is unchanged.
 - **Users:** none yet. No pilot, no operator data. Storm-study reports went to six CubeSat teams on 2026-12-07, with no offer; who and when is in E:\ChronoScope-outreach\OUTREACH_LOG.md (not in git). Outreach to four Indian operators sent 2026-12-11. Requests for criticism of the method went to nine university
   researchers on 2026-12-14, with no offer; who is in the same private log.
 
@@ -23,7 +30,7 @@ Read this first in every session. Update it at the end. The detailed record is i
 | Source | State |
 |---|---|
 | CSV, Parquet | Works; CI runs it on Linux, Windows and macOS. A growing CSV is read from where the last round stopped (EXP-029) |
-| InfluxDB 1.8 and 2.7, Yamcs 5.14 | CI-tested against real servers (not a real team's), with logins on; InfluxDB 2 over HTTPS with a certificate from the team's own authority (DEC-039) |
+| InfluxDB 1.8, 2.7 and 3 Core, Yamcs 5.14 | CI-tested against real servers (not a real team's), with logins on; InfluxDB 3 through its version 1 query API (DEC-040); a wrong Yamcs name gets the closest real one suggested; InfluxDB 2 over HTTPS with a certificate from the team's own authority (DEC-039) |
 | SatNOGS frames | Works; needs the AGPL extra |
 | **Raw CCSDS packets + XTCE** | **New (DEC-026).** Matches an independent decoder on 1.49M NASA field values (EXP-019). Not run on a team's own XTCE file yet |
 | **PostgreSQL / TimescaleDB, Kafka, MQTT** | **New (DEC-027).** CI-tested against real TimescaleDB 2.17, Kafka 3.9, Mosquitto 2.0 (EXP-020). JSON or CCSDS messages. TLS with passwords (SCRAM for Kafka) and with client certificates, tested on those servers (DEC-039) |
@@ -35,6 +42,8 @@ Read this first in every session. Update it at the end. The detailed record is i
 | **Sealed incident package, free checker** | **New (DEC-036).** One zip per anomaly (report, ranking, evidence, input fingerprints), manifest signed with Ed25519; the checker is one file, standard library only (tested on Python 3.11 to 3.13). No trusted timestamp; not used by a team yet |
 | **Setup check (`pilot try`)** | **New.** Reads a sample without storing it, names channel settings that match no channel, checks the alert targets and with `--send-test` sends each a test message. Run against every real server in CI |
 | Live mode (`pilot watch`) | Keeps going when its own files are damaged; one writer per store; chunked store (DEC-038): one round with 1,000 channels about 7 s, a year of 20 channels at 10 s 0.25 s (EXP-029); alerts check every stored sample; `pilot status` and `GET /health` say whether it is running |
+| **Pilot web page (`pilot listen`)** | **New.** Channels with charts, reports, recent alerts, a mark-a-problem form and evidence packages to download, all behind the token. `pilot demo` (or `demo.bat`) shows it on invented data with one command |
+| Research dashboard, map and globe | Starting an ingest needs the API key; `CHRONOSCOPE_PAGES_NEED_KEY=1` puts their data behind it too (off by default) |
 | Docker | Image builds in CI |
 
 ## Space weather and cause engine (research side)
@@ -50,8 +59,9 @@ Read this first in every session. Update it at the end. The detailed record is i
   signed audit log, and are served under `/api/v1/causal`. Still known physics reproduced, not causes in telemetry.
 - The sandbox cannot reach NASA's mirrors, GFZ or CDAWeb: checks on real files run in GitHub Actions.
 - **ISS Live recorder (DEC-037, EXP-028):** GitHub Actions records NASA's public ISS Live feed into one release
-  per month. It is started every hour, since GitHub skipped most of the three-hourly runs. The feed sent no data on
-  2026-12-19, so its rates and volume are still to measure.
+  per month. It is started every hour, since GitHub skipped most of the three-hourly runs. A run that is
+  receiving data starts the next one itself. Up to the afternoon of 2026-12-20 the feed had sent nothing, so its rates
+  and volume are still to measure. The pilot kit was tried on 11 days of ISS telemetry recorded by others (EXP-030).
 
 ## Operator gap list (ranked 2026-12-11)
 
@@ -62,7 +72,8 @@ Read this first in every session. Update it at the end. The detailed record is i
 5. ~~Fleet view across several satellites~~ (done, DEC-030)
 6. ~~OpenMCT or Grafana panel~~ (done, DEC-031)
 
-Live detection stays research (DEC-020, DEC-032): do not promise it. Missions 1, 2 and 3 are used up for detection.
+Live detection stays research (DEC-020, DEC-032): do not promise it. Used up for detection: ESA Missions
+1, 2 and 3, SMAP, MSL, CATS and SMD.
 
 ## Next
 

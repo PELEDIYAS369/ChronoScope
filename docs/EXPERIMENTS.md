@@ -11,6 +11,111 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-033: Ranking channels in short faults, and live alerts, on 28 real servers (SMD)
+
+**Date:** 2026-12-21
+**Status:** COMPLETE: Test A (ranking) FAIL, a tie with the z-score, though well ahead of the shipped `rank`; Test B (live
+alerts) FAIL. Plan pushed (fd13a44) before any code, code (a9c4bcc) before the measurements; each test run once.
+When the plan was written, these had been read: the README, the licence and the fault label files
+(their number, lengths and channel counts). Of the measurements, only the first 101 bytes of one file have been
+requested, to see whether the download works; they were not looked at.
+
+**Why:** EXP-032's ranking test failed: on faults lasting minutes, `rank` (5-minute bins, a window starting 2 h early) put
+the root cause first less often than a plain z-score. A finer rule was then built on CATS, which is development data
+from here on. EXP-031 and EXP-032 said a fair retest needs a team's own archive; that was too narrow. Labelled
+data from outside spaceflight can test the rule too, though not whether it works on a spacecraft.
+
+**Data:** Server Machine Dataset (Su et al., KDD 2019; github.com/NetManAIOps/OmniAnomaly, MIT): 28 servers of an
+internet company, 38 measurements each, one a minute for five weeks. The first half of each is the train file, the
+second half (test) holds 327 labelled faults, each with the channels that took part in it. Median fault: 12 minutes
+and 4 channels; 268 last at most 2 hours. Real data, never used here.
+
+**Rule R (new, frozen):** at the data's own sampling, two errors per channel from past samples only: jump (distance from
+the mean of the 10 before) and envelope (distance outside the range of the 250 before), as in EXP-032's alerts. The
+largest of each inside the fault is compared with the largest in every back-to-back stretch of the same length in the
+channel's past; the score is the larger of the two rarities (-log10 of the share of stretches at least as large, plus
+log10 of the excess over the largest one). The past is everything before the fault (train, then test), at most 1
+million samples, earlier faults included, since a team may not have listed them.
+
+**Development on CATS (14 scores tried, each with two choices of past, so 28 variants):** with this past, R put the
+root cause first in 73% of faults and the root cause or the affected channel in 86%, against 66% and 69% for the
+z-score with the same past.
+
+**Baselines, same past:** B = largest |value - mean| / SD inside the fault. S = the pilot's `rank` as shipped.
+
+**Test A, ranking.** Fault times are given; all 38 channels are ranked; equal scores are ordered at random (seed 33, the
+same order for all methods). Measure: with n labelled channels, the share of the top n places that hold a labelled
+channel, averaged over faults. **The verdict uses the 268 faults of at most 2 hours**, since that is what R is for.
+- Pass rule (both): the 95% CI of the difference, resampling the 28 servers 10,000 times (seed 33), is above 0 for
+  (1) R minus B and (2) R minus S.
+- Always reported: all 327 faults; how often the first place is a labelled channel; chance.
+
+**Test B, live alerts.** EXP-032's alert rule and settings, unchanged (T = 6.0; threshold k = 7.0; merging 10 steps;
+reference = the train file; a server alerts when any channel does), run live on the test file with the last train
+samples as the first past. Corrected event-wise F0.5 pooled over servers.
+- Pass rule (both): (1) the rule's F0.5 minus the threshold's has a 95% CI above 0, resampling servers; (2) the rule
+  finds at least half of the 327 faults.
+
+**Said in advance:**
+- Test B will probably fail rule 2. Rarity 6 with about 28,000 past samples needs a change some 35 times the largest
+  one before. It is run because the rule is offered in live mode, and teams with slow sampling should know.
+- These are computers, not spacecraft. A PASS shows the ranking is not tied to one simulated system, no more.
+- SMD's labels were made by people looking at the data, and have been criticised as partly doubtful.
+- The labels say which channels took part, not which one came first, so root cause is not tested.
+
+**Procedure:** push this plan; write the code and unit tests on made-up data; download the measurements; run each test
+once (the command refuses to run if its output exists); record the result, pass or fail. If Test A passes, R goes
+into `pilot rank` for short faults; if not, `rank` stays as it is.
+
+**Data used:** 84 files, digest `859472eaa82c43bb698c59a912dc9b84efd63c7b686b775827a904d3a5309a6d` (SHA-256 over the names
+and SHA-256s that `smd fetch` lists).
+
+**RESULT, Test A (ranking), FAIL.** Share of the top n places that hold one of the n labelled channels:
+
+| | Faults of at most 2 h (268, the verdict) | A labelled channel first | All 327 faults |
+|---|---|---|---|
+| R (new rule) | 0.77 | 86% | 0.76 |
+| B (z-score) | 0.79 | 90% | 0.79 |
+| S (`rank` as shipped) | 0.62 | 71% | 0.63 |
+| Chance | 0.17 | | 0.19 |
+
+R minus B: 95% CI -0.07 to 0.03 (rule 1 not met: the test could not separate them). R minus S: 0.10 to 0.21 (rule 2
+met). The 268 faults come from 27 of the 28 servers. Not planned, computed afterwards: B minus S is 0.10 to 0.23.
+
+**RESULT, Test B (live alerts), FAIL:**
+
+| | Found (of 327) | False alerts | Unlabelled time alerted | F0.5 |
+|---|---|---|---|---|
+| EXP-032's rule (T = 6) | 45 | 160 | 0.8% | 0.20 |
+| Threshold (k = 7) | 315 | 4,890 | 20% | 0.06 |
+
+The rule's F0.5 is higher (95% CI of the difference 0.05 to 0.31, rule 1 met), but it finds 14% of the faults (rule 2 not
+met). Neither is usable here: one misses most faults, the other alerts a fifth of the time.
+
+**What it means:**
+- **On CATS and on SMD, the shipped `rank` does worse in faults lasting minutes than a plain z-score** at the data's
+  own sampling. The gain comes from the finer sampling, not from the new rarity rule, which only ties the z-score.
+- **It does not follow for spacecraft (addendum below), so `rank` stays as it is**, as the plan also says.
+- **EXP-032's alert result does not carry over to data with a short past.** With about 28,000 past samples, rarity 6 asks
+  for too large a change, as the plan expected. SMD is now used for both questions.
+
+**Addendum, 2026-12-21, not planned: would a z-score in short faults hurt on ESA's spacecraft?** EXP-012 was run again on
+ESA Mission 1 with its frozen method (same totals: 51 and 32 of 55), and its events split by length. A labelled channel
+in the top 3:
+
+| ESA Mission 1 anomalies | `rank`'s method | z-score (GlobalSTD) |
+|---|---|---|
+| At most 2 h, before 2007 (method developed here) | 25 of 25 | 22 of 25 |
+| At most 2 h, from 2007 | 21 of 21 | 19 of 21 |
+| Longer, from 2007 | 30 of 34 | 13 of 34 |
+
+So on real spacecraft telemetry with years of history, the shipped method is at least as good in short faults too, and
+switching by length would have been a step back. These events were used before, so this guards a decision; it is not a
+new score. CATS and SMD differ in many ways (58 days and 5 weeks of history, simulated and servers), and nothing here
+says which difference matters.
+
+---
+
 ## EXP-032: Root cause and live alerts on the CATS simulated system (200 labelled faults, root cause channel given)
 
 **Date:** 2026-12-20

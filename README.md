@@ -49,6 +49,11 @@ check them.
 | Hint: was an unusual command sent just before? (EXP-017) | Balanced accuracy 0.91 on Mission 1's later years; about 0.79 on a fair split of Mission 2. **PASS**, as a hint, not a cause |
 | Automatic detection on Mission 1's later years (EXP-015) | F0.5 0.707 vs 0.700 for a tuned GlobalSTD threshold. **FAIL** |
 | Detection on pre-cut segments of ESA's OPS-SAT CubeSat (EXP-018) | AUC-PR 0.89 (95% CI 0.84 to 0.93) when trained on normal segments only, vs 0.76 for the benchmark's OCSVM trained the same way. **PASS** on its planned 0.78 bar, but that bar came from a method trained on unsorted segments; trained on unsorted segments, ours drops to 0.54 |
+| Live alerts on NASA's SMAP satellite (EXP-031) | F0.5 0.13 vs 0.45 for a tuned threshold: too many false alerts. **FAIL** |
+| Live alerts on CATS, a simulated system (EXP-032) | 153 of 200 faults, 58 false alerts, vs 101 and 169 for a threshold. **PASS**, simulated data only |
+| Naming the root cause channel on CATS (EXP-032) | First in 55% of faults vs 69% for a plain z-score. **FAIL** |
+| Ranking channels in faults lasting minutes, 28 real servers (EXP-033) | A finer rule ties a plain z-score (77% vs 79%); the shipped ranking gets 62%. **FAIL** |
+| The same live alerts on those servers (EXP-033) | 45 of 327 faults found. **FAIL** |
 | Do geomagnetic storms make CubeSats reset more? 8 CubeSats, public SatNOGS data (EXP-009, EXP-011) | No detectable effect: rate ratio 0.96 (95% CI 0.83 to 1.11) |
 | Which channel moved first, as a guide to the labelled channel (EXP-008, EXP-010) | No better than chance. **FAIL** |
 
@@ -284,6 +289,9 @@ yourself: `docs/CHECK_IT_YOURSELF.md`.
 | OpenSky Network | Aircraft ADS-B telemetry | ✅ Ready |
 | ESA Anomalies Dataset (ESA-AD), Missions 1 to 3 | Real spacecraft telemetry with annotated anomalies | ✅ EXP-008, EXP-010, EXP-012 to EXP-017, EXP-024, EXP-025 |
 | OPSSAT-AD | Labelled telemetry segments from ESA's OPS-SAT CubeSat | ✅ EXP-018 |
+| NASA SMAP and MSL telemetry (Hundman et al., KDD 2018) | Labelled telemetry from a satellite and a Mars rover | ✅ EXP-031 |
+| CATS v2 (Solenix, [Zenodo 8338435](https://zenodo.org/records/8338435), CC BY 4.0) | A simulated system with 200 injected faults and their root cause channels | ✅ EXP-032 |
+| Server Machine Dataset (Su et al., KDD 2019, MIT) | 28 real servers with labelled faults; not spacecraft | ✅ EXP-033 |
 | NASA ISS Live (public feed) | About 300 live International Space Station channels, recorded around the clock; no anomaly labels | 🟡 Recorder in place ([DEC-037](docs/DECISIONS.md), [notes](docs/ISS_LIVE_DATA.md)); no data yet: the feed has sent nothing since recording began (EXP-028). An older 11-day recording by others (August 2025) reads in the pilot kit (EXP-030) |
 
 ### Citing the spacecraft datasets
