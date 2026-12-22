@@ -166,3 +166,17 @@ def test_year_simulation_counts_marks_and_quiets_the_repeat():
     assert incidents(alert) == 4 and marks == 0
     alert, marks = one_channel(past, new, 144, len(new))
     assert incidents(alert) == 1 and marks == 1
+
+
+def test_the_demo_steps_past_a_port_in_use():
+    import socket
+
+    from src.chronoscope.pilot.demo import free_port
+
+    with socket.socket() as busy:
+        busy.bind(("127.0.0.1", 0))
+        busy.listen()
+        taken = busy.getsockname()[1]
+        assert free_port(taken) > taken
+        with pytest.raises(PilotError, match="--port"):
+            free_port(taken, tries=1)

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import socket
 import threading
 import time
 from pathlib import Path
@@ -43,6 +44,22 @@ def _is_demo(store: Path) -> bool:
         return json.loads((store / "meta.json").read_text(encoding="utf-8"))["name"].startswith("DemoSat")
     except (OSError, ValueError, KeyError, AttributeError, TypeError):
         return False
+
+
+def free_port(first: int, tries: int = 20) -> int:
+    """The first free port from ``first`` on: the page must not open on an older demo that has another token."""
+    for port in range(first, first + tries):
+        with socket.socket() as s:
+            s.settimeout(0.5)
+            if s.connect_ex(("127.0.0.1", port)) == 0:
+                continue  # something answers there; on Windows a second server could still bind to it
+        with socket.socket() as s:
+            try:
+                s.bind(("127.0.0.1", port))
+                return port
+            except OSError:
+                pass
+    raise PilotError(f"no free port from {first} to {first + tries - 1}; pick another with --port")
 
 
 def prepare(store: Path, feed_dir: Path, now: pd.Timestamp) -> Path:

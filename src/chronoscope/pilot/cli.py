@@ -193,6 +193,9 @@ def _demo(args: argparse.Namespace) -> None:
     from src.chronoscope.pilot.alarms import TOKEN_ENV, listen
     from src.chronoscope.pilot.watch import watch
 
+    port = demo.free_port(args.port)
+    if port != args.port:
+        print(f"Port {args.port} is in use, perhaps by a demo that is still running; using {port} instead.")
     feed_dir = args.store.with_name(args.store.name + "_feed")
     config = demo.prepare(args.store, feed_dir, pd.Timestamp.now(tz="UTC"))
     print(f"Loading 26 days of invented history into {args.store}...")
@@ -214,13 +217,13 @@ def _demo(args: argparse.Namespace) -> None:
     if len(token) < 16:
         token = secrets.token_urlsafe(18)
         os.environ[TOKEN_ENV] = token
-    url = f"http://127.0.0.1:{args.port}/#token={token}"  # after '#': the browser keeps it, no server sees it
+    url = f"http://127.0.0.1:{port}/#token={token}"  # after '#': the browser keeps it, no server sees it
     print(f"\nLive replay running: a new sample every 2 s, a 2-minute fault after about a minute, then its report."
           f"\nOpen this address (it signs you in):\n  {url}\nCtrl-C stops.")
     if not args.no_browser:
         threading.Timer(1.5, webbrowser.open, [url]).start()
     try:
-        listen(Store(args.store), "127.0.0.1", args.port)
+        listen(Store(args.store), "127.0.0.1", port)
     finally:
         stop.set()
 

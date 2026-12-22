@@ -175,6 +175,7 @@ button.ghost{background:transparent;border:1px solid var(--line);color:var(--tex
 <div id="login" class="panel" hidden>
   <h2>ChronoScope</h2>
   <p>Type the token this server was started with (CHRONOSCOPE_READ_TOKEN, or CHRONOSCOPE_HOOK_TOKEN). It is kept only in this tab.</p>
+  <p>Using the demo? Every start has a new token. Use the page that the newest start opened, or paste the address it printed here.</p>
   <form id="loginForm"><input id="token" type="password" autocomplete="off" style="width:100%" placeholder="token">
   <p id="loginErr" class="err"></p><button type="submit">Open</button></form>
 </div>
@@ -213,10 +214,14 @@ button.ghost{background:transparent;border:1px solid var(--line);color:var(--tex
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-if (location.hash.startsWith('#token=')) {  // from 'pilot demo': sign in, then drop it from the address bar
+function fromAddress() {  // from 'pilot demo': sign in, then drop the token from the address bar
+  if (!location.hash.startsWith('#token=')) return false;
   sessionStorage.setItem('pilotToken', decodeURIComponent(location.hash.slice(7)));
   history.replaceState(null, '', location.pathname);
+  return true;
 }
+fromAddress();
+addEventListener('hashchange', () => { if (fromAddress()) { token = sessionStorage.getItem('pilotToken'); load(); } });
 let chartName = null, chartHours = 72, answersList = [];
 let token = sessionStorage.getItem('pilotToken') || '', chans = [], sortKey = 'attention', sortUp = true, openRow = null;
 
@@ -240,7 +245,7 @@ async function get(path) {
 function showLogin(msg) { $('app').hidden = true; $('login').hidden = false; $('loginErr').textContent = msg || ''; $('token').focus(); }
 
 $('loginForm').onsubmit = e => {
-  e.preventDefault(); token = $('token').value.trim();
+  e.preventDefault(); token = $('token').value.trim().split('#token=').pop();  // the whole address works too
   sessionStorage.setItem('pilotToken', token); load();
 };
 
