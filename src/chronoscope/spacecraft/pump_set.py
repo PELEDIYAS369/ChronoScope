@@ -20,7 +20,7 @@ from src.chronoscope.spacecraft.new_sets import KEYS, System, counts, f_half, fi
 from src.chronoscope.spacecraft.range_alert import alerts
 from src.chronoscope.spacecraft.relation_alert import system_alerts
 
-RUNS = [f"{d}/{i}.csv" for d, n in (("valve1", 16), ("valve2", 4), ("other", 14)) for i in range(n)]
+RUNS = [f"{d}/{i}.csv" for d, a, b in (("valve1", 0, 16), ("valve2", 0, 4), ("other", 1, 15)) for i in range(a, b)]
 NOT_CHANNELS = ["datetime", "anomaly", "changepoint"]
 N_CHANNELS = 8
 PAST = 400
