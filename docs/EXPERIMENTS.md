@@ -11,6 +11,116 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-039: The live alert and the report as shipped, tested once on real heating stations (PreDist)
+
+**Date:** 2026-12-22
+**Status:** COMPLETE. Test A, the live alert: PASS by its written rule, but **not counted as evidence**. The faults it found were mostly at
+stations with a few weeks of history, where the alert goes off often anyway; against ordinary weeks with equally short history the
+difference is no longer clear. Test B, the report: FAIL, with only 7 faults to judge. Plan pushed (9c1818d) and code frozen (12f2e34)
+before any test file was opened; run once.
+
+**Why:** the live alert that ships (EXP-034's rule M) and the channel ranking (EXP-012) were built on spacecraft and testbed data.
+Do they work, without any change, on another kind of real machine? And how often does the alert go off in weeks when nothing happened?
+
+**Data:** PreDist (enercity, zenodo 19496480, CC BY 4.0): 93 district heating substations in Germany, one value every 10 minutes for up
+to seven years, 10 to 41 channels, with the service team's fault reports: when the customer called, what was wrong and
+what was repaired. It is not spacecraft data.
+- **Practice:** manufacturer 1 (35 stations, 29 usable faults, 35 healthy weeks picked by the dataset's authors).
+- **Test, once:** manufacturer 2 (58 other stations). None of its files has been opened. Known from the dataset paper (arXiv 2511.14791):
+  26 usable faults, and the results of the authors' autoencoders on its picked weeks (26 faults: 35%, 42% and 65% found; precision
+  0.90, 0.85 and 0.77).
+
+**Seen in practice, on manufacturer 1:**
+- The picked healthy weeks are cleaner than ordinary ones. EXP-037's slow-fault alert went off in 1 of the 35 picked weeks (3%), but in 12% of
+  617 ordinary weeks without any report or maintenance nearby. So this test counts false alarms on ordinary weeks too.
+- About 50 variants of other alerts were tried (days compared with similar days, with the outdoor temperature taken out, with the
+  station's own last months, or with its sister stations). At the same rate of alerts in ordinary weeks they find about as many
+  faults as each other and as a plain threshold: 8 to 13 of 29 at 5%. None is taken further.
+- The shipped alert, unchanged: 9 of 29 faults, 1 of 35 picked weeks, 2.8% of ordinary weeks.
+- The shipped ranking, unchanged: right part of the station for 16 of 22 faults.
+
+**Test A, the live alert.** Rule M exactly as in live mode, every channel except the two meter counters.
+- *Fault week:* the 7 days up to the report; for a fault the authors saw more than 7 days before the report, its first 7 days. A fault is
+  found if any channel alerts in it. Past: the authors' training span, ending at least 14 days before the report.
+- *Ordinary week:* every 28 days from day 180 of each station, if no report or maintenance is listed from 14 days before to 14 days after
+  it. Past: from day 30, at most two years, ending 7 days before.
+- Reported faults in the past are left out with 2 days on both sides.
+- **Pass:** (1) the share of faults found minus the share of ordinary weeks with an alert has a 95% CI above 0; (2) alerts in at most 5%
+  of ordinary weeks; (3) at least a quarter of the faults found.
+
+**Test B, the report.** `pilot rank`'s method exactly as shipped, on the last 24 hours before the report (of the fault week), with everything
+before as history.
+- *Answer key:* the customer's complaint. "No hot water" means the hot water part (channels with `dhw` in the name), "no heat" or "not enough
+  heat" the heating part (`hc1`). Faults with another or both complaints do not count, nor do faults for which one part has no channel to rank.
+- An answer is right if the highest-ranked channel of the two parts belongs to the right one.
+- **Pass:** the mean of the two shares of right answers (hot water, heating) has a 95% CI above 0.5, which is what guessing gives.
+
+95% CI: 10,000 resamples of stations (seed 39), faults and weeks of a station together.
+
+**Reported, no effect on the verdict:** the picked healthy weeks and F0.5 next to the published autoencoders; a plain threshold set on
+manufacturer 1 (the largest distance from the mean over all channels, in SDs, above 99% of the past, for 6 hours more than not);
+how often the report calls a channel unusual on the day of a fault and on ordinary days.
+
+**Said in advance:**
+- About 26 faults make wide intervals. Test B may have fewer than 20.
+- The complaint is what the customer felt, not where the broken part was. A fault on the network side can cause either.
+- Many faults, such as a wrong setting or a small leak, may not be visible in the data at all; the authors rate a third as hard to monitor.
+- A pass shows that the methods carry over to another machine, not that they were tested on another spacecraft.
+
+**FREEZE RECORD, 2026-12-22 (before any file of manufacturer 2 was opened):** `src/chronoscope/spacecraft/heating.py`. On manufacturer 1
+the final code gives, for the live alert, 9 of 29 faults, 1 of 35 picked weeks and 63 of 1,572 ordinary weeks (4.0%), a difference of 0.27 (CI 0.10
+to 0.46). The plain threshold: 10, 0 and 41 (2.6%). The report points at the right part for 6 of 7 hot water and 9 of 14 heating
+complaints, balanced 0.75 (CI 0.55 to 0.96), and calls a channel unusual on 9 of 29 fault days and 64 of 486 ordinary days.
+
+**RESULTS, manufacturer 2 (run once, 2026-12-22):**
+
+| | Faults found (26) | Picked healthy weeks with an alert (30) | Ordinary weeks with an alert (880) | F0.5 on picked weeks |
+|---|---|---|---|---|
+| **Live alert as shipped** | 10 (38%) | 1 | 36 (4.1%) | 0.71 |
+| Plain threshold, set on manufacturer 1 | 7 (27%) | 3 | 44 (5.0%) | 0.53 |
+| Published autoencoders, three versions | 35%, 42%, 65% | | not published | 0.68, 0.71, 0.75 |
+
+- **Test A: PASS by the written rule.** Faults minus ordinary weeks: 0.34, CI 0.15 to 0.58; 4.1% of ordinary weeks; 38% found.
+- **Test B: FAIL.** Right part for 1 of 2 hot water and 3 of 5 heating complaints: balanced 0.55, CI 0.17 to 0.92. Most of these stations
+  measure only one of the two parts, so 9 of the 16 complaints could not be judged.
+- The report calls a channel unusual on 9 of 26 fault days and 28 of 304 ordinary days.
+
+**Why test A's pass is not counted (looked at afterwards):** all 10 faults found have less than 8 months of history, nine of them less than
+5 months. The ordinary weeks had at least 5 months. With a short history almost anything is new, so the plan compared unequal things.
+`--matched` repeats the comparison with ordinary weeks at any station of the same manufacturer, with a history as long as the
+fault's and at the same time of year:
+
+| | Faults | Found | Expected by chance | Extra share, 95% CI |
+|---|---|---|---|---|
+| Manufacturer 1 (practice) | 29 | 9 | 3.1 | 0.20 (0.07 to 0.35) |
+| **Manufacturer 2 (test)** | 25 | 10 | **6.7** | **0.13 (-0.04 to 0.31)** |
+| Plain threshold, manufacturer 1; 2 | 29; 25 | 10; 7 | 1.4; 3.1 | |
+
+With 5 months of history or more, the alert found 1 of 11 faults on manufacturer 2 and 3 of 21 on manufacturer 1.
+
+**How much history the live alert needs (both manufacturers, 18,941 matched ordinary weeks):**
+
+| History | Ordinary weeks with an alert, manufacturer 1; 2 |
+|---|---|
+| under 6 weeks | 42%; 54% |
+| 6 weeks to 3 months | 23%; 41% |
+| 3 to 5 months | 26%; 24% |
+| 5 to 12 months | 6%; 13% |
+| over a year | 2.2%; 2.6% |
+
+**One deviation:** some channels of manufacturer 2 hold words (on, off, day, night). The live alert skips such channels, but `pilot rank`
+would have scored them, and the frozen loader dropped them. With them, test B gives 1 of 2 and 3 of 6: still a fail.
+
+**What it means:**
+- Not proven: that the live alert finds faults on real machines better than chance does. With a long history it is quiet, and it misses
+  most of these faults.
+- Useful to know: it needs about a year of history before an alert means much. That is now in the quick start.
+- A false alarm rate from hand-picked healthy weeks, or from a longer history than the faults had, says little. Later tests compare
+  weeks with the same length of history from the start.
+- Both manufacturers are used up now.
+
+---
+
 ## EXP-038: What does marking harmless alerts do over a year?
 
 **Date:** 2026-12-22
