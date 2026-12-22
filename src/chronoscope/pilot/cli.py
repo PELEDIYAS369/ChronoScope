@@ -77,6 +77,15 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--open", action="store_true", help="Open the web page in this computer's browser.")
     s.add_argument("--allow-origin", action="append", default=[],
                    help="Address of a browser console (e.g. OpenMCT) allowed to read the answers. Repeatable.")
+    s = add("blind", "Fair test, step 1: rank a list of past anomalies once and seal the answers.")
+    s.add_argument("--events", required=True, type=Path,
+                   help="CSV of past anomalies: start, and optionally id and end (UTC unless they have an offset). No channels.")
+    s.add_argument("--out", required=True, type=Path, help="New folder for the sealed answers and the form.")
+    text = "Fair test, step 2: compare the sealed answers with the channels that were really affected."
+    s = sub.add_parser("score", help=text, description=text)
+    s.add_argument("--answers", required=True, type=Path, help="answers.json from 'pilot blind'.")
+    s.add_argument("--form", type=Path, help="The filled form (default: form.csv next to the answers).")
+    s.add_argument("--out", type=Path, help="Folder for result.html and result.json (default: next to the answers).")
     add("mark", "Tell a running watch about an anomaly, so that it writes a report.", when=True)
     s = sub.add_parser("demo", help="Try it in one step: the example satellite replayed live, on the web page.",
                        description="Replay the invented example satellite live (with a fault after a minute), "
@@ -278,6 +287,12 @@ def _run(args: argparse.Namespace) -> int | None:
         if code:
             raise PilotError("the package did not pass the check" if code == 1 else "the package could not be read")
         return
+    if args.cmd == "score":
+        from src.chronoscope.pilot.blind import FORM, summary, write_score
+
+        s, page = write_score(args.answers, args.form or args.answers.parent / FORM, args.out)
+        print("\n".join(summary(s)) + f"\nsaved {page}")
+        return
     store = Store(args.store)
     if args.cmd == "check":
         _check(store, args.json)
@@ -298,6 +313,15 @@ def _run(args: argparse.Namespace) -> int | None:
         if args.cmd == "report":
             md, page = write_report(store, r, args.out or args.store / "reports")
             print(f"saved {page}\nsaved {md}")
+    elif args.cmd == "blind":
+        from src.chronoscope.pilot.blind import ANSWERS, FORM, answer
+
+        rec = answer(store, args.events, args.out)
+        if rec["channels_named_in_the_list"]:
+            print("Warning: the list names channels, so this is not a blind test. The result will say so.")
+        print(f"saved {args.out / ANSWERS}\nseal  {rec['seal']}\nNote the seal down, or send it to someone, before anyone "
+              f"names the channels.\nThen fill the channels column of {args.out / FORM} (several: a; b; c) and run "
+              f"'pilot score --answers {args.out / ANSWERS}'.")
     elif args.cmd == "package":
         from src.chronoscope.pilot.incident import load_key, write_package
         from src.chronoscope.pilot.ranking import rank

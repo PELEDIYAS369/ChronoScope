@@ -562,6 +562,34 @@ It answers VALID only if every file matches, nothing was added or removed, and t
 - Without a key the package is unsigned: the hashes still catch accidental damage, but anyone could rebuild
   them, and `--expect-key` fails. Keep the key file private; `CHRONOSCOPE_PACKAGE_KEY` can name it instead.
 
+## 9. Test it on your own past anomalies
+
+Before you trust the ranking, check it on problems you already understand. Nothing leaves your computer.
+
+1. List the past anomalies in a CSV with `start`, and optionally `id` and `end` (UTC). Leave the channels out.
+2. Rank them all once. This writes `answers.json`, prints its seal (a code to note down), and makes an empty form:
+
+   ```bash
+   chronoscope pilot blind --store mysat_store --events anomalies.csv --out mysat_test
+   ```
+
+3. In `mysat_test/form.csv`, write the channels that were really affected (several: `a; b; c`; empty if not known).
+4. Compare:
+
+   ```bash
+   chronoscope pilot score --answers mysat_test/answers.json
+   ```
+
+`mysat_test/result.html` shows for how many anomalies an affected channel was in the top 3, how many luck would give,
+and how many a plain z-score gets on the same data. If the z-score does as well or better on your satellite, the page
+says so. For a fair test, whoever fills in the form should not have seen the answers.
+
+- Every listed anomaly counts: one that cannot be ranked (e.g. too little history before it) is a miss.
+- All listed anomalies are left out of what counts as normal, as `known_events` are, for this run only.
+- With fewer than 10 anomalies the result proves nothing either way.
+- The seal shows that the answers were not changed after you noted it. It cannot show that nobody looked first.
+- Fast telemetry takes time: about 10 seconds per anomaly for 10 channels with 5 million samples each.
+
 ## Privacy
 
 Everything stays in the store folder on your computer. ChronoScope connects only to the server in your

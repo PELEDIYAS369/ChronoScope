@@ -59,26 +59,38 @@ Look for: wrong dates, sparse channels, missing channels, states read as numbers
 
 Blind means that nobody here knows the right channels until our answer has been sent.
 
-1. **Fix the rules first.** Write in `notes.txt`: the anomalies that count (all of them, unless one has less than 5
-   days of data before it), "top 3 channels, one run, default settings", and today's date. Email it to the team.
-2. **Run each anomaly once:**
+1. **Fix the rules first.** Make `events.csv` with the anomalies that count: all of them, unless one has less than 5
+   days of data before it. One line each, no channels:
 
-   ```powershell
-   chronoscope pilot report --store E:\ChronoScope-pilots\mysat\store --time 2026-03-01T12:00:00Z --end 2026-03-01T14:00:00Z --out E:\ChronoScope-pilots\mysat\reports
+   ```
+   id,start,end
+   wheel stop,2026-03-01T12:00:00Z,2026-03-01T14:00:00Z
    ```
 
-3. **Send all the reports.** Only then ask: "Which channels were really affected in each?"
-4. **Count.** A hit is at least one affected channel in the top 3. Anomalies that gave an error count as misses; say
-   how many.
-5. **Compare with luck.** For each anomaly, with N ranked channels of which k were affected, luck gives:
+2. **Rank them all, once:**
 
    ```powershell
-   python -c "from math import comb; N, k = 40, 2; print(1 - comb(N - k, 3) / comb(N, 3))"
+   chronoscope pilot blind --store E:\ChronoScope-pilots\mysat\store --events E:\ChronoScope-pilots\mysat\events.csv --out E:\ChronoScope-pilots\mysat\blind
    ```
 
-   Add these up. Example: "4 hits of 6; luck would give about 0.9".
-6. **Report it whatever it is.** No second run with other settings. With fewer than about 10 anomalies, say that the
-   sample is too small to prove anything.
+   It prints a seal (a long code). Email the seal and the list to the team, with "top 3 channels, one run, default
+   settings". That fixes the answers before anyone names a channel.
+3. **Only then ask:** "Which channels were really affected in each?" Send them `blind\form.csv` to fill in. Channels they
+   do not know stay empty.
+4. **Score:**
+
+   ```powershell
+   chronoscope pilot score --answers E:\ChronoScope-pilots\mysat\blind\answers.json
+   ```
+
+   A hit is at least one affected channel in the top 3. The result is set against luck and a plain z-score. Anomalies
+   that could not be ranked count as misses. Send the team `blind\result.html` and `answers.json`, so that they can
+   compare the seal.
+5. **Report it whatever it is.** No second run with other settings. With fewer than about 10 anomalies, the result
+   says itself that the sample is too small to prove anything.
+
+A team that will not send data can do all of this on its own computer, with one person running step 2 and another
+filling in the form. For a report on a single anomaly, use `pilot report`.
 
 If the team already told you the channels, the result is not blind. Say so.
 
