@@ -87,6 +87,10 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--form", type=Path, help="The filled form (default: form.csv next to the answers).")
     s.add_argument("--out", type=Path, help="Folder for result.html and result.json (default: next to the answers).")
     add("mark", "Tell a running watch about an anomaly, so that it writes a report.", when=True)
+    s = add("harmless", "Tell live mode that an unusual-change alert was harmless, so that the same level stays quiet.")
+    s.add_argument("--time", required=True, help="Time of the alert, as in alerts.log (UTC unless it has an offset).")
+    s.add_argument("--channel", help="Only this channel (default: every unusual-change alert within 30 minutes of the time).")
+    s.add_argument("--undo", action="store_true", help="Take the mark back.")
     s = sub.add_parser("demo", help="Try it in one step: the example satellite replayed live, on the web page.",
                        description="Replay the invented example satellite live (with a fault after a minute), "
                                    "run 'pilot watch' and 'pilot listen', and open the web page, already signed in.")
@@ -365,6 +369,11 @@ def _run(args: argparse.Namespace) -> int | None:
             print("Kp 5- (4.67), which NOAA counts as a G1 storm, is quiet time here; --storm-kp 4.67 includes it.")
         print(f"storm: {r['resets_storm']} resets in {r['hours_storm']} h; quiet: {r['resets_quiet']} in {r['hours_quiet']} h")
         print(r["verdict"])
+    elif args.cmd == "harmless":
+        from src.chronoscope.pilot.harmless import mark as harmless_mark
+
+        done = harmless_mark(store.root, args.time, args.channel, args.undo)
+        print(("no longer marked harmless: " if args.undo else "marked harmless: ") + ", ".join(done))
     else:
         from src.chronoscope.pilot.watch import mark
 

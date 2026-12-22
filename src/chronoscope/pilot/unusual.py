@@ -9,7 +9,8 @@ fault that stays inside the usual range. These alerts stay marked unvalidated.
 Each channel's state is kept in ``unusual/<channel id>.npz`` and goes on from round to round. It starts from the
 channel's samples within the baseline, without known events. Short faults are never learned as normal; a change that
 lasts 5,000 samples is. The state is built again when it is missing or ``known_events`` changed, leaving out the rule's
-own earlier alerts too. Samples older than the newest one checked are not checked (the range check still does).
+own earlier alerts too, except those an operator marked harmless (``harmless.py``): what the channel did then is normal.
+Samples older than the newest one checked are not checked (the range check still does).
 With a short history the rule gives many false alerts (EXP-035), so an alert says when there are under ENOUGH samples.
 """
 
@@ -20,12 +21,14 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from src.chronoscope.pilot.harmless import SECOND, marks
 from src.chronoscope.spacecraft.range_alert import GUARD, NEVER, SMOOTH, RangeAlert
 
 MIN_PAST = 1_000  # samples before the rule says anything
 ENOUGH = 20_000  # fewer than this, and the alert says that false alerts are likely
 MERGE = 250  # alerts at most this many samples apart are one incident, told once
 FOLDER = "unusual"
+NONE = np.zeros(0, np.int64)
 
 
 def _near(times: np.ndarray, spans: np.ndarray) -> np.ndarray:
@@ -44,21 +47,25 @@ class Channel:
     """The rule, the time of its newest sample, and its own alerts so far (first and last time of each incident)."""
 
     def __init__(self, rule: RangeAlert, until: int, known: np.ndarray, alerts: np.ndarray, history: int,
-                 quiet: int = MERGE + 1) -> None:
+                 quiet: int = MERGE + 1, harmless: np.ndarray = NONE) -> None:
         self.rule, self.until, self.known, self.alerts = rule, until, known, alerts
         self.history = history  # samples seen so far
         self.quiet = quiet  # samples since the last alert
+        self.harmless = harmless  # times of the alerts an operator marked harmless
 
     @classmethod
-    def build(cls, past: pd.Series, known: np.ndarray, alerts: np.ndarray) -> "Channel | None":
+    def build(cls, past: pd.Series, known: np.ndarray, alerts: np.ndarray,
+              harmless: np.ndarray = NONE) -> "Channel | None":
         if len(past) < MIN_PAST:
             return None
         t = past.index.as_unit("ns").asi8
         guard = int(GUARD * np.median(np.diff(t)))
-        keep = ~_near(t, known) & ~_near(t, alerts + np.array([-guard, guard]))
+        first, last = alerts[:, :1], alerts[:, 1:]
+        faults = alerts[~((first < harmless + SECOND.value) & (last >= harmless)).any(1)]
+        keep = ~_near(t, known) & ~_near(t, faults + np.array([-guard, guard]))
         if keep.sum() < MIN_PAST:
             return None
-        return cls(RangeAlert(past.to_numpy(float)[keep]), int(t[-1]), known, alerts, int(keep.sum()))
+        return cls(RangeAlert(past.to_numpy(float)[keep]), int(t[-1]), known, alerts, int(keep.sum()), harmless=harmless)
 
     def feed(self, new: pd.Series) -> tuple[pd.Timestamp, float, float, float] | None:
         """Go on with samples after ``until``; (time, mean, low, high) of the first new incident, or None."""
@@ -84,7 +91,7 @@ class Channel:
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_name(path.stem + ".tmp.npz")
         np.savez(tmp, until=self.until, quiet=self.quiet, history=self.history, known=self.known,
-                 alerts=self.alerts, **self.rule.state())
+                 alerts=self.alerts, harmless=self.harmless, **self.rule.state())
         tmp.replace(path)
 
     @classmethod
@@ -92,7 +99,7 @@ class Channel:
         try:
             with np.load(path) as z:
                 return cls(RangeAlert.restore(z), int(z["until"]), _spans(z["known"]), _spans(z["alerts"]),
-                           int(z["history"]), int(z["quiet"]))
+                           int(z["history"]), int(z["quiet"]), z["harmless"] if "harmless" in z else NONE)
         except Exception:  # missing, unreadable, or from an older version: build it again
             return None
 
@@ -108,11 +115,12 @@ def check(store, c: str, new: pd.Series, baseline_days: float, prefix: str) -> t
         return False, None
     path = store.root / FOLDER / f"{store.meta['channels'][c]}.npz"
     known = _spans([[pd.Timestamp(a).value, pd.Timestamp(b).value] for a, b in store.meta.get("known_events") or []])
+    harmless = np.array(sorted(t.value for t in marks(store.root).get(c, ())), np.int64)
     ch, first = Channel.load(path), new.index[0]
-    if ch is None or not np.array_equal(ch.known, known):
+    if ch is None or not np.array_equal(ch.known, known) or not np.array_equal(ch.harmless, harmless):
         start = first - pd.Timedelta(days=baseline_days)
         _, past = store.load(c, start=start, end=first - pd.Timedelta(1))
-        ch = Channel.build(_numbers(past), known, ch.alerts if ch is not None else _spans([]))
+        ch = Channel.build(_numbers(past), known, ch.alerts if ch is not None else _spans([]), harmless)
         if ch is None:
             return False, None
     after = pd.Timestamp(ch.until) + pd.Timedelta(1)
