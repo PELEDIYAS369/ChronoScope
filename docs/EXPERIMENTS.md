@@ -82,6 +82,9 @@ the current method. If it does not pass, nothing changes.
 practice run with it matches all 38 attacks and gives the numbers above: new 36, S 26, B 20 of 38; new minus S 0.26 (CI 0.11 to 0.42), new minus B
 0.42 (0.26 to 0.58).
 
+**Before the result:** the first start of the test ran out of memory and wrote nothing. The runner now loads one recording at a time; the scores, the
+matching and the rules are as frozen. One unit test had a wrong expected value at the freeze and was corrected.
+
 ---
 
 ## EXP-040: Does the most similar fault on another machine name the cause? Tested once on real oil wells (3W)

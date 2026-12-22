@@ -191,23 +191,17 @@ def read(path: Path) -> pd.DataFrame:
     return df
 
 
-def recordings(root: str, version: str) -> list[Recording]:
-    """20.07: one recording of all four files in time order. 21.03: per test file, normal files first, put end to end."""
+def recording(root: str, version: str, name: str) -> Recording:
+    """20.07: all four files in time order. 21.03: the normal files, then the test file ``name``, put end to end."""
     folder, attacks = Path(root) / f"hai-{version}", timetable(version)
-    practice = version == "20.07"
-    names = ["train1", "test1", "train2", "test2"] if practice else ["train1", "train2", "train3"]
-    base = pd.concat([read(folder / f"{n}.csv.gz") for n in names])
-    if practice:
-        return [_recording("20.07", base, base.index, attacks)]
-    out = []
-    for k in range(1, 6):
-        test = read(folder / f"test{k}.csv.gz")
-        df = pd.concat([base, test])
-        n = len(base)
-        # end to end: the test file keeps its own times, the normal files are moved to end where it starts
-        times = test.index[0] + pd.to_timedelta(np.arange(len(df)) - n, unit="s")
-        out.append(_recording(f"test{k}", df, times, attacks))
-    return out
+    names = ["train1", "test1", "train2", "test2"] if version == "20.07" else ["train1", "train2", "train3", name]
+    parts = [read(folder / f"{n}.csv.gz") for n in names]
+    df = pd.concat(parts)
+    if version == "20.07":
+        times = df.index
+    else:  # the test file keeps its own times, the normal files are moved to end where it starts
+        times = parts[-1].index[0] + pd.to_timedelta(np.arange(len(df)) - (len(df) - len(parts[-1])), unit="s")
+    return _recording(name, df, times, attacks)
 
 
 def _recording(name: str, df: pd.DataFrame, times: pd.DatetimeIndex, attacks: list[Attack]) -> Recording:
@@ -285,20 +279,27 @@ def summary(rows: list[dict]) -> dict:
     return out
 
 
-def _score(job: tuple[str, Recording]) -> dict[str, np.ndarray]:
-    kind, r = job
-    return {"S": shipped_scores(r)} if kind == "S" else simple_scores(r)
+def _score(job: tuple[str, str, str, str]) -> dict:
+    """One recording and one kind of score; the worker reads the files itself, to keep memory low."""
+    root, version, name, kind = job
+    r = recording(root, version, name)
+    scores = {"S": shipped_scores(r)} if kind == "S" else simple_scores(r)
+    r.values, r.labelled = np.empty((0, 0)), np.empty(0)
+    return {"recording": r, "scores": scores}
 
 
-def run(root: str, version: str, workers: int = 4) -> dict:
-    recs, rng = recordings(root, version), np.random.default_rng(SEED)
-    unmatched = len(timetable(version)) - sum(len(r.attacks) for r in recs)
-    with ProcessPoolExecutor(workers) as ex:
-        got = list(ex.map(_score, [(k, r) for r in recs for k in ("S", "simple")]))
-    rows = []
-    for i, r in enumerate(recs):
-        rows += judge(r, {**got[2 * i + 1], **got[2 * i]}, LOOPS[version], rng)
-    return {"version": version, "unmatched": unmatched, **summary(rows), "rows": rows}
+def run(root: str, version: str, workers: int = 2) -> dict:
+    names = ["all"] if version == "20.07" else [f"test{k}" for k in range(1, 6)]
+    jobs = [(root, version, n, k) for n in names for k in ("S", "simple")]
+    if workers:
+        with ProcessPoolExecutor(workers, max_tasks_per_child=1) as ex:
+            got = list(ex.map(_score, jobs))
+    else:
+        got = [_score(j) for j in jobs]
+    rows, rng = [], np.random.default_rng(SEED)
+    for s, simple in zip(got[::2], got[1::2]):
+        rows += judge(simple["recording"], {**simple["scores"], **s["scores"]}, LOOPS[version], rng)
+    return {"version": version, "unmatched": len(timetable(version)) - len(rows), **summary(rows), "rows": rows}
 
 
 def main(argv: list[str] | None = None) -> None:

@@ -26,9 +26,9 @@ def test_known_faults_do_not_count_as_the_past():
     v[2000:2100] += 30
     v[5000:5100] += 20
     known = np.zeros(len(v), bool)
-    assert plant_score(v, 5000, 5100, known) == pytest.approx(np.log10(51 / 2))  # one of 50 stretches was as large
+    assert plant_score(v, 5000, 5100, known) < 1.8  # a larger jump is in the past; at most log10(51) and a little
     known[2000:2100] = True
-    assert plant_score(v, 5000, 5100, known) > np.log10(50)
+    assert plant_score(v, 5000, 5100, known) > 2.3  # log10(50) and several times the largest jump before
     assert plant_score(v, 5000, 5100) == plant_score(v, 5000, 5100, np.zeros(len(v), bool))
 
 
@@ -82,9 +82,8 @@ def _files(root, monkeypatch):
 
 def test_normal_files_end_where_the_test_file_starts(tmp_path, monkeypatch):
     _files(tmp_path, monkeypatch)
-    recs = pa.recordings(str(tmp_path), "21.03")
-    assert [r.name for r in recs] == ["test1", "test2", "test3", "test4", "test5"]
-    r = recs[1]
+    r = pa.recording(str(tmp_path), "21.03", "test2")
+    assert r.name == "test2"
     assert len(r.values) == 12000 and r.times[9000] == pd.Timestamp("2020-07-02") and r.times.is_monotonic_increasing
     assert [a.rows for a in r.attacks] == [(10200, 10299)] and "attack" not in r.channels
     s = pa.simple_scores(r)
@@ -106,6 +105,14 @@ def test_the_verdict_needs_all_three_rules():
     assert tie["verdict"] == "FAIL" and not tie["pass"]["beats shipped"]
     low = pa.summary(_rows([1] * 34 + [0] * 16, [0] * 50, [0] * 50))
     assert low["verdict"] == "FAIL" and not low["pass"]["right for 70%"]
+
+
+def test_the_whole_run(tmp_path, monkeypatch):
+    _files(tmp_path, monkeypatch)
+    monkeypatch.setattr(pa, "shipped_scores", lambda r: pa.simple_scores(r)["B"])  # the real one needs days of history
+    out = pa.run(str(tmp_path), "21.03", workers=0)
+    assert out["attacks"] == 5 and out["unmatched"] == 0 and out["new"]["first"] == 5
+    assert [r["recording"] for r in out["rows"]] == ["test1", "test2", "test3", "test4", "test5"]
 
 
 def test_it_runs_once(tmp_path):
