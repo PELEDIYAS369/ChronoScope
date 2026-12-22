@@ -64,6 +64,11 @@ how often the report calls a channel unusual on the day of a fault and on ordina
 - Many faults, such as a wrong setting or a small leak, may not be visible in the data at all; the authors rate a third as hard to monitor.
 - A pass shows that the methods carry over to another machine, not that they were tested on another spacecraft.
 
+**FREEZE RECORD, 2026-12-22 (before any file of manufacturer 2 was opened):** `src/chronoscope/spacecraft/heating.py`. On manufacturer 1
+the final code gives, for the live alert, 9 of 29 faults, 1 of 35 picked weeks and 63 of 1,572 ordinary weeks (4.0%), a difference of 0.27 (CI 0.10
+to 0.46). The plain threshold: 10, 0 and 41 (2.6%). The report points at the right part for 6 of 7 hot water and 9 of 14 heating
+complaints, balanced 0.75 (CI 0.55 to 0.96), and calls a channel unusual on 9 of 29 fault days and 64 of 486 ordinary days.
+
 ---
 
 ## EXP-038: What does marking harmless alerts do over a year?
