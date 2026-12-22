@@ -11,10 +11,49 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-042: Is the tampered loop among the first three channels? The same score on newer attacks (HAI 22.04), run once
+
+**Date:** 2026-12-22
+**Status:** PLANNED. This plan was pushed before any recording of HAI 22.04 was opened.
+
+**Why:** in EXP-041 the new score did not put the tampered loop first often enough, but had it among the first three for 48 of 50 attacks. That was seen afterwards, so it proves
+nothing by itself. The report and the alerts show three channels, and EXP-012 was judged on the first three as well.
+
+**Data:** HAI 22.04 (same plant, July 2021): 58 attacks in four files, 86 channels, six files of normal operation (279 hours). Its authors call these attacks much harder to detect than the earlier
+ones. Read so far: the manual, and the summary text of the first test file (its attack times and lengths). HAI 23.05 stays unopened.
+
+**Unchanged from EXP-041:** the new score, S and B, to the letter; end-to-end time with the normal files first; earlier attacks in the file as known events; matching; random order of equal scores; seed 41.
+
+**The loops** from the manual's drawings and attack table, by the same rule as before:
+- P1-PC, P1-LC, P1-FC: as in EXP-041.
+- P1-TC: B4022, B4002, FCV01D/Z, FCV02D/Z, TIT01, FT02, FT02Z. P1-CC: PP04, PP04SP, TIT03.
+- P2-SC: AutoSD, ManualSD, SCO, SIT01. P2-TC: VTR01 to VTR04, RTR, Emerg, TripEx, SIT01, VIBTR01 to VIBTR04.
+- P3-LC: LH01, LL01, LCP01D, LCV01D, LIT01.
+- The timetable mixes up some points (A304 with A305, and in A302 and A306), so the loop is taken from its controller column.
+
+**Measure:** at least one of the first three channels belongs to a tampered loop. Also reported: the first channel does; attacks on one loop only; chance.
+
+**Pass (all three):**
+1. new minus S: 95% CI above 0 (10,000 resamples of attacks, seed 41);
+2. new minus B: 95% CI above 0;
+3. the new score is right for at least 80% of the attacks.
+
+**What follows:** if it passes, `pilot rank` and the report order the channels of an event of at most 2 hours by the new score, and say "check these three first" rather than "start with the
+first". Longer events keep the current method. If it does not pass, nothing changes and this score is dropped.
+
+**Said in advance:**
+- The measure was changed after seeing EXP-041, and this is the second try. Both results stay on record together.
+- Same plant a third time: this tests new faults and new kinds of attack, not a new machine. The check on ESA's spacecraft (46 of 46, used data) is the only sign that it carries over.
+- Three tries at the right loop are easier than one; chance is given for that reason.
+
+---
+
 ## EXP-041: Which control loop to check first in a fault of minutes, tested once on a real test plant (HAI 21.03)
 
 **Date:** 2026-12-22
-**Status:** PLANNED. This plan was pushed before the test part was opened.
+**Status:** COMPLETE: FAIL. The tampered control loop came first for 30 of 50 attacks, against 25 for `rank` as shipped and 23 for a z-score: too close to call. Among
+the first three it was there for 48, against 39 and 32, which the plan did not make the measure (EXP-042 tests that). Plan pushed (1fb0e58) and code
+frozen (32f81c9) before the test part was opened; run once.
 
 **Why:** `pilot rank` works on 5-minute bins and looks from 2 hours before the given start. It did well on ESA's spacecraft (EXP-012) but lost to a
 plain z-score on faults of minutes in simulated telemetry (EXP-032) and trailed two finer scores on servers (EXP-033). A finer score that also holds on
@@ -84,6 +123,27 @@ practice run with it matches all 38 attacks and gives the numbers above: new 36,
 
 **Before the result:** the first start of the test ran out of memory and wrote nothing. The runner now loads one recording at a time; the scores, the
 matching and the rules are as frozen. One unit test had a wrong expected value at the freeze and was corrected.
+
+**RESULTS, HAI 21.03 (run once, 2026-12-22): FAIL on all three rules.** All 50 attacks were matched.
+
+| | New score | S, `rank` as shipped | B, z-score | Chance |
+|---|---|---|---|---|
+| **First channel is in a tampered loop** | **30** | 25 | 23 | 5 |
+| Only attacks on one loop (28) | 17 | 15 | 10 | |
+| One of the first three is | 48 | 39 | 32 | |
+| An exactly named point is among the first three | 20 | 15 | 11 | |
+
+1. New minus S: 0.10, CI -0.04 to 0.24. **Fail.**
+2. New minus B: 0.14, CI 0.00 to 0.28. **Fail** (the interval touches 0).
+3. Right for 60%, under the 70% asked. **Fail.**
+
+**Looked at afterwards (no effect on the verdict):**
+- In 8 of the 20 misses the first channel was the flow into the return tank, right behind the level valve; in 5 it was the turbine's own on/off signal after a trip. Neither
+  is in the manual's drawing of the loop, so the plan counted them as wrong. They are neighbours, not nonsense, but they are not the tampered loop either.
+- Among the first three: new minus S 0.18 (CI 0.06 to 0.30), new minus B 0.32 (0.20 to 0.46).
+
+**What it means:** the step from 36 of 38 in practice to 30 of 50 shows how optimistic practice was. The very first channel is often a neighbour of the cause. `pilot rank` stays as
+it is. The report shows three channels, so "among the first three" is the measure that fits it, and it needs its own test on unopened attacks.
 
 ---
 
