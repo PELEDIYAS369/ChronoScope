@@ -61,6 +61,10 @@ faults. 24 versions were compared to choose this one, so the test should come ou
 - Engineers named the kinds partly from the same channels, so this measures agreement with their judgement.
 - A pass would support offering a team its other satellites' events. It would not show that it works between satellites.
 
+**FREEZE RECORD, 2026-12-22 (before any recording of a test well was opened):** `src/chronoscope/spacecraft/oil_wells.py`. With the shipped likeness, which
+also counts what moved in opposite directions, practice gives: right 0.88 over 17 pairs (31 of 35 faults), same channels 0.41, same
+length 0.29, most frequent kind 0; a gain of 0.47 (CI 0.13 to 0.72); close matches 16 of 16 right, for 16 of 40 faults.
+
 ---
 
 ## EXP-039: The live alert and the report as shipped, tested once on real heating stations (PreDist)
