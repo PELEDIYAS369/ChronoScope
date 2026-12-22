@@ -49,7 +49,7 @@ def test_ranks_the_broken_channels_and_their_onset(tmp_path):
     top = {x.channel: x for x in r.ranked}
     assert top["channel_3"].onset == AT and top["channel_5"].onset == AT + pd.Timedelta("10min")
     assert top["channel_3"].flagged and not r.ranked[-1].flagged
-    assert "in the window" in top["channel_3"].detail
+    assert "during the event" in top["channel_3"].detail
     assert any("days of history" in w for w in r.warnings)
 
 
@@ -146,6 +146,8 @@ def test_a_short_event_is_ordered_by_what_happened_between_its_start_and_end(tmp
     assert got.finer and got.ranked[0].channel == "slow" and got.ranked[0].flagged
     assert not before.finer and before.ranked[0].channel == "early"
     assert {x.channel: x.score for x in got.ranked} == {x.channel: x.score for x in before.ranked}  # both scores are kept
+    assert "during the event, a move of 4" in got.ranked[0].detail and "of equally long times before" in got.ranked[0].detail
+    assert "in the window" in before.ranked[0].detail
     shown = [x.shown for x in got.ranked]
     assert shown == sorted(shown, reverse=True)
 
@@ -175,4 +177,5 @@ def test_a_status_channel_and_one_without_samples_in_a_short_event(tmp_path):
     data["y"] = data["y"].drop(data["y"][at:end].index)
     got = {x.channel: x for x in rank(_store(tmp_path, data), at, end).ranked}
     assert got["mode"].flagged and got["mode"].short > got["slow"].short
-    assert got["y"].short == 0
+    assert got["y"].short == 0 and got["y"].detail == "no data between the start and the end"
+    assert "never seen before: safe" in got["mode"].detail

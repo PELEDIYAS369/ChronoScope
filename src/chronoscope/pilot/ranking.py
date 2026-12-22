@@ -36,6 +36,7 @@ MAX_STATES = 50
 MAX_PAST = 200  # the latest known events that a report compares with
 DAY = pd.Timedelta(days=1)
 DEFAULT_LENGTH = pd.Timedelta(minutes=30)
+MAX_MOVES = 1_000_000  # samples before a short event that its description looks at
 SHORT = pd.Timedelta(hours=2)  # events up to this long are ordered by the finer score
 
 
@@ -98,17 +99,24 @@ def _null(err: rc.ChannelErrors, n_dev: int, w: int, starts: np.ndarray) -> np.n
     return np.sort(roll[:, starts], axis=1)
 
 
-def _short_score(series: list[pd.Series], start: pd.Timestamp, end: pd.Timestamp, known: list) -> float:
-    """EXP-041's score of a channel for the samples from ``start`` to ``end``; 0 without any."""
-    best = 0.0
+def _short_score(series: list[pd.Series], start: pd.Timestamp, end: pd.Timestamp, known: list, kind: str) -> tuple[float, str]:
+    """(EXP-041's score of a channel for the samples from ``start`` to ``end``, what it did then). Without samples: 0."""
+    best, text = 0.0, "no data between the start and the end"
     for q in series:
         i, j = q.index.searchsorted(start), q.index.searchsorted(end, "right")
         if j > i:
             busy = np.zeros(j, dtype=bool)
             for x, y in known:
                 busy[q.index.searchsorted(x):q.index.searchsorted(y, "right")] = True
-            best = max(best, plant_score(q.to_numpy(float), i, j, busy))
-    return best
+            v, n = q.to_numpy(float)[:j], j - i
+            best = max(best, plant_score(v, i, j, busy))
+            text = f"went between {v[i:].min():.4g} and {v[i:].max():.4g} during the event"
+            blocks = min(i, MAX_MOVES) // n
+            past = v[i - blocks * n:i].reshape(blocks, n)[~busy[i - blocks * n:i].reshape(blocks, n).any(axis=1)]
+            if n > 1 and len(past) >= MIN_WINDOWS:
+                text += (f", a move of {np.ptp(v[i:]):.4g}; in 95% of equally long times before it moved "
+                         f"{np.quantile(np.ptp(past, axis=1), 0.95):.4g} or less")
+    return best, "" if kind == "status" else text  # a status channel's states say more than its 0/1 series
 
 
 def rank(store: Store, start, end=None, *, baseline_days: float | None = None, compare: bool = True,
@@ -210,8 +218,9 @@ def rank(store: Store, start, end=None, *, baseline_days: float | None = None, c
             continue
         res.past_scores[c] = before
         seen = np.unique(((s.loc[:a - pd.Timedelta(1)].index - t0) // rc.BIN).to_numpy())
-        found.append(ChannelResult(c, kind, float(best), len(seen) / n_dev, onset, _describe(kind, full, a, b), late, up,
-                                   _short_score(series, start, end, known) if finer else None))
+        short, detail = _short_score(series, start, end, known, kind) if finer else (None, "")
+        found.append(ChannelResult(c, kind, float(best), len(seen) / n_dev, onset, detail or _describe(kind, full, a, b), late, up,
+                                   short))
     if not found:
         raise PilotError(f"no channel has both data between {a} and {b} UTC and history before it")
     order = rc.ranking(np.array([f.score for f in found]), np.ones(len(found), dtype=bool), np.random.default_rng(rc.SEED))
