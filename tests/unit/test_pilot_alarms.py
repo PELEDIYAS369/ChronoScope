@@ -206,7 +206,9 @@ def test_live_demo_fault_is_reported(tmp_path):
     with st.writer():
         wt.watch(cfg, st, store_dir / "reports", interval=0, cycles=1, log=lambda m: None)
     answer = json.loads((store_dir / "answers.jsonl").read_text(encoding="utf-8").splitlines()[-1])
-    assert {t["channel"] for t in answer["top"][:2]} == {"radio_temp", "batt_voltage"}
+    assert {t["channel"] for t in answer["top"][:3]} == {"mode", "radio_temp", "batt_voltage"}
+    report, = (store_dir / "reports").glob("*.md")
+    assert "Transmitter stuck on (" in report.read_text(encoding="utf-8")  # the example's past fault, recognised
     assert answer["top"][0]["unusual"]
     stop.set()
     with pytest.raises(PilotError):  # never wipes a folder that is not the demo's

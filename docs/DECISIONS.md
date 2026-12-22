@@ -23,7 +23,8 @@ passed: close matches had the same main cause 95% and 87% of the time.
 takes little longer. Without a command log a second version, tested next to the first, is used.
 
 **Limits:** it only knows what is on the list; it is weak on causes seen once or twice; tested on two ESA missions with
-numeric channels, not on status channels.
+numeric channels only. Status channels count too, with their score capped, because a state never seen before would
+otherwise outweigh everything else; that part is untested.
 
 ---
 

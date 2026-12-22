@@ -112,7 +112,7 @@ def rank(store: Store, start, end=None, *, baseline_days: float | None = None, c
     if usable < MIN_WINDOWS:
         raise PilotError(f"not enough normal history before {a} UTC: the store starts {min(firsts)} UTC and the method "
                          "needs at least about 4 days (months are better)")
-    starts = rc.null_starts(nominal, w, warmup)
+    starts = {w: rc.null_starts(nominal, w, warmup)}
 
     res = RankResult(start, end, (a, b), (t0, a))
     spans = []  # first and last bin and window end of every past event
@@ -120,8 +120,16 @@ def rank(store: Store, start, end=None, *, baseline_days: float | None = None, c
         for x, y in sorted({(utc(x), utc(y)) for x, y in store.meta["known_events"]})[-MAX_PAST:]:
             c, d = rc.event_window(AnomalyEvent("past", "Anomaly", (), x, y))
             if y < start and c >= t0 + rc.BIN * warmup:
-                res.past.append((x, y))
-                spans.append((int((c - t0) // rc.BIN), int((d - t0) // rc.BIN), c, d))
+                ja, jb = int((c - t0) // rc.BIN), int((d - t0) // rc.BIN)
+                v = next(q for q in rc.LENGTHS if q >= jb - ja + 1)
+                if v not in starts:  # its own windows: a longer one from the same start could run into a known event
+                    try:
+                        starts[v] = rc.null_starts(nominal, v, warmup)
+                    except ValueError:  # no normal stretch that long
+                        starts[v] = np.array([], int)
+                if len(starts[v]) >= MIN_WINDOWS:
+                    res.past.append((x, y))
+                    spans.append((ja, jb, v, c, d))
     found = []
     for c, (kind, full) in loaded.items():
         s = full.loc[t0:]
@@ -138,17 +146,16 @@ def rank(store: Store, start, end=None, *, baseline_days: float | None = None, c
         for q in series:
             bins = rc.bin_series(q, t0, ib + 1)
             err = rc.ChannelErrors(bins)
-            null = _null(err, n_dev, w, starts)
+            null = _null(err, n_dev, w, starts[w])
             has = [k for k in range(2) if null[k, -1] >= 0]
             if not has:
                 continue
             nulls = {w: null}
-            for i, (ja, jb, c0, c1) in enumerate(spans):
+            for i, (ja, jb, v, c0, c1) in enumerate(spans):
                 y = q.loc[c0:c1]
                 if len(y):
-                    v = next(k for k in rc.LENGTHS if k >= jb - ja + 1)
                     if v not in nulls:
-                        nulls[v] = _null(err, n_dev, v, starts)
+                        nulls[v] = _null(err, n_dev, v, starts[v])
                     e = rc.window_error(err, ja, jb, y.loc[max(c0, t0 + rc.BIN * jb):])
                     was = sum(rc.rarity(e[k], nulls[v][k]) for k in has)
                     before[i] = was * direction(y, err.med[ja]) if kind != "status" else np.fmax(before[i], was)

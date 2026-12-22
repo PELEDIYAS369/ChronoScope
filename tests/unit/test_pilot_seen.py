@@ -105,3 +105,30 @@ def test_a_store_from_before_the_notes(tmp_path):
     s = _store(tmp_path)
     del s.meta["event_notes"]
     assert "No cause or fix is written down" in seen.lines(s, rank(s, NOW, NOW + HOUR))[0]
+
+
+def test_the_live_demo_recognises_its_past_fault(tmp_path):
+    from src.chronoscope.pilot.demo import Feeder, prepare
+    from src.chronoscope.pilot.sources import ingest
+
+    now = pd.Timestamp("2026-12-01 12:00", tz="UTC")
+    cfg = load_config(prepare(tmp_path / "store", tmp_path / "feed", now))
+    feeder = Feeder(tmp_path / "feed")
+    for i in range(90):
+        feeder.step(now + pd.Timedelta(seconds=2 * i), 30 <= i)
+    s = Store(tmp_path / "store", create=True)
+    ingest(cfg, s)
+    r = rank(s, now + pd.Timedelta("1min"), now + pd.Timedelta("3min"))
+    assert seen.lines(s, r)[0].startswith("Transmitter stuck on (2026-11-30 ")
+
+
+def test_a_long_past_event_is_not_part_of_its_own_normal(tmp_path):
+    end = HEATER + pd.Timedelta("12h")
+    s = _store(tmp_path, text=YAML.replace(str(HEATER + HOUR), str(end)))
+    for c in ("temp", "heater"):
+        x = s.load(c)[1].loc[HEATER:end]
+        s.append({c: pd.Series(60.0, index=x.index + pd.Timedelta("1s"))})
+    alone = rank(s, HEATER + pd.Timedelta("1s"), end)  # scored with the data before it only
+    r = rank(s, NOW, NOW + HOUR)
+    top = {x.channel: x.score for x in alone.ranked}
+    assert r.past_scores["heater"][0] > top["heater"] - 1

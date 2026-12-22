@@ -16,10 +16,12 @@ import pandas as pd
 from src.chronoscope.pilot.hints import unusual_commands
 from src.chronoscope.pilot.ranking import FLAG, RankResult
 from src.chronoscope.pilot.store import Store
+from src.chronoscope.spacecraft import root_channel as rc
 from src.chronoscope.spacecraft.seen_before import (CHOSEN, CLOSE, CLOSE_WITHOUT, NEAR, WITHOUT_COMMANDS, similarity,
                                                          weights)
 
 SHOWN = 5  # channels named per event
+STATUS_CAP = 2 * np.log10(1 + rc.N_NULL)  # a new state is new, not "ten times further out"; EXP-036 had numeric channels only
 NOTE = ("Your team's own notes on similar events: something to check, not a finding. On two ESA missions, 95% and 87% of the "
         "close matches had the same main cause (EXP-036). A cause seen only once or twice before was often missed.")
 
@@ -56,6 +58,8 @@ def matches(store: Store, r: RankResult) -> list[Match]:
     signed = np.array([r.past_scores[c] for c in names]).T
     now, past = np.array([x.score for x in r.ranked]), np.abs(signed)
     up = np.array([x.up for x in r.ranked])
+    status = np.array([x.kind == "status" for x in r.ranked])
+    now, past = np.where(status, np.minimum(now, STATUS_CAP), now), np.where(status, np.minimum(past, STATUS_CAP), past)
     commands = unusual_commands(store, r.start, r.reference[0], [r.start, *(a for a, _ in r.past)])
     how, cut = (CHOSEN, CLOSE) if isinstance(commands, list) else (WITHOUT_COMMANDS, CLOSE_WITHOUT)
     alike = similarity(weights(now, how["level"]) * up, weights(past, how["level"]) * np.sign(signed), how["measure"])
