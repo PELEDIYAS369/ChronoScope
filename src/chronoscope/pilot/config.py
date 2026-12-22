@@ -100,7 +100,7 @@ class PilotConfig:
     numeric: list[str] = field(default_factory=list)
     limits: dict[str, list] = field(default_factory=dict)
     groups: dict[str, str] = field(default_factory=dict)
-    unusual: bool = False  # unusual-change alerts in live mode (pilot/unusual.py)
+    unusual: bool = False  # "beyond everything seen before" alerts in live mode (pilot/unusual.py)
     known_events: list[list[str]] = field(default_factory=list)
     commands: dict | None = None
     notify: list[dict] = field(default_factory=list)

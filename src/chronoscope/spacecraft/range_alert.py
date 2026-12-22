@@ -38,6 +38,21 @@ class RangeAlert:
         self.alerted = NEVER  # the latest alert, and the start and extremes of the present run of them
         self.start, self.run_lo, self.run_hi = 0, 0.0, 0.0
 
+    def state(self) -> dict[str, np.ndarray]:
+        """Everything ``restore`` needs to go on from here."""
+        return {"now": np.array([self.t, self.alerted, self.start], np.int64),
+                "levels": np.array([self.lo, self.hi, self.floor, self.run_lo, self.run_hi]),
+                "last": np.array(self.last), "waiting": np.array(self.waiting)}
+
+    @classmethod
+    def restore(cls, state) -> "RangeAlert":
+        self = cls.__new__(cls)
+        self.t, self.alerted, self.start = (int(v) for v in state["now"])
+        self.lo, self.hi, self.floor, self.run_lo, self.run_hi = (float(v) for v in state["levels"])
+        self.last = deque(state["last"].tolist(), maxlen=SMOOTH)
+        self.waiting = deque(state["waiting"].tolist())
+        return self
+
     def step(self, value: float) -> bool:
         self.last.append(value)
         x = sum(self.last) / len(self.last)

@@ -6,10 +6,32 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-043: Replace the optional live alert with the "beyond everything seen before" rule
+
+**Date:** 2026-12-22
+**Status:** Proposed (pull request)
+
+**Decision:** `channels.unusual: true` now runs EXP-034's rule (`src/chronoscope/spacecraft/range_alert.py`) instead of
+EXP-032's. For channels without limits it also takes the place of the past-range check. Still off by default, and its lines
+stay marked `UNVALIDATED ALERT`.
+
+**Why:** EXP-034 fixed this in advance. On three new sets the new rule beat the old one clearly (mean F0.5 0.36 vs 0.07) with
+no false incident, against 4. It did not pass against a tuned threshold, because it misses faults that stay inside the
+usual range. The past-range check would add single-sample glitches that the new rule is made to ignore.
+
+**How it works live:** each channel's state is kept in the store and goes on from round to round, so the past is not read
+again. Samples stored while no watch ran are caught up without alerts. An incident is told once. Late samples are left to
+the past-range check. Checked on two days of EXP-034 data in hourly rounds: the same incidents as in the experiment.
+
+**Limits:** needs 1,000 past samples; counters that always rise must be excluded; a fault in the past that is not in
+`known_events` counts as normal.
+
+---
+
 ## DEC-042: Let a team score the ranking on its own past anomalies
 
 **Date:** 2026-12-21
-**Status:** Proposed (pull request)
+**Status:** Accepted; on main since 2026-12-22 (PR #78)
 
 **Decision:** two commands (`src/chronoscope/pilot/blind.py`). `pilot blind` ranks a list of past anomalies once, with
 the default settings, and seals the answers with a SHA-256 before anyone names the affected channels. `pilot score`
@@ -33,7 +55,7 @@ The difference was not clear at this size, in line with EXP-032.
 ## DEC-041: Offer the CATS-tested change rule as optional live alerts
 
 **Date:** 2026-12-20
-**Status:** Proposed (pull request)
+**Status:** Accepted; on main since 2026-12-21 (PR #76). Its rule is superseded by DEC-043
 
 **Decision:** live mode gets a second, optional kind of alert (`channels.unusual: true`, off by default): EXP-032's
 jump + envelope rule at rarity 6, per numeric channel, on every sample a round stores (`src/chronoscope/pilot/unusual.py`).

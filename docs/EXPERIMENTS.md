@@ -14,7 +14,9 @@ Format: most recent experiments at the top. Number them sequentially
 ## EXP-034: A simpler live alert ("beyond everything seen before"), tested once on three kinds of new data
 
 **Date:** 2026-12-22
-**Status:** PLAN. Pushed before the test code and before any measurement of the three test sets has been read.
+**Status:** COMPLETE: FAIL. No false alert on any of the three sets, but M found too few faults (mean recall 0.17), and its
+mean F0.5 was below the threshold's (0.36 vs 0.46). It clearly beat the shipped optional rule (0.07), so it replaces it, as
+planned. Plan pushed (6845566) before the code, code (d493de9) before any measurement was read; run once.
 
 **Why:** the live alerts tested so far failed on real data: 311 false alerts on SMAP (EXP-031), 45 of 327 faults found on
 servers (EXP-033). The first came from a score with a fitted tail, the second from asking for "one in a million" when
@@ -80,6 +82,36 @@ once (the command refuses to run if its output exists); record the result, pass 
 **FREEZE RECORD, 2026-12-22 (no measurement of the test sets read yet):** `src/chronoscope/spacecraft/range_alert.py` and
 `new_sets.py`. The committed functions give M's and O's development numbers above. k was tried from 3 to 40 in steps of
 0.5 on the same four sets: **k = 10.5** (mean F0.5 0.60). SMD's 327 faults are 325 unbroken runs of labelled samples.
+
+**Data used:** 34 files, digest `f4f901b2d38fdf7436ae1859cb752b43c62e5b7a9d18c3df1c9a3618113c5857` (SHA-256 over the names and
+SHA-256s that `new_sets fetch` lists). QAPPD's and RCF-Power's files match Zenodo's checksums.
+
+**RESULT (run once, 2026-12-22).** Found / false incidents / F0.5:
+
+| | QAPPD (33 faults) | RCF-Power (228) | PSM (72) | Mean F0.5 | Mean recall | Mean precision |
+|---|---|---|---|---|---|---|
+| M (new rule) | 0 / 0 / 0 | 101 / 0 / 0.80 | 5 / 0 / 0.27 | 0.36 | 0.17 | 0.67 |
+| B (threshold, k = 10.5) | 0 / 1 / 0 | 74 / 0 / 0.71 | 28 / 5 / 0.68 | 0.46 | 0.24 | 0.62 |
+| O (shipped optional rule) | 0 / 1 / 0 | 13 / 3 / 0.22 | 0 / 0 / 0 | 0.07 | 0.02 | 0.27 |
+
+- Rule 1 (M above B): **fail**, 95% CI of the mean difference -0.17 to -0.04, so B is better here.
+- Rule 2 (half of the faults found): **fail**, 0.17.
+- Rule 3 (half of the incidents real): met, 0.67. QAPPD, with no incident at all, counts as 0 in that mean.
+- M minus O: 0.22 to 0.34, so M replaces O in live mode.
+
+**Looked at afterwards (no effect on the verdict):**
+- RCF-Power by type, found by M: every outage (11), voltage sag (15), voltage swell (14) and frequency deviation (9), and 30
+  of 33 compound faults; none of the 74 stuck-sensor, dropout, flicker, intermittent and unusual-load faults.
+- QAPPD: in 5 of 10 runs no channel leaves its past range during a fault, and in one only does it leave by over 20%.
+- PSM: 89% of the threshold's alerting samples lie inside the past range. The train file already holds values as extreme,
+  so nothing is "beyond everything seen before".
+
+**What it means:**
+- When this rule speaks, it has been right on this data: 106 faults found and no false incident, over 18 station
+  days, 61 days of servers and 5 hours of the testbed. When it is silent, that says little.
+- **Most missed faults stay inside the usual range.** No rule that looks at one channel's level can find them. The next
+  step is a rule that looks at how channels move together.
+- ChronoScope has still not shown live detection better than a tuned threshold on real data. All seven sets are now used.
 
 ---
 

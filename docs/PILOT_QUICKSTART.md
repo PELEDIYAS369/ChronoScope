@@ -369,15 +369,19 @@ that are checked only after their previous newest sample, and the log names thos
 A sample dated more than a day after the computer's clock is kept and named once in the log: after a wrong clock or
 time zone, a report could be written before its data are in.
 
-**Unusual-change alerts (optional).** Add `unusual: true` under `channels:` to also flag a number that changes far
-more than the channel ever has: a jump away from the mean of its last 10 samples, or a step beyond the range of its
-last 250. The rule passed one test on a simulated system (EXP-032: 153 of 200 faults found with 58 false alerts,
-against 101 and 169 for a threshold) and failed in other forms on real ESA and NASA data, so its lines are marked
-`UNVALIDATED ALERT` too. A channel needs 1,000 earlier samples, and works best with a million: with fewer, a change
-must beat the largest past one by as much as the past falls short (ten times the largest for 100,000 samples, a
-hundred times for 10,000). The past is the last million samples within `--baseline-days`, summed up in the store's
-`unusual` folder once a day of data. `known_events` and the rule's own earlier alerts are left out of it, so list past
-faults in `known_events` before the first run: one that is not listed counts as normal.
+**Unusual-change alerts (optional).** Add `unusual: true` under `channels:` for a stricter rule: the mean of the last 5
+samples is beyond everything the channel did before, by more than 20% of that range. For channels without limits it
+takes the place of the 10% check above, which also reacts to single-sample glitches. Each incident is told once.
+
+What to expect (EXP-034, three kinds of data it had never seen): it raised no false alert, but found only 101 of 228
+power-station faults, 5 of 72 server faults and 0 of 33 on a helicopter testbed. It is good at outages and values that go
+too high or too low. **It cannot see a fault that stays inside the usual range**, such as a frozen sensor, so silence does
+not mean that all is well. Its lines are marked `UNVALIDATED ALERT` too.
+
+- A channel needs 1,000 earlier samples within `--baseline-days`.
+- List past faults in `known_events`: one that is not listed counts as normal. The list can be changed later.
+- Short faults never become normal. A change that lasts 5,000 samples does.
+- Leave out counters that always rise (`channels.exclude`), or they alert again and again.
 
 - **One writer per store.** Only one `pilot watch` or `pilot ingest` can write a store at a time; a second one stops
   with a message. Reports, ranks, packages and the fleet view can run meanwhile. To add older files while a watch
