@@ -78,6 +78,10 @@ the current method. If it does not pass, nothing changes.
 **Procedure:** push this plan; write the code and unit tests on made-up data; check the practice numbers with it; freeze; open the test part and run once
 (the command refuses to run if its output exists); record the result, pass or fail.
 
+**FREEZE RECORD, 2026-12-22 (before the test part was opened):** `src/chronoscope/spacecraft/plant_attacks.py`, with the score in `short_faults.plant_score`. The
+practice run with it matches all 38 attacks and gives the numbers above: new 36, S 26, B 20 of 38; new minus S 0.26 (CI 0.11 to 0.42), new minus B
+0.42 (0.26 to 0.58).
+
 ---
 
 ## EXP-040: Does the most similar fault on another machine name the cause? Tested once on real oil wells (3W)

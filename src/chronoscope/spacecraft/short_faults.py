@@ -11,7 +11,12 @@ from __future__ import annotations
 
 import numpy as np
 
-from src.chronoscope.spacecraft.nasa_smap import ENVELOPE, JUMP, envelope_error, jump_error
+from src.chronoscope.spacecraft.nasa_smap import (
+    ENVELOPE,
+    JUMP,
+    envelope_error,
+    jump_error,
+)
 
 MAX_PAST = 1_000_000
 
@@ -32,4 +37,24 @@ def score(v: np.ndarray, a: int, b: int) -> float:
     for e in (jump_error(v, JUMP), envelope_error(v, ENVELOPE)):
         past = e[a - blocks * n:a].reshape(blocks, n).max(axis=1) if blocks else e[:0]
         best = max(best, rarity(float(e[a:].max()), past[past >= 0]))  # -1: too few samples before it
+    return best
+
+
+def plant_score(v: np.ndarray, a: int, b: int, known: np.ndarray | None = None) -> float:
+    """EXP-041's score: ``score``'s two sizes and how far the channel moved (highest minus lowest value) in the fault.
+
+    ``known`` marks samples of known faults: past stretches that touch one are left out.
+    """
+    lo, n = max(0, a - MAX_PAST), b - a
+    v, a = np.asarray(v[lo:b], float), a - lo
+    blocks = a // n
+    if not blocks:
+        return 0.0
+    first = a - blocks * n
+    ok = np.ones(blocks, bool) if known is None else ~known[lo + first:lo + a].reshape(blocks, n).any(axis=1)
+    past = v[first:a].reshape(blocks, n)[ok]
+    best = rarity(float(np.ptp(v[a:])), np.ptp(past, axis=1))
+    for e in (jump_error(v, JUMP), envelope_error(v, ENVELOPE)):
+        top = e[first:a].reshape(blocks, n)[ok].max(axis=1)
+        best = max(best, rarity(float(e[a:].max()), top[top >= 0]))
     return best
