@@ -11,6 +11,210 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-036: "Seen before?": does the most similar past event have the same main cause?
+
+**Date:** 2026-12-22
+**Status:** COMPLETE: PASS on both tests. For 47 of the 52 answerable Mission 1 anomalies the most similar past event had the same
+main cause (guessing the most common one: 12). Plan pushed (4330954) before the code and before the event classes were
+looked at, method frozen (b7138b5) before the tests; each run once.
+
+**Why:** after "which channels", a team asks "why did it happen, and what did we do last time?". ChronoScope cannot name a root
+cause (DEC-024). It could show the most similar past events with the cause and fix the team's own engineers wrote down.
+That is only useful if similar-looking events tend to have the same cause.
+
+**Answer key:** ESA-AD gives every annotated event a class. The dataset paper (DMLR 2026, appendix A.5) says that classes "relate to
+main causes of events", as identified by the spacecraft's operations engineers. The names are anonymised, but whether two
+events share one is known. EXP-017 used the classes only to group its resamples and said that ESA publishes no
+causes; the paper is more precise than that.
+
+**Method S (one version is frozen after development):**
+- An event's fingerprint is the unusualness score of every target channel, exactly as EXP-012 and `pilot rank` compute it. The
+  engineers' channel labels are not used.
+- Past events are ordered by how similar their fingerprint is. S suggests the class of the nearest one.
+- Choices to make in development: scores as they are, cut at the "unusual" level, or yes/no; with or without the direction of
+  the change; cosine or shared-channel similarity; with or without the event's length and the rarest command just
+  before it (EXP-017's window); and the similarity above which S calls it a close match.
+
+**Data, all used before for other questions:** development is Mission 1 before 2007 and Mission 2 before 2001-10. Tests, each run once:
+Mission 1 from 2007 (T1) and Mission 2 from 2001-10 (T2). A test event is compared with every event that ended before it
+started, from both halves. Channel scores are calibrated on the first half only, as in EXP-012.
+
+**Which events count:** Anomalies and Rare Events with a known class and a target channel. An event is *answerable* if its class
+occurred before.
+
+**Baselines:** F, the most common class so far; L, the class of the latest event that has ended.
+
+**Main measure:** class-balanced accuracy over answerable events (the share of right answers per true class, then the mean over
+classes), because a few classes repeat very often. 95% CI: 10,000 resamples of classes, seed 36.
+
+**Pass rule (both, on T1 and on T2):**
+1. class-balanced accuracy of S minus the better of F and L: CI above 0;
+2. of the events for which S reports a close match, at least 70% have that class (an unanswerable event counts as wrong), and
+   close matches are reported for at least 30% of all events that count.
+
+**Also reported, no effect on the verdict:** plain accuracy; "is the class among the three nearest events"; Anomalies alone.
+
+**What follows:** reports get a "Seen before" part either way, because it only shows the team's own notes: the nearest past
+events with their written cause and fix. If S passes, the report states the tested hit rate. If it fails, it says that
+similar-looking events often had another cause.
+
+**Said in advance:**
+- A shared class is a shared cause as the engineers saw it, and they may have used the same channels to decide. The test then
+  measures agreement with their judgement, not physics.
+- T2 has only 6 anomalies; almost all its events are Rare Events, which are expected operations.
+- A new kind of failure has no past example. S can then only say "nothing similar".
+
+**Procedure:** push this plan; write the code; develop on the first halves; push the freeze record; run T1 and T2 once; report everything.
+**FREEZE RECORD, 2026-12-22 (before either test was run):** `src/chronoscope/spacecraft/seen_before.py`. The channel scores reproduce
+EXP-012 (an affected channel in the top 3 for 51 of 55 Mission 1 anomalies). 48 settings were tried on the first
+halves. **Chosen, highest mean class-balanced accuracy:** scores as they are, with the direction of the change;
+similarity = the part the two events share (per channel the smaller score over the larger, summed); 70% of it, plus 30% if
+the same unusual command, or none, came before both. Close match: similarity 0.6 or more, the only cut that met rule 2 on
+both development halves.
+
+| First halves (development, not evidence) | S, class-balanced | Better baseline | S, plain | Close matches: right / share of events |
+|---|---|---|---|---|
+| Mission 1 (88 answerable, 12 classes) | 0.67 | 0.26 | 0.88 | 88% / 32% |
+| Mission 2 (255 answerable, 17 classes) | 0.49 | 0.19 | 0.64 | 71% / 60% |
+
+A second version without the command part, for teams that have no command log, is run next to it and has no effect on the
+verdict: close match from 0.45; 0.64 and 0.44 class-balanced on the first halves.
+
+**RESULTS (each test run once, 2026-12-22): PASS on both.**
+
+| | T1: Mission 1 from 2007 | T2: Mission 2 from 2001-10 |
+|---|---|---|
+| Events that count / answerable / classes | 91 / 87 / 14 | 362 / 354 / 20 |
+| S, class-balanced | **0.61** | **0.44** |
+| F, most common class; L, latest event | 0.11; 0.07 | 0.05; 0.07 |
+| S minus the better one, 95% CI | 0.20 to 0.75 | 0.18 to 0.55 |
+| Close matches: right, share of events | **42 of 44 (95%)**, 48% | **226 of 261 (87%)**, 72% |
+| Plain accuracy: S, F, L | 85%, 14%, 21% | 80%, 69%, 49% |
+| Class among the three nearest | 90% | 91% |
+| Anomalies alone, answerable: S, F, L | 47, 12, 15 of 52 | 2, 0, 0 of 5 |
+| Without the command part: class-balanced, close matches right | 0.50 (CI 0.10 to 0.65), 35 of 40 | 0.39 (CI 0.15 to 0.51), 218 of 273 |
+
+**Looked at afterwards (no effect on the verdict):**
+- It is not only repeats of one episode. With only past events that ended at least a year earlier, S is still right for 47 of 52
+  Mission 1 anomalies; on Mission 2 close matches fall from 87% to 71% (134 of 190).
+- It is good at causes that repeat. For classes with up to three answerable test events it is right for 6 of 15 (Mission 1) and
+  5 of 16 (Mission 2). That is why the class-balanced numbers are far below the plain ones.
+- An event with no past example was called a close match 0 of 4 and 2 of 8 times.
+
+**The shipped code on the same 52 answerable Mission 1 anomalies:** 32 close matches, 30 of them right, as in the experiment. The
+reference differs (everything before the anomaly, not the first half of the mission), so a few nearest events do too: 42
+of 52 right, and for 6 it shows nothing because no channel stood out. Reports show up to three close matches; 67 of
+the 75 shown had the right class.
+
+**What it means:**
+- This is the first ChronoScope result about causes. If a team writes down what each past anomaly turned out to be, the
+  most similar one is a good first thing to check, and a close match is usually right.
+- It cannot name a cause that is not in the list, and it is weak on rare ones.
+- Mission 2's numbers are about expected operations, not faults: 356 of its 362 events are Rare Events.
+- The classes are the engineers' own judgement, on two missions of one agency. Another satellite needs its own check.
+
+---
+
+## EXP-035: A live alert that also watches how channels move together, tested once on a water-pump testbed (SKAB)
+
+**Date:** 2026-12-22
+**Status:** COMPLETE: FAIL. With 400 samples of past, R alerted during 95% of the fault-free time, so its 34 of 34 faults found
+mean nothing; a plain threshold was far better (F0.5 0.71 vs 0.06). Plan pushed (c4259d0) before the code, code (bf746fe)
+before any measurement was read; run once.
+
+**Why:** the range alert of EXP-034 (M) gave no false alert on new data but found only 17% of the faults, because most faults
+stay inside each channel's usual range.
+
+**Rule R (new, frozen).** Two views of a system, live, from past samples only. It alerts when either view does.
+- **Level:** rule M with a margin of 10% of the past range in place of 20%.
+- **Relation:** every channel is predicted from the other channels at the same moment. The weights are a ridge regression
+  (0.1, on channels scaled to mean 0 and SD 1 over the past, cut at 20 SD) fitted on the first half of the past. What
+  the prediction leaves over is averaged over the last 50 samples, and rule M's range test is applied to it: the range
+  comes from the second half of the past, the margin is 20%.
+- Everything else is rule M's: new values are learned 1,000 samples late, a change that lasts 5,000 samples becomes
+  normal, alerts at most 250 samples apart are one incident.
+
+**Development, on the seven used sets only:** about 1,000 combinations of views (level, relation, spread, frozen signal,
+time lags) and margins were tried. R has nearly the highest mean F0.5 and is one of the simplest; margins that each
+channel sets from its own past reach 0.61. Found / false incidents / F0.5, all optimistic:
+
+| | SMAP (68) | MSL (36) | SMD (327) | CATS (200) | QAPPD (33) | RCF-Power (228) | PSM (72) | Mean F0.5 | Mean recall |
+|---|---|---|---|---|---|---|---|---|---|
+| R | 31 / 5 / 0.70 | 20 / 7 / 0.59 | 230 / 201 / 0.33 | 121 / 2 / 0.87 | 3 / 2 / 0.28 | 124 / 2 / 0.85 | 20 / 4 / 0.55 | 0.60 | 0.46 |
+| M | 30 / 2 / 0.75 | 18 / 2 / 0.68 | 165 / 139 / 0.46 | 111 / 0 / 0.86 | 0 / 0 / 0 | 101 / 0 / 0.80 | 5 / 0 / 0.27 | 0.54 | 0.36 |
+| B, threshold (k = 9) | 26 / 0 / 0.74 | 14 / 0 / 0.66 | 310 / 370 / 0.29 | 77 / 10 / 0.70 | 1 / 1 / 0.12 | 86 / 1 / 0.75 | 29 / 10 / 0.63 | 0.56 | 0.42 |
+
+**Baselines, same data, same incident joining:** M as shipped, and B = more than k SDs from the mean of the past. k was
+tried from 3 to 40 in steps of 0.5 on the same seven sets for the highest mean F0.5: k = 9.
+
+**Test data (not used here before; only the README files have been read):** SKAB v0.9 (github.com/waico/SKAB, GPL-3.0; it is
+downloaded for the test and not redistributed): 34 separate runs of a real water circuit with a pump, 8 channels (two
+vibration sensors, current, pressure, two temperatures, voltage, flow). In each run something is done to the circuit: a valve
+closed, a leak, rotor imbalance, cavitation, warmer water. Past: the first 400 samples of a run, the benchmark's own
+split; test: the rest. Labelled samples in the past stay in it, and the result says if there are any. A fault is an
+unbroken run of samples with `anomaly` = 1. The past ends where the test starts, so alerts count from the first sample.
+The separate fault-free file is not used.
+
+**Measures:** corrected event-wise F0.5 (EXP-031's scoring) over the 34 runs together. Confidence intervals: 10,000
+resamples (seed 35) of the runs.
+
+**Pass rule (all three):**
+1. F0.5 of R minus B: 95% CI above 0;
+2. R finds at least half of the faults;
+3. at least half of R's incidents are real (found / (found + false)).
+
+**What follows:** if F0.5 of R minus M has a 95% CI above 0, the relation view is built into live mode (off by default, as M
+is). Otherwise live mode stays as it is.
+
+**Said in advance:**
+- 400 samples is a short past: 200 to learn the relations, 200 for their range. A pump that is still warming up will drift
+  out of that range, so false alerts are likely.
+- Runs are short. An incident that starts just before a fault and lasts into it counts as finding it, for every rule.
+- A water pump is not a spacecraft. A test on a spacecraft-like power system (NASA's ADAPT) is planned next.
+
+**Procedure:** push this plan; write the code and its tests on made-up data; push; download the measurements; run once
+(the command refuses to run if its output exists); record the result, pass or fail.
+**FREEZE RECORD, 2026-12-22 (no measurement read yet):** `relation_alert.py` and `pump_set.py`. The table above came from a trial
+script that left out the first 250 samples of each past and thinned the fit on CATS. The committed rule R gives, on
+the same sets: SMAP 31 / 5 / 0.70, MSL 21 / 8 / 0.59, SMD 228 / 199 / 0.34, CATS 138 / 2 / 0.91, QAPPD 4 / 3 / 0.33, RCF-Power
+126 / 4 / 0.84, PSM 13 / 3 / 0.45; mean F0.5 0.59.
+**After the freeze:** the first attempt stopped before printing any result, because the runs in SKAB's `other` folder are
+numbered 1 to 14, not 0 to 13. Only that list was changed.
+
+**Data used:** SKAB at commit b2c0d46, digest `6421618bd08a9b7d4f2e6bd21e6851ee7a7ba30ab1d956f61e28057f6ac22274` (`pump_set digest`).
+
+**RESULT (run once, 2026-12-22), 34 runs with 34 faults:**
+
+| | Found | False incidents | Fault-free time spent alerting | F0.5 |
+|---|---|---|---|---|
+| R (new rule) | 34 | 0 | 95% | 0.06 |
+| M (shipped optional rule) | 33 | 1 | 68% | 0.36 |
+| B (threshold, k = 9) | 19 | 4 | 8% | 0.71 |
+
+- Rule 1 (R above B): **fail**, 95% CI of the difference -0.77 to -0.50.
+- Rules 2 and 3 are met on paper only: one alert that never stops touches every fault and counts as one incident.
+- R minus M: -0.37 to -0.23, so the relation view does not go into live mode.
+- 296 of the 13,600 samples in the pasts are labelled as faults.
+
+**Looked at afterwards (no effect on the verdict): how much past does the shipped rule M need?** The four long used sets
+again, with only the last part of each past kept. Share of the fault-free time spent alerting:
+
+| Samples of past | 400 | 1,000 | 5,000 | 20,000 | all |
+|---|---|---|---|---|---|
+| SMD | 74% | 66% | 34% | 20% | 17% |
+| PSM | 30% | 27% | 23% | 7% | 7% |
+| RCF-Power | 3.3% | 2.9% | 2.8% | 0.3% | 0.0% |
+| CATS | 0.4% | 0.4% | 0.5% | 0.3% | 0.0% |
+
+**What it means:**
+- "Beyond everything seen before" says little when little has been seen. Live mode started this rule at 1,000 samples; its
+  alerts now say so when there are fewer than 20,000.
+- The incident counts alone would have looked perfect here. The time spent alerting has to be reported next to them.
+- The relation view helped on used sets with long pasts. This test does not show whether it helps on new data with a
+  long past; that is still open.
+
+---
+
 ## EXP-034: A simpler live alert ("beyond everything seen before"), tested once on three kinds of new data
 
 **Date:** 2026-12-22
@@ -1168,8 +1372,8 @@ catch"). Plan written before any EXP-017 code, before Mission2's telecommands we
 **Question:** does "an unusual telecommand was sent just before" separate ESA's Rare Events (unusual
 but expected) from Anomalies? If so, it is a useful first hint about what kind of event it is.
 
-**What this cannot show:** the true cause. ESA publishes no causes (its Class names are
-anonymised), and a command just before an event need not have caused it. Only operators'
+**What this cannot show:** the true cause. ESA publishes no causes in words (its Class names are
+anonymised; EXP-036 uses them), and a command just before an event need not have caused it. Only operators'
 cause labels, so a pilot, can validate that.
 
 **Not pristine:** EXP-008 already looked at all Mission1 events (a command in the 30 min before:

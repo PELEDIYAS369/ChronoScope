@@ -6,6 +6,28 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-044: Reports show similar past events with the team's own cause and fix
+
+**Date:** 2026-12-22
+**Status:** Proposed (pull request)
+
+**Decision:** `known_events` in the mapping file may carry `name`, `cause` and `fix`. Every report has a "Seen before?" part
+(`src/chronoscope/pilot/seen.py`): up to three close matches among the past events, with those notes, or a line that
+nothing similar is on the list. The wording is "something to check", never "the cause" (DEC-024).
+
+**Why:** after "which channels", a team asks why it happened and what was done last time. ChronoScope cannot work out a root
+cause, but the team's own notes hold it for problems that come back. EXP-036 tested this on ESA's cause classes and
+passed: close matches had the same main cause 95% and 87% of the time.
+
+**How it works:** the ranking scores the past events in the same pass, with the same normal behaviour as reference, so a report
+takes little longer. Without a command log a second version, tested next to the first, is used.
+
+**Limits:** it only knows what is on the list; it is weak on causes seen once or twice; tested on two ESA missions with
+numeric channels only. Status channels count too, with their score capped, because a state never seen before would
+otherwise outweigh everything else; that part is untested.
+
+---
+
 ## DEC-043: Replace the optional live alert with the "beyond everything seen before" rule
 
 **Date:** 2026-12-22

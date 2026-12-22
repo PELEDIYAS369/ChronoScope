@@ -123,10 +123,10 @@ def channel_triggers(past: np.ndarray, new: np.ndarray) -> dict[str, np.ndarray]
     return {"M": alerts(past, new), "B": np.abs(new - past.mean()) > K * sd, "O": np.maximum(*old) >= T_OLD}
 
 
-def counts(s: System, trigger: np.ndarray) -> np.ndarray:
+def counts(s: System, trigger: np.ndarray, warm: int = WARM) -> np.ndarray:
     """Units x KEYS. A fault and an incident belong to the unit they start in."""
     trigger = trigger.copy()
-    trigger[:WARM] = False
+    trigger[:warm] = False
     out = np.zeros((s.unit.max() + 1, len(KEYS)))
     seen = np.r_[0, np.cumsum(s.label)]
     alarm = np.zeros(len(trigger), bool)
@@ -137,7 +137,7 @@ def counts(s: System, trigger: np.ndarray) -> np.ndarray:
         out[s.unit[a], 0] += alarm[a:b + 1].any()
         out[s.unit[a], 1] += 1
     free = ~s.label
-    free[:WARM] = False
+    free[:warm] = False
     out[:, 3] = np.bincount(s.unit, free, len(out))
     out[:, 4] = np.bincount(s.unit, free & ~alarm, len(out))
     return out

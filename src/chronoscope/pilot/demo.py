@@ -8,7 +8,7 @@
 The example's 26 days of history are shifted to end now. Then a new sample of every channel is appended to
 the file every few seconds, as a ground station would. After a minute a fault starts (the radio heats up and
 the battery voltage sags below its limit); when it is over, its time is marked, and the running watch writes
-the report. All of it is invented data, made only to show the page.
+the report, which recognises the same fault from the example's history, with an invented cause and fix. All of it is invented data, made only to show the page.
 """
 from __future__ import annotations
 
@@ -26,6 +26,14 @@ EXAMPLE = Path(__file__).resolve().parents[3] / "examples" / "pilot"
 FEED = "feed.csv"
 TIME = "time_utc"
 FMT = "%Y-%m-%d %H:%M:%S"
+FAULT = pd.Timestamp("2026-01-25 14:00"), pd.Timestamp("2026-01-25 16:00")  # the example's own fault (make_demosat.py)
+PAST_FAULT = """known_events:
+  - start: "{}"
+    end: "{}"
+    name: Transmitter stuck on
+    cause: the radio did not leave transmit mode after a pass, so it heated up and drained the battery (invented)
+    fix: restarted the radio, then added a transmit time limit (invented)
+"""
 
 
 def _is_demo(store: Path) -> bool:
@@ -50,11 +58,13 @@ def prepare(store: Path, feed_dir: Path, now: pd.Timestamp) -> Path:
     feed_dir.mkdir(parents=True)
     df = pd.read_csv(source)
     t = pd.to_datetime(df[TIME])
-    df[TIME] = (t + (now.tz_localize(None).floor("s") - t.iloc[-1] - pd.Timedelta(seconds=10))).dt.strftime(FMT)
+    shift = now.tz_localize(None).floor("s") - t.iloc[-1] - pd.Timedelta(seconds=10)
+    df[TIME] = (t + shift).dt.strftime(FMT)
     df.to_csv(feed_dir / FEED, index=False)
     text = (EXAMPLE / "demosat.yaml").read_text(encoding="utf-8")
     text = text.replace("path: demosat.csv", f"path: {FEED}", 1).replace(
         "name: DemoSat (invented data)", "name: DemoSat (invented data, live replay)", 1)
+    text += PAST_FAULT.format(*(f"{at + shift:{FMT}}" for at in FAULT))
     config = feed_dir / "demosat_live.yaml"
     config.write_text(text, encoding="utf-8")
     return config
@@ -76,8 +86,9 @@ class Feeder:
         self.i += 1
         if fault:
             self.fault_steps += 1
-            row["radio_temp"] = round(52 + 1.5 * self.fault_steps, 3)  # well above the 18 to 49 seen before
-            row["batt_voltage"] = round(6.6 - 0.02 * self.fault_steps, 3)  # below its 6.8 V limit
+            row["radio_temp"] = round(min(52 + 1.5 * self.fault_steps, 58), 3)  # above the 18 to 49 seen before
+            row["batt_voltage"] = round(max(6.6 - 0.02 * self.fault_steps, 6.3), 3)  # below its 6.8 V limit
+            row["mode"] = "SAFE"  # as in the example's past fault, so that the report recognises it
         row[TIME] = now.tz_localize(None).strftime(FMT)
         with self.path.open("a", encoding="utf-8", newline="") as f:
             f.write(",".join(str(row[c]) for c in self.columns) + "\n")

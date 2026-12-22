@@ -14,10 +14,12 @@ that test was set up so it could fail, what else was tested, and what did fail.
 | The same 55 anomalies, with only 60 days of history each (EXP-024) | 52 of 55 | Software check, not a new score |
 | ESA Mission 2: 6 anomalies, same frozen method (EXP-013) | 5 of 6; GlobalSTD 1 | Pass, on a small sample |
 | ESA Mission 3: status channels turned into 0/1 (EXP-016) | 4 of 4; GlobalSTD also 4 of 4 | Fail: a tie |
+| Does the most similar past event have the same main cause? Two ESA missions (EXP-036) | Mission 1: 47 of 52 anomalies, most common cause 12; close matches right 95% and 87% | Pass; weak on rare causes |
 | Automatic detection, with no event time given (EXP-015) | F0.5 0.707, against 0.700 for a tuned threshold | Fail |
 | Alerts on top of a limit alarm, on fresh Mission 3 data (EXP-025) | Both found all 32 events | Fail: a tie |
 | Live alerts, on NASA's SMAP (EXP-031), a simulated system (EXP-032) and 28 real servers (EXP-033) | Passed on the simulated system only | Fail, pass, fail |
 | A simpler live alert on a helicopter testbed, power stations and servers (EXP-034) | No false alerts, but found 106 of 333 faults; below a tuned threshold | Fail |
+| A live alert on how channels move together, on a water-pump testbed (EXP-035) | Alerted almost all the time with a short past; far below a threshold | Fail |
 | Ranking channels in faults lasting minutes, outside spacecraft: a simulated system (EXP-032) and servers (EXP-033) | Worse than a plain z-score on both | Fail |
 | Do geomagnetic storms make CubeSats reset more? 8 CubeSats (EXP-011) | Rate ratio 0.96 (95% CI 0.83 to 1.11) | No detectable effect |
 | Which channel moved first, as a guide to the affected one (EXP-008, EXP-010) | No better than chance | Fail |

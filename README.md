@@ -51,6 +51,7 @@ check them.
 | ESA Mission 2: 6 anomalies, same frozen method (EXP-013) | 5 of 6, vs 1 for GlobalSTD. **PASS**, on a small sample |
 | ESA Mission 3: status channels turned into 0/1 (EXP-016) | 4 of 4, but the simple baseline also got 4 of 4. **FAIL** (a tie) |
 | Hint: was an unusual command sent just before? (EXP-017) | Balanced accuracy 0.91 on Mission 1's later years; about 0.79 on a fair split of Mission 2. **PASS**, as a hint, not a cause |
+| Does the most similar past event have the same main cause? Two ESA missions, cause classes set by ESA's engineers (EXP-036) | Mission 1: yes for 47 of 52 anomalies, vs 12 for the most common cause. Close matches were right 95% (Mission 1) and 87% (Mission 2) of the time. **PASS**; weak on causes seen only once or twice |
 | Automatic detection on Mission 1's later years (EXP-015) | F0.5 0.707 vs 0.700 for a tuned GlobalSTD threshold. **FAIL** |
 | Detection on pre-cut segments of ESA's OPS-SAT CubeSat (EXP-018) | AUC-PR 0.89 (95% CI 0.84 to 0.93) when trained on normal segments only, vs 0.76 for the benchmark's OCSVM trained the same way. **PASS** on its planned 0.78 bar, but that bar came from a method trained on unsorted segments; trained on unsorted segments, ours drops to 0.54 |
 | Live alerts on NASA's SMAP satellite (EXP-031) | F0.5 0.13 vs 0.45 for a tuned threshold: too many false alerts. **FAIL** |
@@ -59,11 +60,12 @@ check them.
 | Ranking channels in faults lasting minutes, 28 real servers (EXP-033) | A finer rule ties a plain z-score (77% vs 79%); the shipped ranking gets 62%. **FAIL** |
 | The same live alerts on those servers (EXP-033) | 45 of 327 faults found. **FAIL** |
 | A simpler live alert on three new sets: a helicopter testbed, power stations, servers (EXP-034) | No false alerts, but 0 of 33, 101 of 228 and 5 of 72 faults found; mean F0.5 0.36 vs 0.46 for a tuned threshold. **FAIL** |
+| A live alert on how channels move together, 34 runs of a water-pump testbed (EXP-035) | With only 400 samples of past it alerted during 95% of the fault-free time; F0.5 0.06 vs 0.71 for a threshold. **FAIL** |
 | Do geomagnetic storms make CubeSats reset more? 8 CubeSats, public SatNOGS data (EXP-009, EXP-011) | No detectable effect: rate ratio 0.96 (95% CI 0.83 to 1.11) |
 | Which channel moved first, as a guide to the labelled channel (EXP-008, EXP-010) | No better than chance. **FAIL** |
 
-What it does not show: the cause of an anomaly (ESA's labels mark which channels
-look wrong, not why); detection you can rely on in a live stream; results on any
+What it does not show: the cause of a new kind of anomaly (it can only point to
+similar past ones); detection you can rely on in a live stream; results on any
 CubeSat team's own data. On the 23 Mission 1 anomalies that touched few channels,
 always guessing the usual suspects did about as well (21 vs our 19).
 
@@ -300,6 +302,7 @@ yourself: `docs/CHECK_IT_YOURSELF.md`.
 | QAPPD ([Zenodo 24590864](https://zenodo.org/records/24590864), CC BY-SA 4.0) | A two-axis helicopter testbed, 10 runs with labelled faults | ✅ EXP-034 |
 | RCF-Power ([Zenodo 20565892](https://zenodo.org/records/20565892), CC BY 4.0) | Three electricity stations with 16 types of induced fault | ✅ EXP-034 |
 | PSM (eBay, KDD 2021, CC BY 4.0) | Pooled server measurements with labelled faults | ✅ EXP-034 |
+| [SKAB](https://github.com/waico/SKAB) (GPL-3.0) | A water circuit with a pump, 34 short runs with one labelled fault each | ✅ EXP-035 |
 | NASA ISS Live (public feed) | About 300 live International Space Station channels, recorded around the clock; no anomaly labels | 🟡 Recorder in place ([DEC-037](docs/DECISIONS.md), [notes](docs/ISS_LIVE_DATA.md)); no data yet: the feed has sent nothing since recording began (EXP-028). An older 11-day recording by others (August 2025) reads in the pilot kit (EXP-030) |
 
 ### Citing the spacecraft datasets

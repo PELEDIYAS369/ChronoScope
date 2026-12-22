@@ -105,4 +105,4 @@ channels:
 # commands: {path: commands.csv, time_column: time_utc, name_column: command}
 # Past problems, so that they do not count as normal behaviour:
 # known_events:
-#   - {start: 2026-01-10T03:00:00Z, end: 2026-01-10T05:00:00Z}
+#   - {start: 2026-01-10T03:00:00Z, end: 2026-01-10T05:00:00Z, name: Heater stuck on, cause: ..., fix: ...}

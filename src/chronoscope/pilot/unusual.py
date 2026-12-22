@@ -10,6 +10,7 @@ Each channel's state is kept in ``unusual/<channel id>.npz`` and goes on from ro
 channel's samples within the baseline, without known events. Short faults are never learned as normal; a change that
 lasts 5,000 samples is. The state is built again when it is missing or ``known_events`` changed, leaving out the rule's
 own earlier alerts too. Samples older than the newest one checked are not checked (the range check still does).
+With a short history the rule gives many false alerts (EXP-035), so an alert says when there are under ENOUGH samples.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ import pandas as pd
 from src.chronoscope.spacecraft.range_alert import GUARD, NEVER, SMOOTH, RangeAlert
 
 MIN_PAST = 1_000  # samples before the rule says anything
+ENOUGH = 20_000  # fewer than this, and the alert says that false alerts are likely
 MERGE = 250  # alerts at most this many samples apart are one incident, told once
 FOLDER = "unusual"
 
@@ -41,8 +43,10 @@ def _spans(rows) -> np.ndarray:
 class Channel:
     """The rule, the time of its newest sample, and its own alerts so far (first and last time of each incident)."""
 
-    def __init__(self, rule: RangeAlert, until: int, known: np.ndarray, alerts: np.ndarray, quiet: int = MERGE + 1) -> None:
+    def __init__(self, rule: RangeAlert, until: int, known: np.ndarray, alerts: np.ndarray, history: int,
+                 quiet: int = MERGE + 1) -> None:
         self.rule, self.until, self.known, self.alerts = rule, until, known, alerts
+        self.history = history  # samples seen so far
         self.quiet = quiet  # samples since the last alert
 
     @classmethod
@@ -54,7 +58,7 @@ class Channel:
         keep = ~_near(t, known) & ~_near(t, alerts + np.array([-guard, guard]))
         if keep.sum() < MIN_PAST:
             return None
-        return cls(RangeAlert(past.to_numpy(float)[keep]), int(t[-1]), known, alerts)
+        return cls(RangeAlert(past.to_numpy(float)[keep]), int(t[-1]), known, alerts, int(keep.sum()))
 
     def feed(self, new: pd.Series) -> tuple[pd.Timestamp, float, float, float] | None:
         """Go on with samples after ``until``; (time, mean, low, high) of the first new incident, or None."""
@@ -73,19 +77,22 @@ class Channel:
             else:
                 self.quiet += 1
             self.until = t
+            self.history += 1
         return told
 
     def save(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_name(path.stem + ".tmp.npz")
-        np.savez(tmp, until=self.until, quiet=self.quiet, known=self.known, alerts=self.alerts, **self.rule.state())
+        np.savez(tmp, until=self.until, quiet=self.quiet, history=self.history, known=self.known,
+                 alerts=self.alerts, **self.rule.state())
         tmp.replace(path)
 
     @classmethod
     def load(cls, path: Path) -> "Channel | None":
         try:
             with np.load(path) as z:
-                return cls(RangeAlert.restore(z), int(z["until"]), _spans(z["known"]), _spans(z["alerts"]), int(z["quiet"]))
+                return cls(RangeAlert.restore(z), int(z["until"]), _spans(z["known"]), _spans(z["alerts"]),
+                           int(z["history"]), int(z["quiet"]))
         except Exception:  # missing, unreadable, or from an older version: build it again
             return None
 
@@ -118,6 +125,10 @@ def check(store, c: str, new: pd.Series, baseline_days: float, prefix: str) -> t
     if told is None:
         return whole, None
     t, x, low, high = told
-    by = f"by {max(x - high, low - x) / (high - low):.0%} of that range" if high > low else "and it had never changed before"
+    by = "and it had never changed before"
+    if high > low:
+        by = f"by {max(x - high, low - x) / (high - low):.0%} of that range"
+    if ch.history < ENOUGH:
+        by += f". It has only {ch.history:,} samples of history, so this may be a false alert"
     return whole, (f"{prefix} {t:%Y-%m-%d %H:%M:%S} UTC {c}: unusual change, {x:.4g} (mean of its last {SMOOTH} samples) is "
                    f"beyond everything seen before ({low:.4g} to {high:.4g}), {by}")

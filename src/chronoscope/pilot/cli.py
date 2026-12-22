@@ -300,6 +300,7 @@ def _run(args: argparse.Namespace) -> int | None:
         from src.chronoscope.pilot.hints import hints
         from src.chronoscope.pilot.ranking import rank
         from src.chronoscope.pilot.report import LIMITS, explanation, write_report
+        from src.chronoscope.pilot.seen import lines
 
         r = rank(store, args.time, args.end, baseline_days=args.baseline_days)
         print(explanation(r) + "\n")
@@ -309,6 +310,8 @@ def _run(args: argparse.Namespace) -> int | None:
             print(f"Warning: {w}")
         for h in hints(store, r):
             print(f"Hint: {h}")
+        for m in lines(store, r):
+            print(f"Seen before? {m}")
         print(LIMITS[0])
         if args.cmd == "report":
             md, page = write_report(store, r, args.out or args.store / "reports")

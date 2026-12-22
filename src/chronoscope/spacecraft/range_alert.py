@@ -26,13 +26,15 @@ NEVER = -(10**12)
 class RangeAlert:
     """Built from a channel's past; ``step`` takes one new sample and says whether it alerts."""
 
-    def __init__(self, past: np.ndarray) -> None:
+    def __init__(self, past: np.ndarray, smooth: int = SMOOTH, beyond: float = BEYOND, since: int = 0) -> None:
+        """``since``: the first sample of the past that counts for the range."""
         past = np.asarray(past, float)
-        s = smoothed(past)
+        self.beyond = beyond
+        s = smoothed(past, smooth)[since:]
         self.lo, self.hi = float(s.min()), float(s.max())
         same = past.max() == past.min()
         self.floor = max(0.01 * float(np.abs(past).max()), 1e-9) if same else 1e-12  # a channel that never moved
-        self.last = deque((float(v) for v in past[-(SMOOTH - 1):]), maxlen=SMOOTH)
+        self.last = deque((float(v) for v in past[-(smooth - 1):]), maxlen=smooth)
         self.waiting: deque[float] = deque()
         self.t = 0
         self.alerted = NEVER  # the latest alert, and the start and extremes of the present run of them
@@ -47,6 +49,7 @@ class RangeAlert:
     @classmethod
     def restore(cls, state) -> "RangeAlert":
         self = cls.__new__(cls)
+        self.beyond = BEYOND
         self.t, self.alerted, self.start = (int(v) for v in state["now"])
         self.lo, self.hi, self.floor, self.run_lo, self.run_hi = (float(v) for v in state["levels"])
         self.last = deque(state["last"].tolist(), maxlen=SMOOTH)
@@ -61,7 +64,7 @@ class RangeAlert:
             if self.alerted < self.t - 2 * GUARD:
                 self.lo, self.hi = min(self.lo, old), max(self.hi, old)
         self.waiting.append(x)
-        alert = max(x - self.hi, self.lo - x) > BEYOND * max(self.hi - self.lo, self.floor)
+        alert = max(x - self.hi, self.lo - x) > self.beyond * max(self.hi - self.lo, self.floor)
         if alert:
             if self.t - self.alerted > GUARD:
                 self.start, self.run_lo, self.run_hi = self.t, x, x
@@ -81,7 +84,7 @@ def smoothed(x: np.ndarray, w: int = SMOOTH) -> np.ndarray:
     return np.r_[c[1:head] / np.arange(1, head), (c[w:] - c[:-w]) / w]
 
 
-def alerts(past: np.ndarray, new: np.ndarray) -> np.ndarray:
-    """Which samples of ``new`` alert, given ``past`` before them."""
-    rule = RangeAlert(past)
+def alerts(past: np.ndarray, new: np.ndarray, **settings) -> np.ndarray:
+    """Which samples of ``new`` alert, given ``past`` before them. ``settings`` are ``RangeAlert``'s."""
+    rule = RangeAlert(past, **settings)
     return np.fromiter((rule.step(v) for v in np.asarray(new, float).tolist()), bool, len(new))

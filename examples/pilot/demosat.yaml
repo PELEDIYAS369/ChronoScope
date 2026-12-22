@@ -13,4 +13,4 @@ channels:
   limits: {batt_voltage: [6.8, 8.4]}   # only used by the unvalidated alerts of live mode
 # Past problems, so that they do not count as normal behaviour:
 # known_events:
-#   - {start: 2026-01-10T03:00:00Z, end: 2026-01-10T05:00:00Z}
+#   - {start: 2026-01-10T03:00:00Z, end: 2026-01-10T05:00:00Z, name: Heater stuck on, cause: ..., fix: ...}

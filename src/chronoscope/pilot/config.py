@@ -79,6 +79,9 @@ def tls_files(d: dict, base: Path, where: str, encrypted: bool) -> None:
         raise PilotError(f"{where} names certificate files but its connection is not encrypted: {fix}")
 
 
+NOTE_KEYS = ("name", "cause", "fix")  # optional, for each of known_events
+
+
 def _only(d: dict, allowed: set, where: str) -> None:
     if not isinstance(d, dict):
         raise PilotError(f"{where} must be a list of 'key: value' settings")
@@ -102,6 +105,7 @@ class PilotConfig:
     groups: dict[str, str] = field(default_factory=dict)
     unusual: bool = False  # "beyond everything seen before" alerts in live mode (pilot/unusual.py)
     known_events: list[list[str]] = field(default_factory=list)
+    event_notes: dict[str, dict[str, str]] = field(default_factory=dict)  # "start|end" -> name, cause, fix (pilot/seen.py)
     commands: dict | None = None
     notify: list[dict] = field(default_factory=list)
 
@@ -186,6 +190,12 @@ def load_config(path: str | Path) -> PilotConfig:
     for e in raw.get("known_events") or []:
         if not isinstance(e, dict) or not {"start", "end"} <= set(e):
             raise PilotError("each of known_events needs a start and an end")
-    known = [[str(utc(e["start"])), str(utc(e["end"]))] for e in raw.get("known_events") or []]
+    known, notes = [], {}
+    for e in raw.get("known_events") or []:
+        known.append([str(utc(e["start"])), str(utc(e["end"]))])
+        said = {k: " ".join(str(e[k]).split()) for k in NOTE_KEYS if e.get(k) is not None}
+        if said:
+            notes["|".join(known[-1])] = said
     return PilotConfig(name=str(raw.get("name") or path.stem), source=dict(src), base=base,
-                       known_events=known, commands=cmd, notify=notify, **{k: v for k, v in ch.items() if v is not None})
+                       known_events=known, event_notes=notes, commands=cmd, notify=notify,
+                       **{k: v for k, v in ch.items() if v is not None})

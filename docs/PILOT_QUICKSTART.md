@@ -124,7 +124,7 @@ source:
 | `channels.limits` | `{volt: [6.5, 8.4]}`, for live alerts only; `null` for no limit on that side |
 | `channels.groups` | `{volt: power, gyro_x: attitude}`, to count unusual channels per subsystem |
 | `commands` | a CSV log of telecommands: `path`, `time_column`, `name_column` (see below) |
-| `known_events` | past problems (`start`, `end`), so that they do not count as normal |
+| `known_events` | past problems (`start`, `end`), so that they do not count as normal; with `name`, `cause` and `fix`, reports show them again (see below) |
 
 **Command log (optional):** with at least 30 days of sent commands, reports say whether an unusual
 command came just before the anomaly. List past problems in `known_events` too: the hint relies on them.
@@ -134,6 +134,24 @@ commands: {path: commands.csv, time_column: time, name_column: command}
 ```
 
 It is a hint, not the cause (EXP-017 in docs/EXPERIMENTS.md says how far to trust it).
+
+**Past problems with their cause and fix (optional):** write down what you found last time, and a report on a new
+anomaly shows the past events that looked most like it, with your own notes.
+
+```yaml
+known_events:
+  - start: 2026-01-10T03:00:00Z
+    end: 2026-01-10T05:00:00Z
+    name: Heater stuck on
+    cause: relay K3 did not open
+    fix: power-cycled the heater line, then changed the thermostat setting
+```
+
+Run `pilot ingest` again after changing the list. Two events look alike when the same channels were unusual in both, in the
+same direction; with a command log, the same unusual command just before counts too. An
+event needs 3 days of data before it, or 30 days once the store holds more than 90. This repeats your notes. It does
+not find a cause. On two ESA missions the close matches had the same main cause 95% and 87% of the time (EXP-036). A cause
+seen only once or twice before was often missed.
 
 Words such as ON/OFF are recognised as status channels by themselves. Then run the three commands of
 step 2 with your own file. `--end` is optional (default: 30 minutes after `--time`); at most the first
@@ -378,7 +396,8 @@ power-station faults, 5 of 72 server faults and 0 of 33 on a helicopter testbed.
 too high or too low. **It cannot see a fault that stays inside the usual range**, such as a frozen sensor, so silence does
 not mean that all is well. Its lines are marked `UNVALIDATED ALERT` too.
 
-- A channel needs 1,000 earlier samples within `--baseline-days`.
+- A channel needs 1,000 earlier samples within `--baseline-days`, and 20,000 or more is better. Below that the alert says
+  how many it has: with only 400 samples of a pump testbed, the rule alerted during 68% of the fault-free time (EXP-035).
 - List past faults in `known_events`: one that is not listed counts as normal. The list can be changed later.
 - Short faults never become normal. A change that lasts 5,000 samples does.
 - Leave out counters that always rise (`channels.exclude`), or they alert again and again.
