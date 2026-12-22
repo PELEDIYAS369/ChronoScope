@@ -227,10 +227,8 @@ def html(store: Store, r: RankResult) -> str:
         out.append('<div class="box"><strong>Warnings</strong>' + _list(r.warnings) + "</div>")
     if h:
         out.append(f'<h2>Hints</h2>{_list(h)}<p class="soft">{e(NOTE)}</p>')
-    if len(seen) > 1:
-        out.append(f"<h2>Similar past events</h2>{_list(seen)}")
     if r.past:
-        out.append(f'<p class="soft">{e(SEEN_NOTE)}</p>')
+        out.append(f'<h2>Similar past events</h2>{_list(seen)}<p class="soft">{e(SEEN_NOTE)}</p>')
     out.append('<h2>Most unusual channels</h2><p class="soft">Shaded: window examined. Dashed line: anomaly time. '
                "Times in UTC.</p>")
     for i, x in enumerate(r.ranked[:TOP], 1):

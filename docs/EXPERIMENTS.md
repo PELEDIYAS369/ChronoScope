@@ -14,7 +14,9 @@ Format: most recent experiments at the top. Number them sequentially
 ## EXP-036: "Seen before?": does the most similar past event have the same main cause?
 
 **Date:** 2026-12-22
-**Status:** RUNNING. Plan pushed (4330954) before the code and before the event classes were looked at.
+**Status:** COMPLETE: PASS on both tests. For 47 of the 52 answerable Mission 1 anomalies the most similar past event had the same
+main cause (guessing the most common one: 12). Plan pushed (4330954) before the code and before the event classes were
+looked at, method frozen (b7138b5) before the tests; each run once.
 
 **Why:** after "which channels", a team asks "why did it happen, and what did we do last time?". ChronoScope cannot name a root
 cause (DEC-024). It could show the most similar past events with the cause and fix the team's own engineers wrote down.
@@ -77,6 +79,34 @@ both development halves.
 
 A second version without the command part, for teams that have no command log, is run next to it and has no effect on the
 verdict: close match from 0.45; 0.64 and 0.44 class-balanced on the first halves.
+
+**RESULTS (each test run once, 2026-12-22): PASS on both.**
+
+| | T1: Mission 1 from 2007 | T2: Mission 2 from 2001-10 |
+|---|---|---|
+| Events that count / answerable / classes | 91 / 87 / 14 | 362 / 354 / 20 |
+| S, class-balanced | **0.61** | **0.44** |
+| F, most common class; L, latest event | 0.11; 0.07 | 0.05; 0.07 |
+| S minus the better one, 95% CI | 0.20 to 0.75 | 0.18 to 0.55 |
+| Close matches: right, share of events | **42 of 44 (95%)**, 48% | **226 of 261 (87%)**, 72% |
+| Plain accuracy: S, F, L | 85%, 14%, 21% | 80%, 69%, 49% |
+| Class among the three nearest | 90% | 91% |
+| Anomalies alone, answerable: S, F, L | 47, 12, 15 of 52 | 2, 0, 0 of 5 |
+| Without the command part: class-balanced, close matches right | 0.50 (CI 0.10 to 0.65), 35 of 40 | 0.39 (CI 0.15 to 0.51), 218 of 273 |
+
+**Looked at afterwards (no effect on the verdict):**
+- It is not only repeats of one episode. With only past events that ended at least a year earlier, S is still right for 47 of 52
+  Mission 1 anomalies; on Mission 2 close matches fall from 87% to 71% (134 of 190).
+- It is good at causes that repeat. For classes with up to three answerable test events it is right for 6 of 15 (Mission 1) and
+  5 of 16 (Mission 2). That is why the class-balanced numbers are far below the plain ones.
+- An event with no past example was called a close match 0 of 4 and 2 of 8 times.
+
+**What it means:**
+- This is the first ChronoScope result about causes. If a team writes down what each past anomaly turned out to be, the
+  most similar one is a good first thing to check, and a close match is usually right.
+- It cannot name a cause that is not in the list, and it is weak on rare ones.
+- Mission 2's numbers are about expected operations, not faults: 356 of its 362 events are Rare Events.
+- The classes are the engineers' own judgement, on two missions of one agency. Another satellite needs its own check.
 
 ---
 
@@ -1337,8 +1367,8 @@ catch"). Plan written before any EXP-017 code, before Mission2's telecommands we
 **Question:** does "an unusual telecommand was sent just before" separate ESA's Rare Events (unusual
 but expected) from Anomalies? If so, it is a useful first hint about what kind of event it is.
 
-**What this cannot show:** the true cause. ESA publishes no causes (its Class names are
-anonymised), and a command just before an event need not have caused it. Only operators'
+**What this cannot show:** the true cause. ESA publishes no causes in words (its Class names are
+anonymised; EXP-036 uses them), and a command just before an event need not have caused it. Only operators'
 cause labels, so a pilot, can validate that.
 
 **Not pristine:** EXP-008 already looked at all Mission1 events (a command in the 30 min before:

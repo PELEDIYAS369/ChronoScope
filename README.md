@@ -47,6 +47,7 @@ check them.
 | ESA Mission 2: 6 anomalies, same frozen method (EXP-013) | 5 of 6, vs 1 for GlobalSTD. **PASS**, on a small sample |
 | ESA Mission 3: status channels turned into 0/1 (EXP-016) | 4 of 4, but the simple baseline also got 4 of 4. **FAIL** (a tie) |
 | Hint: was an unusual command sent just before? (EXP-017) | Balanced accuracy 0.91 on Mission 1's later years; about 0.79 on a fair split of Mission 2. **PASS**, as a hint, not a cause |
+| Does the most similar past event have the same main cause? Two ESA missions, cause classes set by ESA's engineers (EXP-036) | Mission 1: yes for 47 of 52 anomalies, vs 12 for the most common cause. Close matches were right 95% (Mission 1) and 87% (Mission 2) of the time. **PASS**; weak on causes seen only once or twice |
 | Automatic detection on Mission 1's later years (EXP-015) | F0.5 0.707 vs 0.700 for a tuned GlobalSTD threshold. **FAIL** |
 | Detection on pre-cut segments of ESA's OPS-SAT CubeSat (EXP-018) | AUC-PR 0.89 (95% CI 0.84 to 0.93) when trained on normal segments only, vs 0.76 for the benchmark's OCSVM trained the same way. **PASS** on its planned 0.78 bar, but that bar came from a method trained on unsorted segments; trained on unsorted segments, ours drops to 0.54 |
 | Live alerts on NASA's SMAP satellite (EXP-031) | F0.5 0.13 vs 0.45 for a tuned threshold: too many false alerts. **FAIL** |
@@ -59,8 +60,8 @@ check them.
 | Do geomagnetic storms make CubeSats reset more? 8 CubeSats, public SatNOGS data (EXP-009, EXP-011) | No detectable effect: rate ratio 0.96 (95% CI 0.83 to 1.11) |
 | Which channel moved first, as a guide to the labelled channel (EXP-008, EXP-010) | No better than chance. **FAIL** |
 
-What it does not show: the cause of an anomaly (ESA's labels mark which channels
-look wrong, not why); detection you can rely on in a live stream; results on any
+What it does not show: the cause of a new kind of anomaly (it can only point to
+similar past ones); detection you can rely on in a live stream; results on any
 CubeSat team's own data. On the 23 Mission 1 anomalies that touched few channels,
 always guessing the usual suspects did about as well (21 vs our 19).
 

@@ -21,6 +21,7 @@ from src.chronoscope.pilot.config import PilotError, utc
 from src.chronoscope.pilot.store import Store
 from src.chronoscope.spacecraft import root_channel as rc
 from src.chronoscope.spacecraft.esa_adb import AnomalyEvent
+from src.chronoscope.spacecraft.seen_before import direction
 from src.chronoscope.spacecraft.status_channels import indicators
 
 FLAG = 3.29  # EXP-012's frozen flag threshold
@@ -41,6 +42,7 @@ class ChannelResult:
     onset: pd.Timestamp | None = None  # first unusual 5-minute bin; indicative only
     detail: str = ""
     onset_late: pd.Timestamp | None = None  # first bin beyond everything in the reference sample
+    up: float = 1.0  # -1 if it went down; status channels always 1
 
     @property
     def flagged(self) -> bool:
@@ -57,7 +59,7 @@ class RankResult:
     skipped: dict[str, str] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
     past: list[tuple[pd.Timestamp, pd.Timestamp]] = field(default_factory=list)  # known events that ended before
-    past_scores: dict[str, np.ndarray] = field(default_factory=dict)  # channel -> its score in each of them, or NaN
+    past_scores: dict[str, np.ndarray] = field(default_factory=dict)  # channel -> its score in each of them (negative: it went down), or NaN
 
 
 def _describe(kind: str, s: pd.Series, a: pd.Timestamp, b: pd.Timestamp) -> str:
@@ -131,7 +133,7 @@ def rank(store: Store, start, end=None, *, baseline_days: float | None = None, c
             res.skipped[c] = f"text with more than {MAX_STATES} different values"
             continue
         series = indicators(s) if kind == "status" else [s]
-        best, onset, late = None, None, None
+        best, onset, late, up = None, None, None, 1.0
         before = np.full(len(spans), np.nan)
         for q in series:
             bins = rc.bin_series(q, t0, ib + 1)
@@ -148,9 +150,12 @@ def rank(store: Store, start, end=None, *, baseline_days: float | None = None, c
                     if v not in nulls:
                         nulls[v] = _null(err, n_dev, v, starts)
                     e = rc.window_error(err, ja, jb, y.loc[max(c0, t0 + rc.BIN * jb):])
-                    before[i] = np.fmax(before[i], sum(rc.rarity(e[k], nulls[v][k]) for k in has))
+                    was = sum(rc.rarity(e[k], nulls[v][k]) for k in has)
+                    before[i] = was * direction(y, err.med[ja]) if kind != "status" else np.fmax(before[i], was)
             e = rc.window_error(err, ia, ib, q.loc[max(a, t0 + rc.BIN * ib):b])
             v = sum(rc.rarity(e[k], null[k]) for k in has)
+            if kind != "status":
+                up = direction(x, err.med[ia])
             if best is None or v > best:
                 best = v
                 hit, sure = np.zeros((2, ib + 1 - ia), dtype=bool)
@@ -164,7 +169,7 @@ def rank(store: Store, start, end=None, *, baseline_days: float | None = None, c
             continue
         res.past_scores[c] = before
         seen = np.unique(((s.loc[:a - pd.Timedelta(1)].index - t0) // rc.BIN).to_numpy())
-        found.append(ChannelResult(c, kind, float(best), len(seen) / n_dev, onset, _describe(kind, full, a, b), late))
+        found.append(ChannelResult(c, kind, float(best), len(seen) / n_dev, onset, _describe(kind, full, a, b), late, up))
     if not found:
         raise PilotError(f"no channel has both data between {a} and {b} UTC and history before it")
     score = np.array([f.score for f in found])

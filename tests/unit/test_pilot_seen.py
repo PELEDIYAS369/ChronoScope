@@ -39,7 +39,7 @@ def test_the_similar_event_comes_first_with_its_notes(tmp_path):
     r = rank(s, NOW, NOW + HOUR)
     assert r.past == [(HEATER, HEATER + HOUR), (RADIO, RADIO + HOUR)]
     m = seen.matches(s, r)
-    assert len(m) == 1 and m[0].close and set(m[0].shared) == {"temp", "heater"}
+    assert [x.close for x in m] == [True, False] and set(m[0].shared) == {"temp", "heater"}
     line, = seen.lines(s, r)
     assert line.startswith("Heater stuck (2026-01-21 00:00 to 2026-01-21 01:00 UTC): ")
     assert line.endswith("Cause then: relay | <K3> did not open. Fix then: power cycle.")
@@ -58,7 +58,8 @@ def test_past_scores_equal_a_ranking_made_with_the_same_history(tmp_path):
 
 def test_a_new_kind_of_event(tmp_path):
     line, = seen.lines(s := _store(tmp_path, now=("gyro",)), rank(s, NOW, NOW + HOUR))
-    assert line == "None of the 2 past events compared looks like this one. This may be a new kind of problem."
+    assert line.startswith("None of the 2 past events compared looks like this one. The nearest is only ")
+    assert line.endswith("% alike. This may be a new kind of problem.")
 
 
 def test_an_event_without_notes(tmp_path):
@@ -74,6 +75,30 @@ def test_without_a_list_and_for_the_event_itself(tmp_path):
     s = _store(tmp_path / "b")
     r = rank(s, HEATER, HEATER + HOUR)
     assert r.past == [] and seen.lines(s, r)[0].startswith("No listed past event has enough history")
+
+
+def test_the_direction_counts(tmp_path):
+    s = _store(tmp_path, now=("radio",))
+    kind, x = s.load("radio")
+    x.loc[NOW:NOW + HOUR] -= 120
+    s2 = Store(tmp_path / "s2", create=True)
+    s2.configure(load_config(tmp_path / "m.yaml"))
+    s2.append({c: x if c == "radio" else s.load(c)[1] for c in s.channels})
+    r = rank(s2, NOW, NOW + HOUR)
+    assert r.ranked[0].channel == "radio" and r.ranked[0].up == -1 and r.past_scores["radio"][1] > 0
+    assert not seen.matches(s2, r)[0].close
+
+
+def test_the_same_command_before_both(tmp_path):
+    s = _store(tmp_path)
+    t = pd.date_range(T0, periods=39 * 48, freq="30min")
+    log = pd.DataFrame({"time": [*t, HEATER - pd.Timedelta("5min"), NOW - pd.Timedelta("5min")],
+                        "name": ["PING"] * len(t) + ["HEATER_ON"] * 2}).sort_values("time")
+    log.to_parquet(s.root / "commands.parquet", index=False)
+    r = rank(s, NOW, NOW + HOUR)
+    m = seen.matches(s, r)
+    assert m[0].close and m[0].command == "HEATER_ON" and m[1].command == ""
+    assert "Command HEATER_ON was sent just before both." in seen.lines(s, r)[0]
 
 
 def test_a_store_from_before_the_notes(tmp_path):

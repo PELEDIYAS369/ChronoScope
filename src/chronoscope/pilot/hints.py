@@ -41,8 +41,11 @@ def read_commands(cfg: PilotConfig, store: Store) -> int:
     return len(out)
 
 
-def command_hint(store: Store, start: pd.Timestamp, history: pd.Timestamp) -> str | None:
-    """One sentence, or None without a command log. Only data from before the event is the reference."""
+def unusual_commands(store: Store, start: pd.Timestamp, history: pd.Timestamp, events: list) -> list[str] | str | None:
+    """
+    For each start in ``events``, none later than ``start``: the unusual command sent around it, or "". A sentence if the log
+    cannot tell, None without a log. Only data from before ``start`` is the reference.
+    """
     path = store.root / FILE
     if not path.exists():
         return None
@@ -60,9 +63,17 @@ def command_hint(store: Store, start: pd.Timestamp, history: pd.Timestamp) -> st
     except ValueError:
         return no_history
     cmds = {str(n): np.sort(g.to_numpy().astype("datetime64[ns]")) for n, g in df.groupby("name")["time"]}
-    s, name = ch.CommandHint(cmds, ref, w + ch.AFTER).surprise(np.array([start - w], dtype="datetime64[ns]"))
-    if s[0] <= ALPHA:
-        return (f"Command-linked: {name[0]} was sent between {WINDOW} minutes before and 5 minutes after the start, which is "
+    s, name = ch.CommandHint(cmds, ref, w + ch.AFTER).surprise(np.array([t - w for t in events], dtype="datetime64[ns]"))
+    return [n if n and q <= ALPHA else "" for n, q in zip(name, s)]
+
+
+def command_hint(store: Store, start: pd.Timestamp, history: pd.Timestamp) -> str | None:
+    """One sentence, or None without a command log."""
+    found = unusual_commands(store, start, history, [start])
+    if found is None or isinstance(found, str):
+        return found
+    if found[0]:
+        return (f"Command-linked: {found[0]} was sent between {WINDOW} minutes before and 5 minutes after the start, which is "
                 "unusual. This may be an expected reaction to a command.")
     return (f"Not command-linked: no unusual command between {WINDOW} minutes before and 5 minutes after the start. "
             "That points more to a true anomaly.")

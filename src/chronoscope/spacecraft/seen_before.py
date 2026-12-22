@@ -66,6 +66,12 @@ def similarity(event: np.ndarray, past: np.ndarray, measure: str = "cosine") -> 
     return np.divide((small * same).sum(1), total, out=np.zeros(len(past)), where=total > 0)
 
 
+def direction(x: pd.Series, middle: float) -> float:
+    """1 if the samples of a window rose further above ``middle``, the median before it, than they fell below, else -1."""
+    middle = float(np.nan_to_num(middle, nan=float(x.iloc[0])))
+    return 1.0 if x.max() - middle >= middle - x.min() else -1.0
+
+
 # --------------------------------------------------------------------------- #
 # Fingerprints of a mission's events
 # --------------------------------------------------------------------------- #
@@ -89,8 +95,7 @@ def channel_scores(root: str, split: pd.Timestamp, t0: pd.Timestamp, last: pd.Ti
         w = next(q for q in rc.LENGTHS if q >= ib - ia + 1)
         e = rc.window_error(err, ia, ib, s.loc[max(a, t0 + rc.BIN * ib):b])
         score[j] = sum(rc.rarity(e[k], null[w][k]) for k in range(2))
-        middle = np.nan_to_num(err.med[ia], nan=float(x.iloc[0]))
-        up[j] = 1.0 if x.max() - middle >= middle - x.min() else -1.0
+        up[j] = direction(x, err.med[ia])
     return score, up
 
 

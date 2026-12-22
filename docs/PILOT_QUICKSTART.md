@@ -147,9 +147,11 @@ known_events:
     fix: power-cycled the heater line, then changed the thermostat setting
 ```
 
-Run `pilot ingest` again after changing the list. Two events look alike when the same channels were unusual in both. An
+Run `pilot ingest` again after changing the list. Two events look alike when the same channels were unusual in both, in the
+same direction; with a command log, the same unusual command just before counts too. An
 event needs 3 days of data before it, or 30 days once the store holds more than 90. This repeats your notes. It does
-not find a cause.
+not find a cause. On two ESA missions the close matches had the same main cause 95% and 87% of the time (EXP-036). A cause
+seen only once or twice before was often missed.
 
 Words such as ON/OFF are recognised as status channels by themselves. Then run the three commands of
 step 2 with your own file. `--end` is optional (default: 30 minutes after `--time`); at most the first
