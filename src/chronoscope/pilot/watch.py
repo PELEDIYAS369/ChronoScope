@@ -3,8 +3,8 @@ Live mode: keep a store up to date, write the report when an operator marks an a
 
 The alerts are NOT VALIDATED on a team's own telemetry. They say "look here", nothing more:
 - range checks against the operator's limits or the channel's past range;
-- with ``channels.unusual: true``, unusual-change alerts (``unusual.py``), which passed one test on a simulated
-  system (EXP-032) and failed in other forms on real ESA and NASA data (EXP-015, EXP-025, EXP-031).
+- with ``channels.unusual: true``, unusual-change alerts (``unusual.py``) instead of the past-range check. In their one
+  test on new data they raised no false alert but missed most faults (EXP-034).
 """
 
 from __future__ import annotations
@@ -90,9 +90,14 @@ def arrival_alerts(store: Store, arrived: Arrivals, before: dict[str, int], base
             continue
         start, end = new.index[0] - baseline_days * DAY, new.index[0] - pd.Timedelta(1)
         chunks = None if first is None else _as_before(store, arrived, c, start, end, first)
+        done = False
+        if kind == "numeric" and store.meta.get("unusual"):
+            done, line = unusual.check(store, c, new, baseline_days, PREFIX)
+            if line:
+                out.append(line)
+        if done and c not in store.meta["limits"]:
+            continue  # the stricter rule has looked at every sample; the past-range check would only add false alerts
         if line := _check(store, c, kind, new, start, end, baseline_days, chunks):
-            out.append(line)
-        if kind == "numeric" and store.meta.get("unusual") and (line := unusual.check(store, c, new, baseline_days, PREFIX)):
             out.append(line)
     if unchecked:
         log(f"this round stored more than {arrived.cap:,} samples, too many to check each against the alert limits: "

@@ -3,7 +3,7 @@
 Read this first in every session. Update it at the end. The detailed record is in
 [DECISIONS.md](DECISIONS.md) and [EXPERIMENTS.md](EXPERIMENTS.md).
 
-**Last updated:** 2026-12-21
+**Last updated:** 2026-12-22
 
 ## Where we are
 
@@ -18,6 +18,11 @@ Read this first in every session. Update it at the end. The detailed record is i
 - **One live-alert pass, on simulated data only (EXP-032):** a change rule found 153 of 200 CATS faults with 58 false
   alerts, against 101 and 169 for a threshold. On 28 real servers (EXP-033) the same rule found only 45 of 327: it needs
   about a million past samples.
+- **A simpler live alert (EXP-034), not passed:** "beyond everything seen before", run once on a helicopter testbed, power
+  stations and servers: no false alert, 106 of 333 faults found, below a tuned threshold (mean F0.5 0.36 vs 0.46). Most
+  missed faults stay inside each channel's usual range. It replaces the rule above as the optional live alert (DEC-043).
+- **A team can test the ranking on its own past anomalies** without sharing data: `pilot blind`, then `pilot score`
+  (DEC-042). Not used by a team yet.
 - **Short faults (EXP-032, EXP-033):** for faults lasting minutes, `pilot rank` does worse than a plain z-score on a
   simulated system and on servers (labelled
   channels in 62% against 79% of the top places on real servers). A finer rule ties the z-score. On ESA Mission 1
@@ -73,7 +78,7 @@ Read this first in every session. Update it at the end. The detailed record is i
 6. ~~OpenMCT or Grafana panel~~ (done, DEC-031)
 
 Live detection stays research (DEC-020, DEC-032): do not promise it. Used up for detection: ESA Missions
-1, 2 and 3, SMAP, MSL, CATS and SMD.
+1, 2 and 3, SMAP, MSL, CATS, SMD, QAPPD, RCF-Power and PSM.
 
 ## Next
 

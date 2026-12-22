@@ -58,6 +58,7 @@ check them.
 | Naming the root cause channel on CATS (EXP-032) | First in 55% of faults vs 69% for a plain z-score. **FAIL** |
 | Ranking channels in faults lasting minutes, 28 real servers (EXP-033) | A finer rule ties a plain z-score (77% vs 79%); the shipped ranking gets 62%. **FAIL** |
 | The same live alerts on those servers (EXP-033) | 45 of 327 faults found. **FAIL** |
+| A simpler live alert on three new sets: a helicopter testbed, power stations, servers (EXP-034) | No false alerts, but 0 of 33, 101 of 228 and 5 of 72 faults found; mean F0.5 0.36 vs 0.46 for a tuned threshold. **FAIL** |
 | Do geomagnetic storms make CubeSats reset more? 8 CubeSats, public SatNOGS data (EXP-009, EXP-011) | No detectable effect: rate ratio 0.96 (95% CI 0.83 to 1.11) |
 | Which channel moved first, as a guide to the labelled channel (EXP-008, EXP-010) | No better than chance. **FAIL** |
 
@@ -296,6 +297,9 @@ yourself: `docs/CHECK_IT_YOURSELF.md`.
 | NASA SMAP and MSL telemetry (Hundman et al., KDD 2018) | Labelled telemetry from a satellite and a Mars rover | ✅ EXP-031 |
 | CATS v2 (Solenix, [Zenodo 8338435](https://zenodo.org/records/8338435), CC BY 4.0) | A simulated system with 200 injected faults and their root cause channels | ✅ EXP-032 |
 | Server Machine Dataset (Su et al., KDD 2019, MIT) | 28 real servers with labelled faults; not spacecraft | ✅ EXP-033 |
+| QAPPD ([Zenodo 24590864](https://zenodo.org/records/24590864), CC BY-SA 4.0) | A two-axis helicopter testbed, 10 runs with labelled faults | ✅ EXP-034 |
+| RCF-Power ([Zenodo 20565892](https://zenodo.org/records/20565892), CC BY 4.0) | Three electricity stations with 16 types of induced fault | ✅ EXP-034 |
+| PSM (eBay, KDD 2021, CC BY 4.0) | Pooled server measurements with labelled faults | ✅ EXP-034 |
 | NASA ISS Live (public feed) | About 300 live International Space Station channels, recorded around the clock; no anomaly labels | 🟡 Recorder in place ([DEC-037](docs/DECISIONS.md), [notes](docs/ISS_LIVE_DATA.md)); no data yet: the feed has sent nothing since recording began (EXP-028). An older 11-day recording by others (August 2025) reads in the pilot kit (EXP-030) |
 
 ### Citing the spacecraft datasets

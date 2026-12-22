@@ -11,6 +11,110 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-034: A simpler live alert ("beyond everything seen before"), tested once on three kinds of new data
+
+**Date:** 2026-12-22
+**Status:** COMPLETE: FAIL. No false alert on any of the three sets, but M found too few faults (mean recall 0.17), and its
+mean F0.5 was below the threshold's (0.36 vs 0.46). It clearly beat the shipped optional rule (0.07), so it replaces it, as
+planned. Plan pushed (6845566) before the code, code (d493de9) before any measurement was read; run once.
+
+**Why:** the live alerts tested so far failed on real data: 311 false alerts on SMAP (EXP-031), 45 of 327 faults found on
+servers (EXP-033). The first came from a score with a fitted tail, the second from asking for "one in a million" when
+the past has only 28,000 samples.
+
+**Rule M (new, frozen).** Per channel, live, from past samples only:
+- Take the mean of the last 5 samples. Alert when it lies outside the lowest-to-highest range of its past by more than
+  20% of that range.
+- New values join the past 1,000 samples later, unless the channel alerted within 1,000 samples of them. So short faults
+  never become normal, and a slow start of a fault is not learned while it grows.
+- A channel that has been alerting for 5,000 samples has changed for good: the new values become normal.
+- A system alerts when any channel does. Alerts at most 250 samples apart are one incident.
+- If a channel never moved in its past, 1% of its largest absolute value stands in for the range.
+
+**Development, on used data only (SMAP, MSL, SMD, CATS):** about 1,000 settings of related rules were tried. Chosen: the
+highest mean F0.5 over the four sets among settings that find at least half of the faults on average; it was also the
+simplest. The baseline was tuned with the same goal. Found / false incidents / F0.5, all optimistic:
+
+| | SMAP (68) | MSL (36) | SMD (327) | CATS (200) | Mean F0.5 |
+|---|---|---|---|---|---|
+| M | 30 / 2 / 0.75 | 18 / 2 / 0.68 | 165 / 139 / 0.46 | 111 / 0 / 0.86 | 0.69 |
+| B, threshold | 26 / 0 / 0.74 | 14 / 0 / 0.66 | 306 / 384 / 0.31 | 65 / 4 / 0.68 | 0.60 |
+| O, the shipped optional rule (EXP-032) | 22 / 2 / 0.67 | 12 / 4 / 0.59 | 46 / 27 / 0.37 | 153 / 35 / 0.80 | 0.61 |
+
+Joining alerts into incidents helps all three rules, more than the change of rule does.
+
+**Baselines, same data, same incident joining:** B = more than k SDs from the mean of the reference part, k tuned on the
+four used sets (10 so far; the code's own tuning run fixes it before the test data are read). O = EXP-032's jump and
+envelope rule at rarity 6, against the reference part.
+
+**Test data (none used here before; only their documentation has been read):**
+1. **QAPPD** (zenodo 24590864, CC BY-SA 4.0): a two-axis helicopter testbed, 10 separate runs, 14 channels (motor currents
+   and voltages, speeds, attitude and rates) at 100 Hz. Real hardware. Reference: each run's train file.
+2. **RCF-Power** (zenodo 20565892, CC BY 4.0): three electricity stations at 1 Hz for 7 days, with 16 types of fault
+   physically induced. Channels: voltage, current, power, frequency, power factor (the energy counter always rises, so
+   a range rule cannot use it). Reference: day 1 without its labelled samples; test: days 2 to 7. The archive was
+   downloaded for its data sheet, and only the documents in it were opened.
+3. **PSM** (github.com/eBay/RANSynCoders, CC BY 4.0): pooled measurements of an internet company's servers, 25 channels, one
+   a minute. Reference: the train file. Missing values repeat the last one.
+
+A fault is an unbroken run of labelled samples. No alerts in the first 250 samples of a test part.
+
+**Measures:** corrected event-wise F0.5 per set (EXP-031's scoring), then the plain mean over the three sets, so that no
+set decides alone. Confidence intervals: 10,000 resamples (seed 34) of units within each set: 10 runs, 18 station days, 10
+equal stretches of PSM.
+
+**Pass rule (all three):**
+1. mean F0.5 of M minus B: 95% CI above 0;
+2. M finds at least half of the faults, as the mean of the three recalls;
+3. at least half of M's incidents are real, as the mean of the three precisions (found / (found + false)).
+
+**What follows:** if M passes, it replaces the shipped optional rule and the docs say what was shown. If M does not pass
+but M minus O has a 95% CI above 0, M replaces O, still marked unvalidated. Otherwise nothing changes.
+
+**Said in advance:**
+- Rule 2 may well fail. On used data M finds 51% on average, chosen to be just above half. Faults that stay inside the
+  usual range (a frozen sensor, a wrong shape) are invisible to it, and RCF-Power has such types.
+- None of the three is a spacecraft. A pass would show that the rule carries over between kinds of machines.
+- Lengths are in samples, so at 100 Hz the rule's memory covers seconds.
+
+**Procedure:** push this plan; write the code and its tests on made-up data; fix k; download the measurements; run each set
+once (the command refuses to run if its output exists); record the result, pass or fail.
+**FREEZE RECORD, 2026-12-22 (no measurement of the test sets read yet):** `src/chronoscope/spacecraft/range_alert.py` and
+`new_sets.py`. The committed functions give M's and O's development numbers above. k was tried from 3 to 40 in steps of
+0.5 on the same four sets: **k = 10.5** (mean F0.5 0.60). SMD's 327 faults are 325 unbroken runs of labelled samples.
+
+**Data used:** 34 files, digest `f4f901b2d38fdf7436ae1859cb752b43c62e5b7a9d18c3df1c9a3618113c5857` (SHA-256 over the names and
+SHA-256s that `new_sets fetch` lists). QAPPD's and RCF-Power's files match Zenodo's checksums.
+
+**RESULT (run once, 2026-12-22).** Found / false incidents / F0.5:
+
+| | QAPPD (33 faults) | RCF-Power (228) | PSM (72) | Mean F0.5 | Mean recall | Mean precision |
+|---|---|---|---|---|---|---|
+| M (new rule) | 0 / 0 / 0 | 101 / 0 / 0.80 | 5 / 0 / 0.27 | 0.36 | 0.17 | 0.67 |
+| B (threshold, k = 10.5) | 0 / 1 / 0 | 74 / 0 / 0.71 | 28 / 5 / 0.68 | 0.46 | 0.24 | 0.62 |
+| O (shipped optional rule) | 0 / 1 / 0 | 13 / 3 / 0.22 | 0 / 0 / 0 | 0.07 | 0.02 | 0.27 |
+
+- Rule 1 (M above B): **fail**, 95% CI of the mean difference -0.17 to -0.04, so B is better here.
+- Rule 2 (half of the faults found): **fail**, 0.17.
+- Rule 3 (half of the incidents real): met, 0.67. QAPPD, with no incident at all, counts as 0 in that mean.
+- M minus O: 0.22 to 0.34, so M replaces O in live mode.
+
+**Looked at afterwards (no effect on the verdict):**
+- RCF-Power by type, found by M: every outage (11), voltage sag (15), voltage swell (14) and frequency deviation (9), and 30
+  of 33 compound faults; none of the 74 stuck-sensor, dropout, flicker, intermittent and unusual-load faults.
+- QAPPD: in 5 of 10 runs no channel leaves its past range during a fault, and in one only does it leave by over 20%.
+- PSM: 89% of the threshold's alerting samples lie inside the past range. The train file already holds values as extreme,
+  so nothing is "beyond everything seen before".
+
+**What it means:**
+- When this rule speaks, it has been right on this data: 106 faults found and no false incident, over 18 station
+  days, 61 days of servers and 5 hours of the testbed. When it is silent, that says little.
+- **Most missed faults stay inside the usual range.** No rule that looks at one channel's level can find them. The next
+  step is a rule that looks at how channels move together.
+- ChronoScope has still not shown live detection better than a tuned threshold on real data. All seven sets are now used.
+
+---
+
 ## EXP-033: Ranking channels in short faults, and live alerts, on 28 real servers (SMD)
 
 **Date:** 2026-12-21
