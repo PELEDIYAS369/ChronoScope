@@ -66,6 +66,10 @@ PASS needs all three. The verdict on each is reported.
 - Recordings of one turbine can overlap in time, so turbines, not recordings, are resampled.
 - A pass would show the alert works on real machines, not that it works on a spacecraft.
 
+**FREEZE RECORD, 2026-12-22 (before farms B and C were opened):** `src/chronoscope/spacecraft/drift_alert.py` and `turbines.py`. The scoring gives
+the same CARE score as the authors' own code on 40 made-up recordings. On farm A the final code gives D 0.656 (7 of 12
+failures, no false alarm), T 0.661 (6, none) and 0.652 (5, none), AE 0.612 (3.7, none), M 0.480 (1, none).
+
 
 ---
 
