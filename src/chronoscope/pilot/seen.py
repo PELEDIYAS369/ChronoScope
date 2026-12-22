@@ -82,6 +82,8 @@ def lines(store: Store, r: RankResult) -> list[str]:
                 "and similar ones appear here."]
     if not r.past:
         return ["No listed past event has enough history before it to compare with."]
+    if not any(x.flagged for x in r.ranked):
+        return ["No channel stood out, so there is nothing to compare past events with."]
     found = matches(store, r)
     if not found or not found[0].close:
         n = len(r.past)

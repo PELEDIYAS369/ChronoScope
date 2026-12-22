@@ -62,6 +62,11 @@ def test_a_new_kind_of_event(tmp_path):
     assert line.endswith("% alike. This may be a new kind of problem.")
 
 
+def test_when_no_channel_stood_out(tmp_path):
+    line, = seen.lines(s := _store(tmp_path, now=()), rank(s, NOW, NOW + HOUR))
+    assert line == "No channel stood out, so there is nothing to compare past events with."
+
+
 def test_an_event_without_notes(tmp_path):
     line, = seen.lines(s := _store(tmp_path, now=("radio",)), rank(s, NOW, NOW + HOUR))
     assert line.endswith("Unusual in both: radio. No cause or fix is written down for it.")

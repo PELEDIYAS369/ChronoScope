@@ -101,6 +101,11 @@ verdict: close match from 0.45; 0.64 and 0.44 class-balanced on the first halves
   5 of 16 (Mission 2). That is why the class-balanced numbers are far below the plain ones.
 - An event with no past example was called a close match 0 of 4 and 2 of 8 times.
 
+**The shipped code on the same 52 answerable Mission 1 anomalies:** 32 close matches, 30 of them right, as in the experiment. The
+reference differs (everything before the anomaly, not the first half of the mission), so a few nearest events do too: 42
+of 52 right, and for 6 it shows nothing because no channel stood out. Reports show up to three close matches; 67 of
+the 75 shown had the right class.
+
 **What it means:**
 - This is the first ChronoScope result about causes. If a team writes down what each past anomaly turned out to be, the
   most similar one is a good first thing to check, and a close match is usually right.
