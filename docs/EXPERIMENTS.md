@@ -11,6 +11,61 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-036: "Seen before?": does the most similar past event have the same main cause?
+
+**Date:** 2026-12-22
+**Status:** PLANNED. Pushed before the code and before the event classes were looked at.
+
+**Why:** after "which channels", a team asks "why did it happen, and what did we do last time?". ChronoScope cannot name a root
+cause (DEC-024). It could show the most similar past events with the cause and fix the team's own engineers wrote down.
+That is only useful if similar-looking events tend to have the same cause.
+
+**Answer key:** ESA-AD gives every annotated event a class. The dataset paper (DMLR 2026, appendix A.5) says that classes "relate to
+main causes of events", as identified by the spacecraft's operations engineers. The names are anonymised, but whether two
+events share one is known. EXP-017 used the classes only to group its resamples and said that ESA publishes no
+causes; the paper is more precise than that.
+
+**Method S (one version is frozen after development):**
+- An event's fingerprint is the unusualness score of every target channel, exactly as EXP-012 and `pilot rank` compute it. The
+  engineers' channel labels are not used.
+- Past events are ordered by how similar their fingerprint is. S suggests the class of the nearest one.
+- Choices to make in development: scores as they are, cut at the "unusual" level, or yes/no; with or without the direction of
+  the change; cosine or shared-channel similarity; with or without the event's length and the rarest command just
+  before it (EXP-017's window); and the similarity above which S calls it a close match.
+
+**Data, all used before for other questions:** development is Mission 1 before 2007 and Mission 2 before 2001-10. Tests, each run once:
+Mission 1 from 2007 (T1) and Mission 2 from 2001-10 (T2). A test event is compared with every event that ended before it
+started, from both halves. Channel scores are calibrated on the first half only, as in EXP-012.
+
+**Which events count:** Anomalies and Rare Events with a known class and a target channel. An event is *answerable* if its class
+occurred before.
+
+**Baselines:** F, the most common class so far; L, the class of the latest event that has ended.
+
+**Main measure:** class-balanced accuracy over answerable events (the share of right answers per true class, then the mean over
+classes), because a few classes repeat very often. 95% CI: 10,000 resamples of classes, seed 36.
+
+**Pass rule (both, on T1 and on T2):**
+1. class-balanced accuracy of S minus the better of F and L: CI above 0;
+2. of the events for which S reports a close match, at least 70% have that class (an unanswerable event counts as wrong), and
+   close matches are reported for at least 30% of all events that count.
+
+**Also reported, no effect on the verdict:** plain accuracy; "is the class among the three nearest events"; Anomalies alone.
+
+**What follows:** reports get a "Seen before" part either way, because it only shows the team's own notes: the nearest past
+events with their written cause and fix. If S passes, the report states the tested hit rate. If it fails, it says that
+similar-looking events often had another cause.
+
+**Said in advance:**
+- A shared class is a shared cause as the engineers saw it, and they may have used the same channels to decide. The test then
+  measures agreement with their judgement, not physics.
+- T2 has only 6 anomalies; almost all its events are Rare Events, which are expected operations.
+- A new kind of failure has no past example. S can then only say "nothing similar".
+
+**Procedure:** push this plan; write the code; develop on the first halves; push the freeze record; run T1 and T2 once; report everything.
+
+---
+
 ## EXP-035: A live alert that also watches how channels move together, tested once on a water-pump testbed (SKAB)
 
 **Date:** 2026-12-22
