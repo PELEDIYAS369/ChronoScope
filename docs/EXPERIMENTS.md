@@ -14,7 +14,7 @@ Format: most recent experiments at the top. Number them sequentially
 ## EXP-035: A live alert that also watches how channels move together, tested once on a water-pump testbed (SKAB)
 
 **Date:** 2026-12-22
-**Status:** PLANNED. Pushed before the code and before any measurement was read.
+**Status:** PLANNED. Plan pushed (c4259d0) before the code; code frozen before any measurement was read.
 
 **Why:** the range alert of EXP-034 (M) gave no false alert on new data but found only 17% of the faults, because most faults
 stay inside each channel's usual range.
@@ -68,6 +68,10 @@ is). Otherwise live mode stays as it is.
 
 **Procedure:** push this plan; write the code and its tests on made-up data; push; download the measurements; run once
 (the command refuses to run if its output exists); record the result, pass or fail.
+**FREEZE RECORD, 2026-12-22 (no measurement read yet):** `relation_alert.py` and `pump_set.py`. The table above came from a trial
+script that left out the first 250 samples of each past and thinned the fit on CATS. The committed rule R gives, on
+the same sets: SMAP 31 / 5 / 0.70, MSL 21 / 8 / 0.59, SMD 228 / 199 / 0.34, CATS 138 / 2 / 0.91, QAPPD 4 / 3 / 0.33, RCF-Power
+126 / 4 / 0.84, PSM 13 / 3 / 0.45; mean F0.5 0.59.
 
 ---
 
