@@ -14,7 +14,7 @@ Format: most recent experiments at the top. Number them sequentially
 ## EXP-036: "Seen before?": does the most similar past event have the same main cause?
 
 **Date:** 2026-12-22
-**Status:** PLANNED. Pushed before the code and before the event classes were looked at.
+**Status:** RUNNING. Plan pushed (4330954) before the code and before the event classes were looked at.
 
 **Why:** after "which channels", a team asks "why did it happen, and what did we do last time?". ChronoScope cannot name a root
 cause (DEC-024). It could show the most similar past events with the cause and fix the team's own engineers wrote down.
@@ -63,6 +63,20 @@ similar-looking events often had another cause.
 - A new kind of failure has no past example. S can then only say "nothing similar".
 
 **Procedure:** push this plan; write the code; develop on the first halves; push the freeze record; run T1 and T2 once; report everything.
+**FREEZE RECORD, 2026-12-22 (before either test was run):** `src/chronoscope/spacecraft/seen_before.py`. The channel scores reproduce
+EXP-012 (an affected channel in the top 3 for 51 of 55 Mission 1 anomalies). 48 settings were tried on the first
+halves. **Chosen, highest mean class-balanced accuracy:** scores as they are, with the direction of the change;
+similarity = the part the two events share (per channel the smaller score over the larger, summed); 70% of it, plus 30% if
+the same unusual command, or none, came before both. Close match: similarity 0.6 or more, the only cut that met rule 2 on
+both development halves.
+
+| First halves (development, not evidence) | S, class-balanced | Better baseline | S, plain | Close matches: right / share of events |
+|---|---|---|---|---|
+| Mission 1 (88 answerable, 12 classes) | 0.67 | 0.26 | 0.88 | 88% / 32% |
+| Mission 2 (255 answerable, 17 classes) | 0.49 | 0.19 | 0.64 | 71% / 60% |
+
+A second version without the command part, for teams that have no command log, is run next to it and has no effect on the
+verdict: close match from 0.45; 0.64 and 0.44 class-balanced on the first halves.
 
 ---
 

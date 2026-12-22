@@ -34,9 +34,11 @@ N_BOOT = 10_000
 NEAR = 3
 GRID = {"level": ("plain", "excess", "flag"), "signed": (False, True), "measure": ("cosine", "shared"),
         "length": (0.0, 0.3), "command": (0.0, 0.3)}
-# to be set by development, before the tests:
-CHOSEN: dict = {"level": "excess", "signed": False, "measure": "cosine", "length": 0.0, "command": 0.0}
-CLOSE = 0.5
+# frozen after development (EXP-036), before the tests:
+CHOSEN: dict = {"level": "plain", "signed": True, "measure": "shared", "length": 0.0, "command": 0.3}
+CLOSE = 0.6  # from here on, a "close match"
+WITHOUT_COMMANDS: dict = {**CHOSEN, "command": 0.0}
+CLOSE_WITHOUT = 0.45
 CUTS = np.round(np.arange(0, 1, 0.05), 2)
 
 
@@ -219,8 +221,9 @@ def main(argv: list[str] | None = None) -> None:
         return
     if a.json.exists():
         raise SystemExit("give a new --json file: the test is run once")
-    t = suggest(load(a.scores), True, **CHOSEN)
-    out = result(t, CLOSE)
+    d = load(a.scores)
+    t = suggest(d, True, **CHOSEN)
+    out = {**result(t, CLOSE), "without_commands": result(suggest(d, True, **WITHOUT_COMMANDS), CLOSE_WITHOUT)}
     a.json.write_text(json.dumps({**out, "rows": t.to_dict("records")}, indent=1, default=str))
     print(json.dumps(out, indent=1))
 
