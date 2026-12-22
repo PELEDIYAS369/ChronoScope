@@ -130,7 +130,7 @@ def answer(store: Store, events_file: str | Path, out: str | Path, log=print) ->
         for i, e in enumerate(events, 1):
             row = {"id": e["id"], "start": _text(e["start"]), "end": _text(e["end"])}
             try:
-                r = rank(store, e["start"], e["end"])
+                r = rank(store, e["start"], e["end"], compare=False)
                 row |= {"ranking": [x.channel for x in r.ranked], "z_score": z_order(store, r),
                         "unusual": sum(x.flagged for x in r.ranked), "not_ranked": sorted(r.skipped)}
             except PilotError as err:

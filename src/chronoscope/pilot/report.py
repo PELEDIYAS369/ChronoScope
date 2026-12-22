@@ -10,6 +10,8 @@ import pandas as pd
 
 from src.chronoscope.pilot.hints import NOTE, hints
 from src.chronoscope.pilot.ranking import FLAG, RankResult
+from src.chronoscope.pilot.seen import NOTE as SEEN_NOTE
+from src.chronoscope.pilot.seen import lines as seen_before
 from src.chronoscope.pilot.store import Store
 
 TOP = 5
@@ -196,6 +198,7 @@ def markdown(store: Store, r: RankResult) -> str:
     h = hints(store, r)
     if h:
         out += ["## Hints", "", *[f"- {_md(x)}" for x in h], "", f"*{NOTE}*", ""]
+    out += ["## Seen before?", "", *[f"- {_md(x)}" for x in seen_before(store, r)], "", f"*{SEEN_NOTE}*", ""]
     if r.skipped:
         out += ["**Not ranked**", "", *[f"- {_md(c)}: {why}" for c, why in r.skipped.items()], ""]
     return "\n".join(out + ["## Limits", "", *[f"- {x}" for x in LIMITS], ""])
@@ -213,16 +216,21 @@ def html(store: Store, r: RankResult) -> str:
     out = ['<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" '
            f'content="width=device-width,initial-scale=1"><title>{title}</title><style>{CSS}</style></head><body>',
            f"<h1>{title}</h1>"]
-    h = hints(store, r)
+    h, seen = hints(store, r), seen_before(store, r)
     out.append(f'<section class="sum"><h2>What happened</h2><p>{e(summary(r))}</p><h2>Look at these first</h2><ol>'
                + "".join(f"<li><strong>{e(c)}</strong> {e(why)}</li>" for c, why in top3(r))
-               + f'</ol><h2>Cause hint</h2><p>{e(cause_hint(h))}</p><div class="box">{e(SHORT_LIMITS)} '
+               + f'</ol><h2>Seen before?</h2><p>{e(seen[0])}</p><h2>Cause hint</h2><p>{e(cause_hint(h))}</p>'
+               + f'<div class="box">{e(SHORT_LIMITS)} '
                '<a href="#limits">All limits</a></div></section>')
     out += [f'<p class="soft">{e(c)}</p>' for c in _context(r)]
     if r.warnings:
         out.append('<div class="box"><strong>Warnings</strong>' + _list(r.warnings) + "</div>")
     if h:
         out.append(f'<h2>Hints</h2>{_list(h)}<p class="soft">{e(NOTE)}</p>')
+    if len(seen) > 1:
+        out.append(f"<h2>Similar past events</h2>{_list(seen)}")
+    if r.past:
+        out.append(f'<p class="soft">{e(SEEN_NOTE)}</p>')
     out.append('<h2>Most unusual channels</h2><p class="soft">Shaded: window examined. Dashed line: anomaly time. '
                "Times in UTC.</p>")
     for i, x in enumerate(r.ranked[:TOP], 1):

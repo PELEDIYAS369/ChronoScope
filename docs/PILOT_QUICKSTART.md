@@ -124,7 +124,7 @@ source:
 | `channels.limits` | `{volt: [6.5, 8.4]}`, for live alerts only; `null` for no limit on that side |
 | `channels.groups` | `{volt: power, gyro_x: attitude}`, to count unusual channels per subsystem |
 | `commands` | a CSV log of telecommands: `path`, `time_column`, `name_column` (see below) |
-| `known_events` | past problems (`start`, `end`), so that they do not count as normal |
+| `known_events` | past problems (`start`, `end`), so that they do not count as normal; with `name`, `cause` and `fix`, reports show them again (see below) |
 
 **Command log (optional):** with at least 30 days of sent commands, reports say whether an unusual
 command came just before the anomaly. List past problems in `known_events` too: the hint relies on them.
@@ -134,6 +134,22 @@ commands: {path: commands.csv, time_column: time, name_column: command}
 ```
 
 It is a hint, not the cause (EXP-017 in docs/EXPERIMENTS.md says how far to trust it).
+
+**Past problems with their cause and fix (optional):** write down what you found last time, and a report on a new
+anomaly shows the past events that looked most like it, with your own notes.
+
+```yaml
+known_events:
+  - start: 2026-01-10T03:00:00Z
+    end: 2026-01-10T05:00:00Z
+    name: Heater stuck on
+    cause: relay K3 did not open
+    fix: power-cycled the heater line, then changed the thermostat setting
+```
+
+Run `pilot ingest` again after changing the list. Two events look alike when the same channels were unusual in both. An
+event needs 3 days of data before it, or 30 days once the store holds more than 90. This repeats your notes. It does
+not find a cause.
 
 Words such as ON/OFF are recognised as status channels by themselves. Then run the three commands of
 step 2 with your own file. `--end` is optional (default: 30 minutes after `--time`); at most the first

@@ -27,6 +27,7 @@ FLAG = 3.29  # EXP-012's frozen flag threshold
 GUARD = 24  # bins around a known event kept out of the reference, as in EXP-012
 MIN_WINDOWS = 100
 MAX_STATES = 50
+MAX_PAST = 200  # the latest known events that a report compares with
 DAY = pd.Timedelta(days=1)
 DEFAULT_LENGTH = pd.Timedelta(minutes=30)
 
@@ -55,6 +56,8 @@ class RankResult:
     ranked: list[ChannelResult] = field(default_factory=list)
     skipped: dict[str, str] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
+    past: list[tuple[pd.Timestamp, pd.Timestamp]] = field(default_factory=list)  # known events that ended before
+    past_scores: dict[str, np.ndarray] = field(default_factory=dict)  # channel -> its score in each of them, or NaN
 
 
 def _describe(kind: str, s: pd.Series, a: pd.Timestamp, b: pd.Timestamp) -> str:
@@ -70,7 +73,14 @@ def _describe(kind: str, s: pd.Series, a: pd.Timestamp, b: pd.Timestamp) -> str:
     return text + (f"; {past.min():.4g} to {past.max():.4g} in the 3 days before" if len(past) else "")
 
 
-def rank(store: Store, start, end=None, *, baseline_days: float | None = None) -> RankResult:
+def _null(err: rc.ChannelErrors, n_dev: int, w: int, starts: np.ndarray) -> np.ndarray:
+    """Sorted largest errors of the normal windows of ``w`` bins that begin at ``starts``."""
+    roll = maximum_filter1d(err.series[:, :n_dev], w, axis=1, origin=-(w // 2))
+    return np.sort(roll[:, starts], axis=1)
+
+
+def rank(store: Store, start, end=None, *, baseline_days: float | None = None, compare: bool = True) -> RankResult:
+    """``compare``: also score the known events that ended before ``start``, for pilot/seen.py."""
     start = utc(start)
     end = utc(end) if end is not None else start + DEFAULT_LENGTH
     if end < start:
@@ -103,6 +113,13 @@ def rank(store: Store, start, end=None, *, baseline_days: float | None = None) -
     starts = rc.null_starts(nominal, w, warmup)
 
     res = RankResult(start, end, (a, b), (t0, a))
+    spans = []  # first and last bin and window end of every past event
+    if compare:
+        for x, y in sorted({(utc(x), utc(y)) for x, y in store.meta["known_events"]})[-MAX_PAST:]:
+            c, d = rc.event_window(AnomalyEvent("past", "Anomaly", (), x, y))
+            if y < start and c >= t0 + rc.BIN * warmup:
+                res.past.append((x, y))
+                spans.append((int((c - t0) // rc.BIN), int((d - t0) // rc.BIN), c, d))
     found = []
     for c, (kind, full) in loaded.items():
         s = full.loc[t0:]
@@ -115,14 +132,23 @@ def rank(store: Store, start, end=None, *, baseline_days: float | None = None) -
             continue
         series = indicators(s) if kind == "status" else [s]
         best, onset, late = None, None, None
+        before = np.full(len(spans), np.nan)
         for q in series:
             bins = rc.bin_series(q, t0, ib + 1)
             err = rc.ChannelErrors(bins)
-            roll = maximum_filter1d(err.series[:, :n_dev], w, axis=1, origin=-(w // 2))
-            null = np.sort(roll[:, starts], axis=1)
+            null = _null(err, n_dev, w, starts)
             has = [k for k in range(2) if null[k, -1] >= 0]
             if not has:
                 continue
+            nulls = {w: null}
+            for i, (ja, jb, c0, c1) in enumerate(spans):
+                y = q.loc[c0:c1]
+                if len(y):
+                    v = next(k for k in rc.LENGTHS if k >= jb - ja + 1)
+                    if v not in nulls:
+                        nulls[v] = _null(err, n_dev, v, starts)
+                    e = rc.window_error(err, ja, jb, y.loc[max(c0, t0 + rc.BIN * jb):])
+                    before[i] = np.fmax(before[i], sum(rc.rarity(e[k], nulls[v][k]) for k in has))
             e = rc.window_error(err, ia, ib, q.loc[max(a, t0 + rc.BIN * ib):b])
             v = sum(rc.rarity(e[k], null[k]) for k in has)
             if best is None or v > best:
@@ -136,6 +162,7 @@ def rank(store: Store, start, end=None, *, baseline_days: float | None = None) -
         if best is None:
             res.skipped[c] = "no history to compare with"
             continue
+        res.past_scores[c] = before
         seen = np.unique(((s.loc[:a - pd.Timedelta(1)].index - t0) // rc.BIN).to_numpy())
         found.append(ChannelResult(c, kind, float(best), len(seen) / n_dev, onset, _describe(kind, full, a, b), late))
     if not found:

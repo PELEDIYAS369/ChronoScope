@@ -1,0 +1,82 @@
+"""Reports that show the team's own past events with their cause and fix."""
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from src.chronoscope.pilot import seen
+from src.chronoscope.pilot.config import load_config
+from src.chronoscope.pilot.ranking import rank
+from src.chronoscope.pilot.report import html, markdown
+from src.chronoscope.pilot.store import Store
+
+T0, HOUR = pd.Timestamp("2026-01-01"), pd.Timedelta("1h")
+HEATER, RADIO, NOW = (T0 + pd.Timedelta(days=d) for d in (20, 30, 38))
+YAML = f"""
+name: MySat
+source: {{type: csv, path: x.csv, time_column: time}}
+known_events:
+  - {{start: "{HEATER}", end: "{HEATER + HOUR}", name: Heater stuck, cause: "relay | <K3>\\n did not open.", fix: power cycle}}
+  - {{start: "{RADIO}", end: "{RADIO + HOUR}"}}
+"""
+
+
+def _store(tmp_path, now=("temp", "heater"), text=YAML, days=40):
+    rng, idx = np.random.default_rng(0), pd.date_range(T0, periods=288 * days, freq="5min")
+    data = {c: pd.Series(rng.normal(size=len(idx)), index=idx) for c in ("volt", "temp", "heater", "radio", "gyro")}
+    for at, channels in ((HEATER, ("temp", "heater")), (RADIO, ("radio",)), (NOW, now)):
+        for c in channels:
+            data[c].loc[at:at + HOUR] += 60
+    (tmp_path / "m.yaml").write_text(text, encoding="utf-8")
+    s = Store(tmp_path / "s", create=True)
+    s.configure(load_config(tmp_path / "m.yaml"))
+    s.append(data)
+    return s
+
+
+def test_the_similar_event_comes_first_with_its_notes(tmp_path):
+    s = _store(tmp_path)
+    r = rank(s, NOW, NOW + HOUR)
+    assert r.past == [(HEATER, HEATER + HOUR), (RADIO, RADIO + HOUR)]
+    m = seen.matches(s, r)
+    assert len(m) == 1 and m[0].close and set(m[0].shared) == {"temp", "heater"}
+    line, = seen.lines(s, r)
+    assert line.startswith("Heater stuck (2026-01-21 00:00 to 2026-01-21 01:00 UTC): ")
+    assert line.endswith("Cause then: relay | <K3> did not open. Fix then: power cycle.")
+    assert "relay \\| &lt;K3>" in markdown(s, r)
+    page = html(s, r)
+    assert "relay | &lt;K3&gt; did not open" in page and "<K3>" not in page
+
+
+def test_past_scores_equal_a_ranking_made_with_the_same_history(tmp_path):
+    s = _store(tmp_path)
+    r = rank(s, NOW, NOW + HOUR)
+    again = {x.channel: x.score for x in rank(s, RADIO, RADIO + HOUR).ranked}
+    assert r.past_scores["radio"][1] > 3.29 and again["radio"] > 3.29
+    assert r.past_scores["volt"][1] == pytest.approx(again["volt"], abs=1)  # another reference, so not the same number
+
+
+def test_a_new_kind_of_event(tmp_path):
+    line, = seen.lines(s := _store(tmp_path, now=("gyro",)), rank(s, NOW, NOW + HOUR))
+    assert line == "None of the 2 past events compared looks like this one. This may be a new kind of problem."
+
+
+def test_an_event_without_notes(tmp_path):
+    line, = seen.lines(s := _store(tmp_path, now=("radio",)), rank(s, NOW, NOW + HOUR))
+    assert line.endswith("Unusual in both: radio. No cause or fix is written down for it.")
+
+
+def test_without_a_list_and_for_the_event_itself(tmp_path):
+    (tmp_path / "a").mkdir()
+    s = _store(tmp_path / "a", text=YAML.split("known_events")[0])
+    assert seen.lines(s, rank(s, NOW, NOW + HOUR))[0].startswith("No past events to compare with.")
+    (tmp_path / "b").mkdir()
+    s = _store(tmp_path / "b")
+    r = rank(s, HEATER, HEATER + HOUR)
+    assert r.past == [] and seen.lines(s, r)[0].startswith("No listed past event has enough history")
+
+
+def test_a_store_from_before_the_notes(tmp_path):
+    s = _store(tmp_path)
+    del s.meta["event_notes"]
+    assert "No cause or fix is written down" in seen.lines(s, rank(s, NOW, NOW + HOUR))[0]
