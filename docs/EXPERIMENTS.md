@@ -11,6 +11,66 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-035: A live alert that also watches how channels move together, tested once on a water-pump testbed (SKAB)
+
+**Date:** 2026-12-22
+**Status:** PLANNED. Pushed before the code and before any measurement was read.
+
+**Why:** the range alert of EXP-034 (M) gave no false alert on new data but found only 17% of the faults, because most faults
+stay inside each channel's usual range.
+
+**Rule R (new, frozen).** Two views of a system, live, from past samples only. It alerts when either view does.
+- **Level:** rule M with a margin of 10% of the past range in place of 20%.
+- **Relation:** every channel is predicted from the other channels at the same moment. The weights are a ridge regression
+  (0.1, on channels scaled to mean 0 and SD 1 over the past, cut at 20 SD) fitted on the first half of the past. What
+  the prediction leaves over is averaged over the last 50 samples, and rule M's range test is applied to it: the range
+  comes from the second half of the past, the margin is 20%.
+- Everything else is rule M's: new values are learned 1,000 samples late, a change that lasts 5,000 samples becomes
+  normal, alerts at most 250 samples apart are one incident.
+
+**Development, on the seven used sets only:** about 1,000 combinations of views (level, relation, spread, frozen signal,
+time lags) and margins were tried. R has nearly the highest mean F0.5 and is one of the simplest; margins that each
+channel sets from its own past reach 0.61. Found / false incidents / F0.5, all optimistic:
+
+| | SMAP (68) | MSL (36) | SMD (327) | CATS (200) | QAPPD (33) | RCF-Power (228) | PSM (72) | Mean F0.5 | Mean recall |
+|---|---|---|---|---|---|---|---|---|---|
+| R | 31 / 5 / 0.70 | 20 / 7 / 0.59 | 230 / 201 / 0.33 | 121 / 2 / 0.87 | 3 / 2 / 0.28 | 124 / 2 / 0.85 | 20 / 4 / 0.55 | 0.60 | 0.46 |
+| M | 30 / 2 / 0.75 | 18 / 2 / 0.68 | 165 / 139 / 0.46 | 111 / 0 / 0.86 | 0 / 0 / 0 | 101 / 0 / 0.80 | 5 / 0 / 0.27 | 0.54 | 0.36 |
+| B, threshold (k = 9) | 26 / 0 / 0.74 | 14 / 0 / 0.66 | 310 / 370 / 0.29 | 77 / 10 / 0.70 | 1 / 1 / 0.12 | 86 / 1 / 0.75 | 29 / 10 / 0.63 | 0.56 | 0.42 |
+
+**Baselines, same data, same incident joining:** M as shipped, and B = more than k SDs from the mean of the past. k was
+tried from 3 to 40 in steps of 0.5 on the same seven sets for the highest mean F0.5: k = 9.
+
+**Test data (not used here before; only the README files have been read):** SKAB v0.9 (github.com/waico/SKAB, GPL-3.0; it is
+downloaded for the test and not redistributed): 34 separate runs of a real water circuit with a pump, 8 channels (two
+vibration sensors, current, pressure, two temperatures, voltage, flow). In each run something is done to the circuit: a valve
+closed, a leak, rotor imbalance, cavitation, warmer water. Past: the first 400 samples of a run, the benchmark's own
+split; test: the rest. Labelled samples in the past stay in it, and the result says if there are any. A fault is an
+unbroken run of samples with `anomaly` = 1. The past ends where the test starts, so alerts count from the first sample.
+The separate fault-free file is not used.
+
+**Measures:** corrected event-wise F0.5 (EXP-031's scoring) over the 34 runs together. Confidence intervals: 10,000
+resamples (seed 35) of the runs.
+
+**Pass rule (all three):**
+1. F0.5 of R minus B: 95% CI above 0;
+2. R finds at least half of the faults;
+3. at least half of R's incidents are real (found / (found + false)).
+
+**What follows:** if F0.5 of R minus M has a 95% CI above 0, the relation view is built into live mode (off by default, as M
+is). Otherwise live mode stays as it is.
+
+**Said in advance:**
+- 400 samples is a short past: 200 to learn the relations, 200 for their range. A pump that is still warming up will drift
+  out of that range, so false alerts are likely.
+- Runs are short. An incident that starts just before a fault and lasts into it counts as finding it, for every rule.
+- A water pump is not a spacecraft. A test on a spacecraft-like power system (NASA's ADAPT) is planned next.
+
+**Procedure:** push this plan; write the code and its tests on made-up data; push; download the measurements; run once
+(the command refuses to run if its output exists); record the result, pass or fail.
+
+---
+
 ## EXP-034: A simpler live alert ("beyond everything seen before"), tested once on three kinds of new data
 
 **Date:** 2026-12-22
