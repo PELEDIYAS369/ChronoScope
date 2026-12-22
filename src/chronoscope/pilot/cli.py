@@ -314,7 +314,7 @@ def _run(args: argparse.Namespace) -> int | None:
         r = rank(store, args.time, args.end, baseline_days=args.baseline_days)
         print(explanation(r) + "\n")
         for i, x in enumerate(r.ranked[:10], 1):
-            print(f"{i:>3}. {x.channel:<32} score {x.score:6.2f}{' unusual' if x.flagged else '        '}  {x.detail}")
+            print(f"{i:>3}. {x.channel:<32} score {x.shown:6.2f}{' unusual' if x.flagged else '        '}  {x.detail}")
         for w in r.warnings:
             print(f"Warning: {w}")
         for h in hints(store, r):

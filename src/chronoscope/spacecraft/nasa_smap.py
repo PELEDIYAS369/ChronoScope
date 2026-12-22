@@ -158,13 +158,13 @@ def jump_error(x: np.ndarray, w: int = JUMP) -> np.ndarray:
 
 def envelope_error(x: np.ndarray, w: int = ENVELOPE) -> np.ndarray:
     """How far x_t lies outside min..max of the w values before it (0 inside); -1 where fewer than w came before."""
-    from numpy.lib.stride_tricks import sliding_window_view
+    from scipy.ndimage import maximum_filter1d, minimum_filter1d
 
     out = np.full(len(x), -1.0)
     if len(x) <= w:
         return out
-    win = sliding_window_view(x[:-1], w)  # win[i] = x[i .. i+w-1], the w values before x[i+w]
-    lo, hi = win.min(1), win.max(1)
+    # at i: the lowest and highest of x[i .. i+w-1], the w values before x[i+w]
+    lo, hi = (f(x, w, origin=-(w // 2))[:len(x) - w] for f in (minimum_filter1d, maximum_filter1d))
     v = x[w:]
     out[w:] = np.maximum(v - hi, 0) + np.maximum(lo - v, 0)
     return out

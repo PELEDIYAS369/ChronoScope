@@ -6,6 +6,30 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-046: Order events of at most 2 hours by a finer score, and point to the first three channels
+
+**Date:** 2026-12-22
+**Status:** Proposed (pull request)
+
+**Decision:** `pilot rank`, the report, alerts and `pilot blind` order the channels of an event of at most 2 hours by EXP-041's score: every sample
+between the start and the end counts, and a channel ranks by the rarest of three sizes (its largest jump, its largest step outside its recent range, and how
+far it moved). The text says "check these three first". Longer events and the fleet view keep the 5-minute method. The comparison with past
+events ("Seen before?") keeps the 5-minute scores it was tested with; they stay in the evidence package as `score_5min`.
+
+**Why:** three tests in a row had shown the 5-minute method to be weak on faults of minutes outside ESA's data (EXP-032, EXP-033, EXP-041). In EXP-042 the tampered
+control loop was among the first three for 54 of 58 attacks, against 35 for the 5-minute method and 23 for a z-score. On ESA Mission 1 the finer score also puts an affected
+channel first for all 46 anomalies of at most 2 hours, so nothing was seen to be lost there.
+
+**Rejected:**
+- *Use it for every length:* not tested on long events, where the 5-minute method did well.
+- *Say "start with the first channel":* in EXP-041 the first one was right for only 30 of 50.
+- *Show both orders:* two lists leave the choice to the reader, who has less to go on than the tests.
+
+**Limits:** the passing test is on one plant, with staged attacks and the same plant as in practice. The check on spacecraft used data seen before. "Unusual" (a score of 3.29
+or more) needs about 2,000 past stretches as long as the event, or a change larger than all before it: with a short history fewer channels get the mark.
+
+---
+
 ## DEC-045: Let a team mark an unusual-change alert as harmless
 
 **Date:** 2026-12-22

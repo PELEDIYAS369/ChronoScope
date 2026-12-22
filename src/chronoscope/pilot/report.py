@@ -23,6 +23,8 @@ LIMITS = [
     "It needs the time of the anomaly from you.",
     "Validated on two ESA missions with numeric telemetry: an affected channel was in the top 3 for 51 of 55 and 5 of 6 "
     "anomalies it was never tuned on. On a third mission with status channels it got 4 of 4, but so did a much simpler method.",
+    "Events of at most 2 hours are ordered by a finer score. On a real test plant the tampered control loop was among its first 3 for 54 of 58 "
+    "staged attacks, but first for only 30 of 50 in an earlier test. On ESA's spacecraft it was checked only on data used before.",
     "Not validated on your satellite, on sparse data, or on short histories.",
     "Live automatic detection is not validated: our test on continuous recorded data failed (EXP-015). A test on pre-cut segments passed (EXP-018).",
     "Onset times are indicative only. The order in which channels react has not worked as a guide to the cause (EXP-010).",
@@ -39,9 +41,17 @@ def _t(t: pd.Timestamp) -> str:
 def explanation(r: RankResult) -> str:
     """Plain-English summary."""
     top = r.ranked[0]
-    if not top.flagged:
+    if not any(x.flagged for x in r.ranked):
         return (f"Nothing stands out. Between {_t(r.window[0])} and {_t(r.window[1])} UTC every channel behaved about as it "
                 "normally does. The anomaly may not show in these channels, or the time may be off.")
+    if r.finer:
+        names = [x.channel for x in r.ranked[:3]]
+        n = sum(x.flagged for x in r.ranked[3:])
+        others = f" {n} other channel{'s' if n > 1 else ''} also stood out." if n else ""
+        return (f"Check {', '.join(names[:-1])} and {names[-1]} first." if len(names) > 1 else f"Check {names[0]} first.") + (
+            f" Between {_t(r.start)} and {_t(r.end)} UTC {'they' if len(names) > 1 else 'it'} behaved most unusually compared with "
+            f"{'their' if len(names) > 1 else 'its'} own history ({top.channel} {top.detail}).{others} "
+            "The first one is often next to the cause rather than the cause itself.")
     n = sum(x.flagged for x in r.ranked) - 1
     others = f" {n} other channel{'s' if n > 1 else ''} also stood out." if n else ""
     return (f"{top.channel} behaved most unusually between {_t(r.window[0])} and {_t(r.window[1])} UTC, compared with its "
@@ -175,14 +185,15 @@ HEAD = ["#", "Channel", "Score", "First unusual (UTC)", "What it did"]
 
 
 def _rows(r: RankResult) -> list[list[str]]:
-    return [[str(i), x.channel, f"{x.score:.2f}{' (unusual)' if x.flagged else ''}",
+    return [[str(i), x.channel, f"{x.shown:.2f}{' (unusual)' if x.flagged else ''}",
              _t(x.onset) if x.onset is not None else "-", x.detail] for i, x in enumerate(r.ranked[:20], 1)]
 
 
 def _context(r: RankResult) -> list[str]:
     return [f"Anomaly: {_t(r.start)} to {_t(r.end)} UTC. Window examined: {_t(r.window[0])} to {_t(r.window[1])} UTC.",
             f"Compared with each channel's own history, {_t(r.reference[0])} to {_t(r.reference[1])} UTC.",
-            f"Scores of {FLAG} or more are marked unusual. {len(r.ranked)} channels ranked, {len(r.skipped)} not."]
+            f"Scores of {FLAG} or more are marked unusual. {len(r.ranked)} channels ranked, {len(r.skipped)} not.",
+            *(["An event of at most 2 hours: channels are ordered by every sample between its start and end."] if r.finer else [])]
 
 
 def _md(text: str) -> str:
@@ -235,7 +246,7 @@ def html(store: Store, r: RankResult) -> str:
         kind, s = store.load(x.channel, *plot_span(r))
         unit = str(store.meta["units"].get(x.channel, ""))
         out.append(f"<h3>{i}. {e(x.channel)}{f' ({e(unit)})' if unit else ''}</h3>"
-                   f'<p class="soft">Score {x.score:.2f}. {e(x.detail)}.</p>' + svg_plot(s, kind, r, unit))
+                   f'<p class="soft">Score {x.shown:.2f}. {e(x.detail)}.</p>' + svg_plot(s, kind, r, unit))
     out.append('<h2>Ranking</h2><div class="scroll"><table><tr>' + "".join(f"<th>{h}</th>" for h in HEAD) + "</tr>" +
                "".join("<tr>" + "".join(f"<td>{e(c)}</td>" for c in row) + "</tr>" for row in _rows(r)) + "</table></div>")
     out.append('<div class="box" id="limits"><strong>Limits</strong>' + _list(LIMITS) + "</div>")

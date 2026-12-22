@@ -157,6 +157,10 @@ Words such as ON/OFF are recognised as status channels by themselves. Then run t
 step 2 with your own file. `--end` is optional (default: 30 minutes after `--time`); at most the first
 24 hours are examined, plus the 2 hours before.
 
+**Short events:** when the event lasts at most 2 hours, the channels are ordered by what they did between `--time` and `--end`,
+sample by sample, so give `--end` if you know it. Times that are 5 to 15 minutes too wide did little harm in our practice data; a start that is a few
+minutes too late did more. Check the first three channels: the very first is often next to the cause, not the cause itself (EXP-041, EXP-042).
+
 **Try the mapping file first:** `pilot try` reads a sample and stores nothing.
 
 ```bash

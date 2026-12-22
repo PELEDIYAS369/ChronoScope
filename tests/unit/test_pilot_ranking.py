@@ -39,7 +39,7 @@ def test_same_order_as_the_frozen_experiment_code(tmp_path):
     pd.DataFrame([("x", "Anomaly")], columns=["ID", "Category"]).to_csv(tmp_path / "anomaly_types.csv", index=False)
     frozen = rc.run(ESAMission(tmp_path), "test", split=AT - rc.BEFORE, threshold=3.29, onset_rule=False,
                     warmup=rc.ENV_BINS)
-    got = rank(_store(tmp_path, data), AT, end)
+    got = rank(_store(tmp_path, data), AT, end, finer=False)
     assert [r.channel for r in got.ranked[:5]] == frozen["events"][0]["top5"]["rarity"]
 
 
@@ -125,3 +125,54 @@ def test_check(tmp_path):
     assert row["flag"]["notes"] == ["never changes"] and row["channel_1"]["typical_step_s"] == 300
     with pytest.raises(PilotError, match="empty"):
         check(Store(tmp_path / "e", create=True))
+
+
+def _with_a_short_swing(n_days=20):
+    """Channel "slow" swings within its usual range for ten minutes; "early" jumped an hour before that."""
+    t = pd.date_range("2024-01-01", periods=n_days * 1440, freq="min")
+    at, rng = t[-600], np.random.default_rng(3)
+    wave = 5 * np.sin(np.arange(len(t)) * 2 * np.pi / 1440)  # a day's cycle: a wide usual range, small steps
+    data = {c: pd.Series(np.clip(rng.normal(size=len(t)), -2, 2) * 0.1, index=t) for c in ("x", "y", "early")}
+    data["slow"] = pd.Series(wave + data["x"].to_numpy()[::-1], index=t)
+    data["slow"][at:at + pd.Timedelta("9min")] -= np.linspace(0, 4, 10)
+    data["early"][at - pd.Timedelta("60min"):at - pd.Timedelta("50min")] += 50
+    return data, at, at + pd.Timedelta("9min")
+
+
+def test_a_short_event_is_ordered_by_what_happened_between_its_start_and_end(tmp_path):
+    data, at, end = _with_a_short_swing()
+    store = _store(tmp_path, data)
+    got, before = rank(store, at, end), rank(store, at, end, finer=False)
+    assert got.finer and got.ranked[0].channel == "slow" and got.ranked[0].flagged
+    assert not before.finer and before.ranked[0].channel == "early"
+    assert {x.channel: x.score for x in got.ranked} == {x.channel: x.score for x in before.ranked}  # both scores are kept
+    shown = [x.shown for x in got.ranked]
+    assert shown == sorted(shown, reverse=True)
+
+
+def test_an_event_of_more_than_two_hours_keeps_the_five_minute_order(tmp_path):
+    data, at, _ = _with_a_short_swing()
+    store, long = _store(tmp_path, data), pd.Timedelta("121min")
+    assert rank(store, at, at + pd.Timedelta("120min")).finer
+    got = rank(store, at, at + long)
+    assert not got.finer and all(x.short is None and x.shown == x.score for x in got.ranked)
+
+
+def test_a_known_event_does_not_make_the_next_one_look_normal(tmp_path):
+    data, at, end = _with_a_short_swing()
+    old = at - pd.Timedelta(days=3)
+    data["slow"][old:old + pd.Timedelta("9min")] -= np.linspace(0, 6, 10)
+    store = _store(tmp_path, data)
+    first = {x.channel: x.short for x in rank(store, at, end).ranked}["slow"]
+    store.meta["known_events"] = [[str(old), str(old + pd.Timedelta("9min"))]]
+    assert {x.channel: x.short for x in rank(store, at, end).ranked}["slow"] > first
+
+
+def test_a_status_channel_and_one_without_samples_in_a_short_event(tmp_path):
+    data, at, end = _with_a_short_swing()
+    data["mode"] = pd.Series("on", index=data["x"].index)
+    data["mode"][at:end] = "safe"
+    data["y"] = data["y"].drop(data["y"][at:end].index)
+    got = {x.channel: x for x in rank(_store(tmp_path, data), at, end).ranked}
+    assert got["mode"].flagged and got["mode"].short > got["slow"].short
+    assert got["y"].short == 0

@@ -175,11 +175,11 @@ def fleet(stores: list[str | Path], time=None, end=None, *, baseline_days: float
             if sat.last_data is None:
                 raise PilotError("the store is empty")
             if time is None:
-                sat.result = rank(st, sat.last_data - RECENT, sat.last_data, baseline_days=baseline_days)
+                sat.result = rank(st, sat.last_data - RECENT, sat.last_data, baseline_days=baseline_days, finer=False)
             else:
                 if sat.last_data < time:
                     raise PilotError(f"no data at that time; the latest is {_t(sat.last_data)} UTC")
-                sat.result = rank(st, time, end, baseline_days=baseline_days)
+                sat.result = rank(st, time, end, baseline_days=baseline_days, finer=False)
         except PilotError as e:
             sat.error = str(e)
         sats.append(sat)

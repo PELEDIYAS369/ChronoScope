@@ -14,7 +14,8 @@ Format: most recent experiments at the top. Number them sequentially
 ## EXP-042: Is the tampered loop among the first three channels? The same score on newer attacks (HAI 22.04), run once
 
 **Date:** 2026-12-22
-**Status:** PLANNED. This plan was pushed before any recording of HAI 22.04 was opened.
+**Status:** COMPLETE: PASS. The tampered loop was among the first three channels for 54 of 58 attacks, against 35 for `rank` as shipped and 23 for a z-score. Plan pushed (13b4deb)
+and code frozen (5ca38cd) before the recordings were downloaded; run once. EXP-041, the first try with a stricter measure, failed.
 
 **Why:** in EXP-041 the new score did not put the tampered loop first often enough, but had it among the first three for 48 of 50 attacks. That was seen afterwards, so it proves
 nothing by itself. The report and the alerts show three channels, and EXP-012 was judged on the first three as well.
@@ -48,6 +49,29 @@ first". Longer events keep the current method. If it does not pass, nothing chan
 
 **FREEZE RECORD, 2026-12-22 (before any recording of HAI 22.04 was downloaded):** `src/chronoscope/spacecraft/plant_attacks.py`, part `test2`. The scoring functions are those of
 EXP-041; its two saved results come out the same with this version.
+
+**RESULTS, HAI 22.04 (run once, 2026-12-22): PASS on all three rules.** The files match the checksums in the repository. All 58 attacks were matched.
+
+| | New score | S, `rank` as shipped | B, z-score | Chance |
+|---|---|---|---|---|
+| **A tampered loop among the first three** | **54** | 35 | 23 | 14 |
+| Only attacks on one loop (36) | 33 | 20 | 11 | |
+| The first channel is in a tampered loop | 48 | 23 | 10 | 5 |
+
+1. New minus S: 0.33, CI 0.21 to 0.47. **Pass.**
+2. New minus B: 0.53, CI 0.41 to 0.66. **Pass.**
+3. Right for 93% (80% asked). **Pass.**
+
+**Looked at afterwards:**
+- All four misses are attacks on the water treatment loop, by its valve (7 of 11 right there; at every other loop at most one was missed). The shipped method has only one of the four.
+- Ordinary half hours of ESA Mission 1 with a channel at 3.29 or more: 4 of 60 (EXP-012's test had 10 of 60 for the 5-minute scores, in other half hours).
+- In practice, 0 of 100 ordinary windows and 31 of 38 attacks had one.
+
+**What it means:**
+- For faults of minutes the new score names the right part of this plant far more often than the shipped method or a simple rule. It goes into the pilot for events of at most 2 hours
+  (DEC-046).
+- It was among the first three in 48 of 50 and 54 of 58, but first in 30 of 50 and 48 of 58: a reader should look at three channels, not one.
+- Not shown: another plant, a spacecraft with new data, faults nobody staged, or that it finds a fault by itself. HAI 23.05 is still unopened.
 
 ---
 

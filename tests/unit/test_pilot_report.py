@@ -49,6 +49,19 @@ def _result(score):
     return RankResult(AT, AT + pd.Timedelta("30min"), (AT - pd.Timedelta("2h"), AT), (T0, AT), [c])
 
 
+def test_a_short_event_names_the_first_three_channels():
+    r = _result(5.0)
+    r.ranked = [ChannelResult(c, "numeric", 1.0, 1.0, AT, "ranged 1 to 2 in the window", short=s)
+                for c, s in (("a", 6.0), ("b", 4.0), ("c", 3.5), ("d", 3.4), ("e", 0.5))]
+    text = rp.explanation(r)
+    assert text.startswith("Check a, b and c first. Between 2026-01-20 12:00 and 2026-01-20 12:30 UTC they behaved most unusually")
+    assert "1 other channel also stood out" in text and "next to the cause" in text
+    assert rp._rows(r)[0][2] == "6.00 (unusual)" and "at most 2 hours" in rp._context(r)[-1]
+    for x in r.ranked:
+        x.short = 1.0
+    assert "Nothing stands out" in rp.explanation(r)
+
+
 def test_explanation_says_when_nothing_stands_out():
     assert "Nothing stands out" in rp.explanation(_result(1.0))
     assert "volt behaved most unusually" in rp.explanation(_result(5.0))
