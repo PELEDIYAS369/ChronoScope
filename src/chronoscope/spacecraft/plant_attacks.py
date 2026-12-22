@@ -1,9 +1,11 @@
 """
-EXP-041: which control loop to check first in a fault of minutes, on a real test plant (HAI, github.com/icsdataset/hai).
+EXP-041 and EXP-042: which control loop to check first in a fault of minutes, on a real test plant (HAI,
+github.com/icsdataset/hai).
 
 CLI (``--data`` = a clone of the repository):
     python -m src.chronoscope.spacecraft.plant_attacks practice --data <hai> --json p.json   # HAI 20.07
     python -m src.chronoscope.spacecraft.plant_attacks test --data <hai> --json t.json       # HAI 21.03, run once
+    python -m src.chronoscope.spacecraft.plant_attacks test2 --data <hai> --json t2.json     # HAI 22.04, run once (EXP-042)
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from src.chronoscope.spacecraft.root_channel import chance_hit
 from src.chronoscope.spacecraft.short_faults import plant_score
 
 SEED = 41
@@ -36,8 +39,17 @@ LOOPS = {
               "P2-TC": "P2_VTR01 P2_VTR02 P2_VTR03 P2_VTR04 P2_RTR P2_Emerg P2_TripEx P2_SIT01 P2_VXT02 P2_VXT03 "
                        "P2_VYT02 P2_VYT03",
               "P3-LC": "P3_LH P3_LL P3_LCP01D P3_LCV01D P3_LIT01"},
+    "22.04": {**_BOILER, "P1-TC": "P1_B4022 P1_B4002 P1_FCV01D P1_FCV01Z P1_FCV02D P1_FCV02Z P1_TIT01 P1_FT02 P1_FT02Z",
+              "P1-CC": "P1_PP04 P1_PP04SP P1_TIT03", "P2-SC": "P2_AutoSD P2_ManualSD P2_SCO P2_SIT01",
+              "P2-TC": "P2_VTR01 P2_VTR02 P2_VTR03 P2_VTR04 P2_RTR P2_Emerg P2_TripEx P2_SIT01 P2_VIBTR01 P2_VIBTR02 "
+                       "P2_VIBTR03 P2_VIBTR04",
+              "P3-LC": "P3_LH01 P3_LL01 P3_LCP01D P3_LCV01D P3_LIT01"},
 }
 LOOPS = {v: {k: frozenset(c.split()) for k, c in loops.items()} for v, loops in LOOPS.items()}
+
+FILES = {"20.07": (["train1", "test1", "train2", "test2"], []),  # the first list comes before each file of the second
+         "21.03": (["train1", "train2", "train3"], [f"test{k}" for k in range(1, 6)]),
+         "22.04": ([f"train{k}" for k in range(1, 7)], [f"test{k}" for k in range(1, 5)])}
 
 # The manual's timetables: start, then "loop: points" per tampered loop. The manual's point names are turned into the files'.
 TIMETABLE = {
@@ -133,6 +145,66 @@ TIMETABLE = {
 2020-07-31 10:40 P2-TC: P2_RTR; P3-LC: P3_LCV01D
 2020-07-31 11:21 P1-FC: P1_B3005 P1_FCV03D P1_FT03
 """,
+    "22.04": """
+2021-07-10 05:41 P1-PC: P1_PCV01D
+2021-07-10 07:19 P1-LC: P1_LCV01D
+2021-07-10 11:25 P1-FC: P1_FCV03D P1_FT03
+2021-07-10 15:39 P3-LC: P3_LCV01D
+2021-07-10 16:42 P1-LC: P1_B3004
+2021-07-10 19:21 P1-CC: P1_PP04
+2021-07-10 22:35 P1-TC: P1_FCV01D
+2021-07-13 16:38 P1-PC: P1_B2016
+2021-07-13 17:21 P1-FC: P1_FCV03D
+2021-07-13 18:13 P2-SC: P2_AutoSD
+2021-07-13 20:28 P1-PC: P1_PCV01D; P2-SC: P2_SCO
+2021-07-13 21:10 P3-LC: P3_LCV01D
+2021-07-13 21:58 P1-PC: P1_B2016 P1_PIT01; P2-SC: P2_AutoSD P2_SIT01
+2021-07-13 23:40 P1-LC: P1_LCV01D
+2021-07-14 01:15 P2-SC: P2_SCO P2_SIT01
+2021-07-14 01:40 P1-PC: P1_B2016 P1_PIT01
+2021-07-14 03:23 P2-SC: P2_AutoSD
+2021-07-14 07:21 P1-PC: P1_PCV01D P1_PIT01
+2021-07-14 08:11 P3-LC: P3_LCP01D
+2021-07-14 10:35 P1-CC: P1_PP04
+2021-07-14 11:23 P3-LC: P3_LCV01D
+2021-07-14 12:17 P1-FC: P1_B3005 P1_FT03
+2021-07-14 13:52 P1-PC: P1_B2016; P1-FC: P1_B3005
+2021-07-14 14:31 P1-FC: P1_FCV03D
+2021-07-14 18:21 P3-LC: P3_LCV01D; P1-FC: P1_FCV03D
+2021-07-14 20:16 P1-LC: P1_B3004 P1_LCV01D P1_LIT01
+2021-07-14 23:22 P3-LC: P3_LCV01D
+2021-07-15 01:41 P3-LC: P3_LCV01D P3_LIT01
+2021-07-15 02:09 P1-LC: P1_LCV01D
+2021-07-15 03:37 P1-PC: P1_PCV01D; P1-LC: P1_B3004 P1_LIT01
+2021-07-15 05:35 P1-TC: P1_FCV01D P1_TIT01
+2021-07-15 06:53 P1-PC: P1_PCV01D P1_PIT01; P1-CC: P1_PP04
+2021-07-15 07:42 P1-FC: P1_B3005; P1-TC: P1_FCV01D
+2021-07-15 09:52 P3-LC: P3_LCP01D P3_LCV01D
+2021-07-15 12:42 P2-SC: P2_ManualSD
+2021-07-15 13:20 P1-TC: P1_FCV01D
+2021-07-15 13:57 P2-TC: P2_RTR
+2021-07-15 15:08 P2-SC: P2_AutoSD; P3-LC: P3_LCV01D
+2021-07-15 16:07 P1-TC: P1_B4002
+2021-07-15 17:22 P1-FC: P1_B3005 P1_FT03; P1-TC: P1_FCV01D
+2021-07-15 19:45 P1-FC: P1_FCV03D
+2021-07-15 20:29 P1-LC: P1_LCV01D P1_LIT01; P1-PC: P1_PCV01D P1_PIT01
+2021-07-15 22:41 P1-LC: P1_LCV01D; P1-TC: P1_FCV01D
+2021-07-16 01:07 P1-FC: P1_FCV03D P1_FT03; P2-SC: P2_AutoSD P2_SIT01
+2021-07-16 03:35 P1-CC: P1_PP04; P2-TC: P2_RTR
+2021-07-16 04:02 P1-TC: P1_FCV01D P1_TIT01; P1-PC: P1_B2016
+2021-07-16 04:59 P1-LC: P1_LCV01D; P2-SC: P2_AutoSD P2_SIT01
+2021-07-16 07:20 P2-TC: P2_VTR02; P3-LC: P3_LCP01D P3_LIT01
+2021-07-16 09:17 P2-TC: P2_VTR02
+2021-07-16 10:39 P1-FC: P1_FCV03D P1_FT03
+2021-07-16 11:22 P1-CC: P1_PP04SP
+2021-07-16 13:23 P1-PC: P1_B2016; P1-LC: P1_B3004
+2021-07-16 14:59 P1-PC: P1_B2016; P3-LC: P3_LCP01D
+2021-07-16 15:57 P1-PC: P1_PCV01D
+2021-07-16 17:34 P2-SC: P2_SCO P2_SIT01; P1-CC: P1_PP04
+2021-07-16 20:08 P1-PC: P1_B2016 P1_PIT01; P2-SC: P2_AutoSD
+2021-07-16 22:17 P1-FC: P1_B3005; P2-SC: P2_SCO
+2021-07-16 23:05 P1-FC: P1_FCV03D; P1-CC: P1_PP04
+""",
 }
 
 
@@ -183,25 +255,24 @@ def match(found: list[tuple[int, int]], times: pd.DatetimeIndex, attacks: list[A
     return out
 
 
-def read(path: Path) -> pd.DataFrame:
-    with pd.io.common.get_handle(path, "r", compression="gzip") as h:
-        sep = ";" if ";" in h.handle.readline() else ","
-    df = pd.read_csv(path, sep=sep)
+def read(folder: Path, name: str) -> pd.DataFrame:
+    path = next(p for p in (folder / f"{name}.csv.gz", folder / f"{name}.csv") if p.exists())
+    df = pd.read_csv(path, sep=";" if folder.name == "hai-20.07" else ",")
+    df = df.rename(columns={"timestamp": "time", "Attack": "attack"}).rename(columns=str.strip)
     df.index = pd.DatetimeIndex(pd.to_datetime(df.pop("time")))
     return df
 
 
 def recording(root: str, version: str, name: str) -> Recording:
-    """20.07: all four files in time order. 21.03: the normal files, then the test file ``name``, put end to end."""
-    folder, attacks = Path(root) / f"hai-{version}", timetable(version)
-    names = ["train1", "test1", "train2", "test2"] if version == "20.07" else ["train1", "train2", "train3", name]
-    parts = [read(folder / f"{n}.csv.gz") for n in names]
+    """20.07: all four files in time order. Later versions: the normal files, then the test file ``name``, put end to end."""
+    folder, (first, tests) = Path(root) / f"hai-{version}", FILES[version]
+    parts = [read(folder, n) for n in first + ([name] if tests else [])]
     df = pd.concat(parts)
-    if version == "20.07":
+    if not tests:
         times = df.index
     else:  # the test file keeps its own times, the normal files are moved to end where it starts
         times = parts[-1].index[0] + pd.to_timedelta(np.arange(len(df)) - (len(df) - len(parts[-1])), unit="s")
-    return _recording(name, df, times, attacks)
+    return _recording(name, df, times, timetable(version))
 
 
 def _recording(name: str, df: pd.DataFrame, times: pd.DatetimeIndex, attacks: list[Attack]) -> Recording:
@@ -250,7 +321,8 @@ def judge(r: Recording, scores: dict[str, np.ndarray], loops: dict[str, frozense
         inside = frozenset().union(*(loops[k] for k in x.loops)) & set(r.channels)
         tie, n = rng.permutation(len(r.channels)), len(r.channels)
         row = {"recording": r.name, "start": str(r.times[x.rows[0]]), "seconds": x.rows[1] - x.rows[0] + 1,
-               "loops": list(x.loops), "points": sorted(x.points), "chance": len(inside) / n}
+               "loops": list(x.loops), "points": sorted(x.points), "chance": len(inside) / n,
+               "chance3": chance_hit(len(inside), n)}
         for m, s in scores.items():
             top = [r.channels[i] for i in np.lexsort((tie, -s[e]))[:3]]
             row[m] = {"top3": top, "first": top[0] in inside, "in3": bool(inside & set(top)), "point3": bool(x.points & set(top))}
@@ -258,23 +330,25 @@ def judge(r: Recording, scores: dict[str, np.ndarray], loops: dict[str, frozense
     return rows
 
 
-def lead(rows: list[dict], m: str, seed: int = SEED, n: int = N_BOOT) -> tuple[float, float, float]:
-    """Right-first share of the new score minus method ``m``'s, with its 95% CI over attacks."""
-    d = np.array([float(r["new"]["first"]) - float(r[m]["first"]) for r in rows])
+def lead(rows: list[dict], m: str, key: str = "first", seed: int = SEED, n: int = N_BOOT) -> tuple[float, float, float]:
+    """Share right (``key``) of the new score minus method ``m``'s, with its 95% CI over attacks."""
+    d = np.array([float(r["new"][key]) - float(r[m][key]) for r in rows])
     i = np.random.default_rng(seed).integers(0, len(d), (n, len(d)))
     lo, hi = np.percentile(d[i].mean(axis=1), [2.5, 97.5])
     return float(d.mean()), float(lo), float(hi)
 
 
-def summary(rows: list[dict]) -> dict:
-    out: dict = {"attacks": len(rows), "chance_first": float(np.mean([r["chance"] for r in rows]))}
+def summary(rows: list[dict], key: str = "first", least: float = MIN_RIGHT) -> dict:
+    """EXP-041 judges the first channel; EXP-042 the first three (``key`` "in3") and asks for 80%."""
+    out: dict = {"attacks": len(rows), "chance_first": float(np.mean([r["chance"] for r in rows])),
+                 "chance_in3": float(np.mean([r["chance3"] for r in rows]))}
     one = [r for r in rows if len(r["loops"]) == 1]
     for m in METHODS:
         out[m] = {k: sum(r[m][k] for r in rows) for k in ("first", "in3", "point3")}
-        out[m]["first_one_loop"] = f"{sum(r[m]['first'] for r in one)}/{len(one)}"
-    out["new_minus_S"], out["new_minus_B"] = lead(rows, "S"), lead(rows, "B")
+        out[m][f"{key}_one_loop"] = f"{sum(r[m][key] for r in one)}/{len(one)}"
+    out["new_minus_S"], out["new_minus_B"] = lead(rows, "S", key), lead(rows, "B", key)
     out["pass"] = {"beats shipped": out["new_minus_S"][1] > 0, "beats z-score": out["new_minus_B"][1] > 0,
-                   "right for 70%": out["new"]["first"] >= MIN_RIGHT * len(rows)}
+                   "right often enough": out["new"][key] >= least * len(rows)}
     out["verdict"] = "PASS" if all(out["pass"].values()) else "FAIL"
     return out
 
@@ -289,7 +363,7 @@ def _score(job: tuple[str, str, str, str]) -> dict:
 
 
 def run(root: str, version: str, workers: int = 2) -> dict:
-    names = ["all"] if version == "20.07" else [f"test{k}" for k in range(1, 6)]
+    names = FILES[version][1] or ["all"]
     jobs = [(root, version, n, k) for n in names for k in ("S", "simple")]
     if workers:
         with ProcessPoolExecutor(workers, max_tasks_per_child=1) as ex:
@@ -299,18 +373,19 @@ def run(root: str, version: str, workers: int = 2) -> dict:
     rows, rng = [], np.random.default_rng(SEED)
     for s, simple in zip(got[::2], got[1::2]):
         rows += judge(simple["recording"], {**simple["scores"], **s["scores"]}, LOOPS[version], rng)
-    return {"version": version, "unmatched": len(timetable(version)) - len(rows), **summary(rows), "rows": rows}
+    judged = summary(rows, "in3", 0.80) if version == "22.04" else summary(rows)
+    return {"version": version, "unmatched": len(timetable(version)) - len(rows), **judged, "rows": rows}
 
 
 def main(argv: list[str] | None = None) -> None:
-    p = argparse.ArgumentParser(description="EXP-041: short-fault ranking on the HAI test plant.")
-    p.add_argument("part", choices=["practice", "test"])
+    p = argparse.ArgumentParser(description="EXP-041/042: short-fault ranking on the HAI test plant.")
+    p.add_argument("part", choices=["practice", "test", "test2"])
     p.add_argument("--data", required=True)
     p.add_argument("--json", required=True)
     args = p.parse_args(argv)
     if Path(args.json).exists():
         p.error(f"{args.json} exists: the test is run once")
-    out = run(args.data, "20.07" if args.part == "practice" else "21.03")
+    out = run(args.data, {"practice": "20.07", "test": "21.03", "test2": "22.04"}[args.part])
     Path(args.json).write_text(json.dumps(out, indent=1), encoding="utf-8")
     print(json.dumps({k: v for k, v in out.items() if k != "rows"}, indent=1))
 

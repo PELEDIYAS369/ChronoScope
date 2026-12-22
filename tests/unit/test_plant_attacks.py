@@ -45,8 +45,8 @@ def test_only_the_past_and_the_fault_count():
 
 
 def test_every_timetable_line_names_known_loops_and_points():
-    assert [len(pa.timetable(v)) for v in ("20.07", "21.03")] == [38, 50]
-    for v in ("20.07", "21.03"):
+    assert [len(pa.timetable(v)) for v in ("20.07", "21.03", "22.04")] == [38, 50, 58]
+    for v in ("20.07", "21.03", "22.04"):
         for a in pa.timetable(v):
             assert a.points <= frozenset().union(*(pa.LOOPS[v][k] for k in a.loops)), a
 
@@ -95,7 +95,7 @@ def test_normal_files_end_where_the_test_file_starts(tmp_path, monkeypatch):
 def _rows(new, s, b):
     def one(x):
         return {"first": bool(x), "in3": bool(x), "point3": bool(x)}
-    return [{"loops": ["P1-PC"], "chance": 0.1, "new": one(n), "S": one(p), "B": one(q)} for n, p, q in zip(new, s, b)]
+    return [{"loops": ["P1-PC"], "chance": 0.1, "chance3": 0.3, "new": one(n), "S": one(p), "B": one(q)} for n, p, q in zip(new, s, b)]
 
 
 def test_the_verdict_needs_all_three_rules():
@@ -104,15 +104,26 @@ def test_the_verdict_needs_all_three_rules():
     tie = pa.summary(_rows([1] * 45 + [0] * 5, [1] * 45 + [0] * 5, [0] * 50))
     assert tie["verdict"] == "FAIL" and not tie["pass"]["beats shipped"]
     low = pa.summary(_rows([1] * 34 + [0] * 16, [0] * 50, [0] * 50))
-    assert low["verdict"] == "FAIL" and not low["pass"]["right for 70%"]
+    assert low["verdict"] == "FAIL" and not low["pass"]["right often enough"]
 
 
 def test_the_whole_run(tmp_path, monkeypatch):
     _files(tmp_path, monkeypatch)
     monkeypatch.setattr(pa, "shipped_scores", lambda r: pa.simple_scores(r)["B"])  # the real one needs days of history
     out = pa.run(str(tmp_path), "21.03", workers=0)
+    assert out["chance_in3"] == pytest.approx(3 / 4)
     assert out["attacks"] == 5 and out["unmatched"] == 0 and out["new"]["first"] == 5
     assert [r["recording"] for r in out["rows"]] == ["test1", "test2", "test3", "test4", "test5"]
+
+
+def test_exp_042_judges_the_first_three_and_asks_for_80_percent():
+    rows = _rows([1] * 38 + [0] * 12, [0] * 50, [0] * 50)
+    assert pa.summary(rows)["verdict"] == "PASS"  # 76% is enough for EXP-041
+    for r in rows:
+        r["new"]["first"] = False
+    got = pa.summary(rows, "in3", 0.80)
+    assert got["new_minus_S"][0] == pytest.approx(0.76) and got["pass"] == {
+        "beats shipped": True, "beats z-score": True, "right often enough": False}
 
 
 def test_it_runs_once(tmp_path):

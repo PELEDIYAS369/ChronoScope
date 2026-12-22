@@ -46,6 +46,9 @@ first". Longer events keep the current method. If it does not pass, nothing chan
 - Same plant a third time: this tests new faults and new kinds of attack, not a new machine. The check on ESA's spacecraft (46 of 46, used data) is the only sign that it carries over.
 - Three tries at the right loop are easier than one; chance is given for that reason.
 
+**FREEZE RECORD, 2026-12-22 (before any recording of HAI 22.04 was downloaded):** `src/chronoscope/spacecraft/plant_attacks.py`, part `test2`. The scoring functions are those of
+EXP-041; its two saved results come out the same with this version.
+
 ---
 
 ## EXP-041: Which control loop to check first in a fault of minutes, tested once on a real test plant (HAI 21.03)
