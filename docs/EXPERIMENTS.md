@@ -11,6 +11,101 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-037: A live alert for slow faults, tested once on real wind turbines (CARE to Compare)
+
+**Date:** 2026-12-22
+**Status:** COMPLETE: FAIL on all three rules. The slow-fault alert found 16 of 33 failures with a false alarm on 16 of 40 healthy
+recordings. It is not better than a tuned threshold or the dataset authors' published detector, and it is not offered in live mode.
+Plan pushed (fbdab29) and code frozen (0ef9ca0) before farms B and C were opened; run once.
+
+**Why:** the live alerts tested so far (EXP-025, 031, 034, 035) look for a sudden jump. Many real failures build up over days: a
+bearing runs a little warm, then warmer. No single sample looks strange. EXP-034 also ended with "stays inside the usual
+range" as the main reason for misses.
+
+**Data:** CARE to Compare (Fraunhofer IEE, zenodo 15846963, CC BY-SA 4.0): 95 recordings from 36 real wind turbines at three
+wind farms, one value every 10 minutes. Each has about a year of past and then a stretch of days or weeks that either leads up to
+a real failure or is healthy. It is not spacecraft data. It was chosen because it has real failures, healthy stretches to
+count false alarms on, a long past, and a published score with a published detector to compare with.
+
+- **Development:** farm A (22 recordings, 12 failures). About 500 settings were compared on it before this plan was written.
+- **Test, once:** farms B and C (73 recordings, 33 failures), offshore turbines with other sensors.
+- **Known before the test:** the dataset authors publish their detector's result for every recording. Those tables show which B and C
+  recordings are failures, and they were seen. No measurement, sensor list or event table of B or C was opened.
+
+**Method D ("drift"), frozen:** averages only (no minimum, maximum or spread columns); angles become sine and cosine;
+counters are left out; the past is limited to samples the operator marks as normal operation.
+1. Relation view: every channel is predicted from the others at the same moment (ridge 0.1, as in EXP-035), but each tenth of the past
+   is judged by weights fitted on the other nine tenths. What the prediction leaves over is averaged over 72 samples (12 hours).
+2. Level view: the same average of each channel itself.
+3. Each view gives one number: the mean over channels of the squared distance from the usual value, in SDs. Each number becomes
+   its rank among the past's values, and the higher rank of the two views counts.
+4. Alert when that is higher than in 97% of the past.
+Samples outside normal operation do not enter the averages; the alert state stays as it was until normal operation returns.
+
+**Compared with:**
+- **AE**, the dataset authors' autoencoder: their ten published runs, scored per recording.
+- **T**, a tuned threshold: alert when any channel is unusual at one moment. Two versions, both tuned on farm A: a fixed 2.75 SDs, and
+  the largest distance compared with 85% of the past. The better one *in the test* counts.
+- The shipped live rule (EXP-034's M), reported only.
+
+**Score:** the authors' CARE score, 0 to 1, with the settings of their published code: mean of coverage, earliness, reliability and, counted twice, accuracy. A
+recording counts as an alarm when alerts outweigh quiet samples by 72 (12 hours). Farm A gave D 0.655, T 0.661 and 0.652, AE
+0.612 (mean of ten runs). AE on B and C together: 0.633, 24.3 of 33 failures found, 21.4 of 40 healthy recordings with a
+false alarm.
+
+**Pass rules, on B and C together.** 95% CI: 10,000 resamples of turbines within each farm, seed 37.
+1. CARE of D minus the mean CARE of AE's ten runs: CI above 0.
+2. CARE of D minus the better T: CI above 0.
+3. Useful in practice: D finds at least half of the failures (17 of 33) with a false alarm on at most a fifth of the healthy recordings (8 of 40).
+
+PASS needs all three. The verdict on each is reported.
+
+**What follows:** if rules 2 and 3 hold, D is offered in live mode for channels sampled together. If not, it is not.
+
+**Said in advance:**
+- On farm A, D is no better than a tuned threshold. B and C have three to four times more channels, where a threshold on any
+  single channel should raise more false alarms; that is the expectation being tested.
+- Recordings of one turbine can overlap in time, so turbines, not recordings, are resampled.
+- A pass would show the alert works on real machines, not that it works on a spacecraft.
+
+**FREEZE RECORD, 2026-12-22 (before farms B and C were opened):** `src/chronoscope/spacecraft/drift_alert.py` and `turbines.py`. The scoring gives
+the same CARE score as the authors' own code on 40 made-up recordings. On farm A the final code gives D 0.656 (7 of 12
+failures, no false alarm), T 0.661 (6, none) and 0.652 (5, none), AE 0.612 (3.7, none), M 0.480 (1, none).
+
+**RESULTS, farms B and C (run once, 2026-12-22): FAIL.**
+
+| | CARE | Failures found (33) | Healthy recordings with a false alarm (40) | Coverage | Earliness | Accuracy |
+|---|---|---|---|---|---|---|
+| **D, slow-fault alert** | **0.582** | 16 | 16 | 0.35 | 0.28 | 0.89 |
+| T, 2.75 SDs | 0.346 | 32 | 39 | 0.65 | 0.75 | 0.35 |
+| T, 85% of the past | 0.585 | 27 | 31 | 0.57 | 0.49 | 0.68 |
+| AE, published detector (mean of ten runs) | 0.633 | 24.3 | 21.4 | 0.49 | 0.46 | 0.83 |
+| M, the shipped live rule (reported only) | 0.591 | 13 | 8 | 0.32 | 0.25 | 0.92 |
+
+1. D minus AE: -0.051, CI -0.110 to 0.014. **Fail.**
+2. D minus the better T: -0.003, CI -0.067 to 0.066. **Fail.**
+3. 16 failures found (17 needed), 16 false alarms (8 allowed). **Fail.**
+
+**A fault in the frozen code:** a channel that never moves can get a tiny SD from rounding instead of 0. It was then kept, turned into 0/0,
+and silenced the alert for the whole recording. The verdict stands as run. With the fault fixed (and a test for it) the numbers of
+18 recordings change and D scores 0.593: 20 failures found, 21 false alarms, -0.040 to AE (CI -0.090 to 0.013), +0.008 to T
+(CI -0.043 to 0.060). All three rules would still fail.
+
+**Looked at afterwards (no effect on the verdict; B and C are used up now):**
+- 96 variants of D were tried: comparing with the last two weeks, one month or three months instead of the whole past, only the most unusual
+  channels, one view alone, stricter limits. None scores above 0.611 on B and C, and none meets rule 3. Tuning is not what is
+  missing.
+- The published detector has the same problem: false alarms on about half of the healthy recordings. The likely reason is
+  that a machine often changes its behaviour without failing, and measurements alone do not say which change matters.
+- The shipped rule M raises the fewest false alarms, but still on one healthy recording in five.
+
+**What it means:** on real machines a live alert is a reason to look, not a verdict. What can separate a harmless change from a
+failure is what the team knows. That is what the ranking (which channels) and "Seen before?" (what it was last time) build on; both
+passed on spacecraft data (EXP-012, EXP-036). A next step worth testing is to let a team mark an alert as harmless and stay quiet when the
+same pattern returns.
+
+---
+
 ## EXP-036: "Seen before?": does the most similar past event have the same main cause?
 
 **Date:** 2026-12-22
