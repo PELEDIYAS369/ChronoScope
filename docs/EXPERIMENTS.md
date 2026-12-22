@@ -11,6 +11,75 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-041: Which control loop to check first in a fault of minutes, tested once on a real test plant (HAI 21.03)
+
+**Date:** 2026-12-22
+**Status:** PLANNED. This plan was pushed before the test part was opened.
+
+**Why:** `pilot rank` works on 5-minute bins and looks from 2 hours before the given start. It did well on ESA's spacecraft (EXP-012) but lost to a
+plain z-score on faults of minutes in simulated telemetry (EXP-032) and trailed two finer scores on servers (EXP-033). A finer score that also holds on
+ESA's spacecraft would let the pilot rank short faults better.
+
+**Data:** HAI (ETRI, github.com/icsdataset/hai): a real test plant with a boiler, a turbine and a water treatment unit, joined by a simulated power
+grid, one value a second. Staged attacks change a set-point, a valve or a reading. The manual names the tampered control loop and points for
+every attack. It is not spacecraft data, and the faults are made on purpose.
+- **Practice:** HAI 20.07 (2019): 38 attacks, 59 channels.
+- **Test:** HAI 21.03 (2020): 50 attacks, 78 channels. Read so far: the manual, the file sizes, and the header and first row of one file.
+
+**The new score, frozen in practice.** For one channel and the fault from a to b, at the data's own sampling, three sizes:
+- jump: largest distance of a sample from the mean of the 10 before it (EXP-033);
+- envelope: largest distance outside the range of the 250 before it (EXP-033);
+- **moved: highest minus lowest value during the fault (new).**
+
+Each is compared with the same size in every back-to-back stretch of the same length before the fault, known faults left out, at most 1 million samples. The
+rarity is -log10 of the share of stretches at least as large, plus log10 of the excess over the largest. The channel's score is the largest of the three.
+
+**Practice** (every number here is optimistic: 62 combinations of six sizes were compared, and the simplest among the best was taken):
+
+| | New score | `rank` as shipped | z-score | Jump and envelope only |
+|---|---|---|---|---|
+| HAI 20.07: first channel is in a tampered loop (38) | **36** | 26 | 20 | 29 |
+| CATS: first channel is the root cause (200) | **73%** | 55% | 66% | 70% |
+| SMD, faults of at most 2 h: share of the top places right (268) | 0.78 | 0.62 | 0.79 | 0.77 |
+| ESA Mission 1 anomalies of at most 2 h: first channel is a labelled one (46) | **46** | 46 | 45 | 45 |
+
+If the given times are 5 to 15 minutes too wide, the new score still gets 36 of 38; an hour too early and half an hour too late, 33; a start 3 minutes too late, 31.
+
+**Test, once.** The attack times are the runs of the attack label, matched in order with the manual's timetable (starts within 5 minutes; an attack
+that cannot be matched is left out and reported). For each of the five test files the past is the three files of normal operation followed by that file up
+to the attack, put end to end in time, so that every method has at least 10 days of history. Attacks earlier in the same file count as known events for all methods.
+- **New:** the score above. **S:** `pilot rank` as shipped, on a pilot store, with the same start and end. **B:** z-score, the largest distance from the
+  mean of the past in its SDs.
+- Equal scores in random order, the same for all methods (seed 41).
+
+**The loops**, from the manual's drawings and point table; a position read-back and a converted unit go with their channel:
+- P1-PC: B2016, PIT01, PCV01D/Z, PCV02D/Z. P1-LC: B3004, LIT01, LCV01D/Z. P1-FC: B3005, FT03, FT03Z, FCV03D/Z.
+- P2-SC: ASD, MSD, CO_rpm, SIT01, SIT02. P2-TC (the trip limits): VTR01 to VTR04, RTR, Emerg, TripEx, SIT01, VXT02, VXT03, VYT02, VYT03.
+- P3-LC: LH, LL, LCP01D, LCV01D, LIT01.
+- The timetable's "P2_LCV01D" for loop P3-LC is read as P3_LCV01D.
+
+**Measure:** the first channel belongs to a tampered loop (either one, when two were tampered). Also reported: one of the first three does; an exactly named point is
+among the first three; attacks on one loop only; chance.
+
+**Pass (all three):**
+1. new minus S: 95% CI above 0 (10,000 resamples of attacks, seed 41);
+2. new minus B: 95% CI above 0;
+3. the new score is right for at least 70% of the attacks.
+
+**What follows:** if it passes, `pilot rank` and the report use the new score for events of at most 2 hours, since it also held on ESA's spacecraft. Longer events keep
+the current method. If it does not pass, nothing changes.
+
+**Said in advance:**
+- Same plant as in practice, a year later, with 19 more channels, other operating schedules and new kinds of attack. So this tests new faults, not a new machine.
+- Attacks often hide the changed set-point from the operator's screen, so the exactly named point may show nothing. That is why loops are scored.
+- A tampered loop is a cause in the plant's control sense. On a spacecraft nothing this clear is known.
+- The 50 attacks repeat 25 basic ones, so they are not fully independent and the interval is somewhat too narrow.
+
+**Procedure:** push this plan; write the code and unit tests on made-up data; check the practice numbers with it; freeze; open the test part and run once
+(the command refuses to run if its output exists); record the result, pass or fail.
+
+---
+
 ## EXP-040: Does the most similar fault on another machine name the cause? Tested once on real oil wells (3W)
 
 **Date:** 2026-12-22
