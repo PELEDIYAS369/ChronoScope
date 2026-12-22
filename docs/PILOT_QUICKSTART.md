@@ -403,6 +403,17 @@ Treat an alert as a reason to look, not as a verdict.
 weeks with under three months of history, 1 of 4 with three to five months, 1 of 10 with five to twelve months and 1 of 40 with more
 than a year. With a long history it is quiet, but it also missed most faults there.
 
+**Rehearse it on your own history before you switch it on:**
+
+```
+chronoscope pilot rehearse --store mysat_store
+```
+
+It runs the same rule over everything stored, as if live mode had been on from the first week, and says in how many ordinary weeks it
+would have gone off (with under 3 months, 3 to 12 months and over a year of history), which channels sent the most messages,
+and how many of your `known_events` it would have announced, next to how many luck alone would give. Nothing is written to the store. If
+it finds no more of your faults than luck does, leave it off and use `channels.limits`.
+
 **Was an alert harmless?** Press **Harmless** next to it on the web page (needs the full token), or run:
 
 ```

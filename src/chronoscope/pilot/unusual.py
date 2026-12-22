@@ -67,8 +67,8 @@ class Channel:
             return None
         return cls(RangeAlert(past.to_numpy(float)[keep]), int(t[-1]), known, alerts, int(keep.sum()), harmless=harmless)
 
-    def feed(self, new: pd.Series) -> tuple[pd.Timestamp, float, float, float] | None:
-        """Go on with samples after ``until``; (time, mean, low, high) of the first new incident, or None."""
+    def feed(self, new: pd.Series, every: list[pd.Timestamp] | None = None) -> tuple[pd.Timestamp, float, float, float] | None:
+        """Go on with samples after ``until``; (time, mean, low, high) of the first new incident, or None. ``every`` gets all their times."""
         told = None
         for t, v in zip(new.index.as_unit("ns").asi8.tolist(), new.to_numpy(float).tolist()):
             low, high = self.rule.lo, self.rule.hi
@@ -76,6 +76,8 @@ class Channel:
                 if self.quiet > MERGE:
                     self.alerts = np.r_[self.alerts, _spans([[t, t]])]
                     told = told or (pd.Timestamp(t), sum(self.rule.last) / len(self.rule.last), low, high)
+                    if every is not None:
+                        every.append(pd.Timestamp(t))
                 self.alerts[-1, 1] = t
                 self.quiet = 0
                 if self.rule.alerted == NEVER:  # a lasting change, now normal
