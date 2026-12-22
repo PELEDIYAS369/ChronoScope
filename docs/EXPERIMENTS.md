@@ -14,7 +14,10 @@ Format: most recent experiments at the top. Number them sequentially
 ## EXP-039: The live alert and the report as shipped, tested once on real heating stations (PreDist)
 
 **Date:** 2026-12-22
-**Status:** PLAN. Written before the test half of the data was opened.
+**Status:** COMPLETE. Test A, the live alert: PASS by its written rule, but **not counted as evidence**. The faults it found were mostly at
+stations with a few weeks of history, where the alert goes off often anyway; against ordinary weeks with equally short history the
+difference is no longer clear. Test B, the report: FAIL, with only 7 faults to judge. Plan pushed (9c1818d) and code frozen (12f2e34)
+before any test file was opened; run once.
 
 **Why:** the live alert that ships (EXP-034's rule M) and the channel ranking (EXP-012) were built on spacecraft and testbed data.
 Do they work, without any change, on another kind of real machine? And how often does the alert go off in weeks when nothing happened?
@@ -68,6 +71,53 @@ how often the report calls a channel unusual on the day of a fault and on ordina
 the final code gives, for the live alert, 9 of 29 faults, 1 of 35 picked weeks and 63 of 1,572 ordinary weeks (4.0%), a difference of 0.27 (CI 0.10
 to 0.46). The plain threshold: 10, 0 and 41 (2.6%). The report points at the right part for 6 of 7 hot water and 9 of 14 heating
 complaints, balanced 0.75 (CI 0.55 to 0.96), and calls a channel unusual on 9 of 29 fault days and 64 of 486 ordinary days.
+
+**RESULTS, manufacturer 2 (run once, 2026-12-22):**
+
+| | Faults found (26) | Picked healthy weeks with an alert (30) | Ordinary weeks with an alert (880) | F0.5 on picked weeks |
+|---|---|---|---|---|
+| **Live alert as shipped** | 10 (38%) | 1 | 36 (4.1%) | 0.71 |
+| Plain threshold, set on manufacturer 1 | 7 (27%) | 3 | 44 (5.0%) | 0.53 |
+| Published autoencoders, three versions | 35%, 42%, 65% | | not published | 0.68, 0.71, 0.75 |
+
+- **Test A: PASS by the written rule.** Faults minus ordinary weeks: 0.34, CI 0.15 to 0.58; 4.1% of ordinary weeks; 38% found.
+- **Test B: FAIL.** Right part for 1 of 2 hot water and 3 of 5 heating complaints: balanced 0.55, CI 0.17 to 0.92. Most of these stations
+  measure only one of the two parts, so 9 of the 16 complaints could not be judged.
+- The report calls a channel unusual on 9 of 26 fault days and 28 of 304 ordinary days.
+
+**Why test A's pass is not counted (looked at afterwards):** all 10 faults found have less than 8 months of history, nine of them less than
+5 months. The ordinary weeks had at least 5 months. With a short history almost anything is new, so the plan compared unequal things.
+`--matched` repeats the comparison with ordinary weeks at any station of the same manufacturer, with a history as long as the
+fault's and at the same time of year:
+
+| | Faults | Found | Expected by chance | Extra share, 95% CI |
+|---|---|---|---|---|
+| Manufacturer 1 (practice) | 29 | 9 | 3.1 | 0.20 (0.07 to 0.35) |
+| **Manufacturer 2 (test)** | 25 | 10 | **6.7** | **0.13 (-0.04 to 0.31)** |
+| Plain threshold, manufacturer 1; 2 | 29; 25 | 10; 7 | 1.4; 3.1 | |
+
+With 5 months of history or more, the alert found 1 of 11 faults on manufacturer 2 and 3 of 21 on manufacturer 1.
+
+**How much history the live alert needs (both manufacturers, 18,941 matched ordinary weeks):**
+
+| History | Ordinary weeks with an alert, manufacturer 1; 2 |
+|---|---|
+| under 6 weeks | 42%; 54% |
+| 6 weeks to 3 months | 23%; 41% |
+| 3 to 5 months | 26%; 24% |
+| 5 to 12 months | 6%; 13% |
+| over a year | 2.2%; 2.6% |
+
+**One deviation:** some channels of manufacturer 2 hold words (on, off, day, night). The live alert skips such channels, but `pilot rank`
+would have scored them, and the frozen loader dropped them. With them, test B gives 1 of 2 and 3 of 6: still a fail.
+
+**What it means:**
+- Not proven: that the live alert finds faults on real machines better than chance does. With a long history it is quiet, and it misses
+  most of these faults.
+- Useful to know: it needs about a year of history before an alert means much. That is now in the quick start.
+- A false alarm rate from hand-picked healthy weeks, or from a longer history than the faults had, says little. Later tests compare
+  weeks with the same length of history from the start.
+- Both manufacturers are used up now.
 
 ---
 

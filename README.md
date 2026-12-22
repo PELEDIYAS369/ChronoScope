@@ -63,6 +63,8 @@ check them.
 | A live alert on how channels move together, 34 runs of a water-pump testbed (EXP-035) | With only 400 samples of past it alerted during 95% of the fault-free time; F0.5 0.06 vs 0.71 for a threshold. **FAIL** |
 | A live alert for slow faults, 73 recordings of real wind turbines (EXP-037) | 16 of 33 failures found, false alarms on 16 of 40 healthy recordings; CARE score 0.58 vs 0.59 for a threshold and 0.63 for the published detector. **FAIL** |
 | Marking harmless live alerts over a year, the same wind turbines (EXP-038) | False alarms fall from 20 to 8 of 50 healthy recordings, failures found from 23 to 14 of 45. A measurement on used data, not a test |
+| The live alert as shipped, 58 real heating stations (EXP-039) | 10 of 26 faults found, alerts in 4% of ordinary weeks. **PASS** by its written rule, but not counted as evidence: with equally short histories about 7 would be found by chance |
+| The report pointing at the right part of those stations (EXP-039) | 4 of 7 complaints. **FAIL**, too few to judge |
 | Do geomagnetic storms make CubeSats reset more? 8 CubeSats, public SatNOGS data (EXP-009, EXP-011) | No detectable effect: rate ratio 0.96 (95% CI 0.83 to 1.11) |
 | Which channel moved first, as a guide to the labelled channel (EXP-008, EXP-010) | No better than chance. **FAIL** |
 
@@ -306,6 +308,7 @@ yourself: `docs/CHECK_IT_YOURSELF.md`.
 | PSM (eBay, KDD 2021, CC BY 4.0) | Pooled server measurements with labelled faults | ✅ EXP-034 |
 | [SKAB](https://github.com/waico/SKAB) (GPL-3.0) | A water circuit with a pump, 34 short runs with one labelled fault each | ✅ EXP-035 |
 | CARE to Compare (Fraunhofer IEE, [Zenodo 15846963](https://zenodo.org/records/15846963), CC BY-SA 4.0) | 95 recordings from 36 real wind turbines, 45 of them before a real failure | ✅ EXP-037 |
+| PreDist (enercity, [Zenodo 19496480](https://zenodo.org/records/19496480), CC BY 4.0) | 93 real district heating stations with dated fault reports | ✅ EXP-039 |
 | NASA ISS Live (public feed) | About 300 live International Space Station channels, recorded around the clock; no anomaly labels | 🟡 Recorder in place ([DEC-037](docs/DECISIONS.md), [notes](docs/ISS_LIVE_DATA.md)); no data yet: the feed has sent nothing since recording began (EXP-028). An older 11-day recording by others (August 2025) reads in the pilot kit (EXP-030) |
 
 ### Citing the spacecraft datasets

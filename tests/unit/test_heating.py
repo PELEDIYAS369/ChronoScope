@@ -68,3 +68,15 @@ def test_balanced_counts_both_parts_equally():
     rows = [{"missed": "water", "pointed": "water"}] + [{"missed": "heating", "pointed": p} for p in ("water", "water", "water", "heating")]
     assert h.balanced(rows) == pytest.approx((1 + 0.25) / 2)
     assert np.isnan(h.balanced(rows[1:]))
+
+
+def test_matched_weeks_have_the_same_length_of_history_and_no_work_nearby(monkeypatch):
+    x = pd.DataFrame({"a": 1.0}, index=pd.date_range("2018-01-01", "2020-12-31", freq="6h"))
+    seen = []
+    monkeypatch.setattr(h, "judge", lambda x, w, reports: seen.append(w) or {"samples": 1008, "past_days": 100, "alert": True, "plain": False})
+    fault = {"id": 7, "from": T("2020-02-20"), "to": T("2020-06-01"), "start": T("2020-06-08"), "end": T("2020-06-15"), "past_days": 100}
+    rows = h.like(x, 1, [fault], pd.Series([T("2020-06-15")]), pd.Series([], dtype="datetime64[ns]"))
+    assert [w["end"].date().isoformat() for w in seen[:4]] == ["2018-06-01", "2018-06-15", "2018-06-29", "2018-07-13"]
+    assert all(w["to"] - w["from"] == T("2020-06-01") - T("2020-02-20") and w["start"] - w["to"] == h.WEEK for w in seen)
+    assert {w["end"].year for w in seen} == {2018, 2019, 2020} and len(rows) == len(seen) == 12  # two of 2020's are too close to the report
+    assert rows[0] == {"fault": 7, "station": 1, "alert": True, "plain": False}

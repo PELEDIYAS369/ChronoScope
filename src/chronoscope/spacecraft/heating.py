@@ -2,6 +2,7 @@
 EXP-039: the live alert and the report as shipped, on real district heating stations (PreDist, zenodo 19496480).
 
 Test A: how often the live rule (range_alert.py) alerts in the week before a customer's report and in ordinary weeks.
+``--matched`` compares with ordinary weeks that have the same length of history: the fairer comparison, added after the test.
 Test B: whether ``pilot rank``'s method points at the hot water or the heating part when the customer missed that one.
 
     python -m src.chronoscope.spacecraft.heating --root "<unpacked>/manufacturer 1"
@@ -156,6 +157,54 @@ def one(job: tuple) -> list[dict]:
     return weeks
 
 
+def like(x: pd.DataFrame, number: int, faults: list[dict], listed: pd.Series, reports: pd.Series) -> list[dict]:
+    """Added after the test: ordinary weeks of one station with as long a history as each fault had, at the same time of year."""
+    out = []
+    for f in faults:
+        gap, span = f["start"] - f["to"], f["to"] - f["from"]
+        for year in range(x.index[0].year, x.index[-1].year + 1):
+            for days in (-28, -14, 0, 14, 28):
+                t = f["end"].replace(year=year, day=min(f["end"].day, 28)) + days * DAY - WEEK
+                near = (listed > t - 14 * DAY) & (listed < t + WEEK + 14 * DAY)
+                if t - gap - span < x.index[0] + 30 * DAY or t + WEEK > x.index[-1] or near.any():
+                    continue
+                r = judge(x, {"from": t - gap - span, "to": t - gap, "start": t, "end": t + WEEK}, reports)
+                if r["samples"] > 500 and r["past_days"] > 0.7 * f["past_days"]:
+                    out.append({"fault": f["id"], "station": number, "alert": r["alert"], "plain": r["plain"]})
+    return out
+
+
+def _like(job: tuple) -> list[dict]:
+    root, number, faults, listed, reports = job
+    return like(station(root, number), number, faults, listed, reports)
+
+
+def matched(root: Path, rows: list[dict], processes: int = 4) -> dict:
+    """Faults found against what the same faults' matched ordinary weeks give by chance (every station counts equally)."""
+    listed, faults = tables(root)["disturbances"], [dict(r) for r in rows if r["kind"] == "fault"]
+    numbers = sorted(int(f.stem.split("_")[1]) for f in (root / "operational_data").glob("substation_*.csv"))
+    for f in faults:
+        first = station(root, f["station"]).index[0]
+        f["from"] = first if pd.isna(f["from"]) else max(first, f["from"])
+    jobs = []
+    for n in numbers:
+        own = listed[listed.station == n]
+        jobs.append((root, n, faults, own["Event start"], own["Event start"][own.type == "fault"]))
+    with Pool(processes) as pool:
+        weeks = pd.DataFrame([w for ws in pool.imap_unordered(_like, jobs) for w in ws])
+    size = weeks.groupby("fault").size()
+    chance = weeks.groupby(["fault", "station"])[["alert", "plain"]].mean().groupby("fault").mean()
+    faults = [f for f in faults if size.get(f["id"], 0) >= 5]
+    out: dict = {"faults": len(faults), "weeks": len(weeks)}
+    for key in ("alert", "plain"):
+        for f in faults:
+            f["extra"] = f[key] - chance[key][f["id"]]
+        out[key] = {"found": sum(f[key] for f in faults), "by chance": round(float(sum(chance[key][f["id"]] for f in faults)), 1),
+                    "extra share": round(float(np.mean([f["extra"] for f in faults])), 3),
+                    "ci": interval(faults, lambda rs: float(np.mean([r["extra"] for r in rs])))}
+    return out
+
+
 def interval(rows: list[dict], measure) -> list[float]:
     """95% CI of ``measure(rows)``, resampling stations."""
     by: dict[int, list[dict]] = {}
@@ -216,8 +265,11 @@ def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(description="EXP-039: the shipped alert and report on heating stations.")
     p.add_argument("--root", type=Path, required=True, help="folder of one manufacturer")
     p.add_argument("--out", type=Path)
+    p.add_argument("--matched", action="store_true", help="also compare with ordinary weeks of equally short history")
     a = p.parse_args(argv)
     result, rows = run(a.root)
+    if a.matched:
+        result["matched"] = matched(a.root, rows)
     print(json.dumps(result, indent=1))
     if a.out:
         a.out.write_text(json.dumps({"summary": result, "weeks": rows}, default=str, indent=1), encoding="utf-8")

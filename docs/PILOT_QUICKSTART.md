@@ -399,6 +399,10 @@ not mean that all is well. Its lines are marked `UNVALIDATED ALERT` too.
 On real wind turbines (EXP-037) the same rule found 13 of 33 failures and raised a false alarm on 8 of 40 healthy recordings.
 Treat an alert as a reason to look, not as a verdict.
 
+**Give it about a year of history first.** On 93 real heating stations (EXP-039), it went off by mistake in roughly 1 of 2 or 3 ordinary
+weeks with under three months of history, 1 of 4 with three to five months, 1 of 10 with five to twelve months and 1 of 40 with more
+than a year. With a long history it is quiet, but it also missed most faults there.
+
 **Was an alert harmless?** Press **Harmless** next to it on the web page (needs the full token), or run:
 
 ```
