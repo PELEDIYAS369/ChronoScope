@@ -8,7 +8,9 @@
 The example's 26 days of history are shifted to end now. Then a new sample of every channel is appended to
 the file every few seconds, as a ground station would. After a minute a fault starts (the radio heats up and
 the battery voltage sags below its limit); when it is over, its time is marked, and the running watch writes
-the report, which recognises the same fault from the example's history, with an invented cause and fix. All of it is invented data, made only to show the page.
+the report, which recognises the same fault from the example's history, with an
+invented cause and fix. The radio's alert can be marked harmless on the page. All of it is invented data, made only to
+show the page.
 """
 from __future__ import annotations
 
@@ -64,6 +66,7 @@ def prepare(store: Path, feed_dir: Path, now: pd.Timestamp) -> Path:
     text = (EXAMPLE / "demosat.yaml").read_text(encoding="utf-8")
     text = text.replace("path: demosat.csv", f"path: {FEED}", 1).replace(
         "name: DemoSat (invented data)", "name: DemoSat (invented data, live replay)", 1)
+    text = text.replace("channels:\n", "channels:\n  unusual: true          # alerts that can be marked harmless on the page\n", 1)
     text += PAST_FAULT.format(*(f"{at + shift:{FMT}}" for at in FAULT))
     config = feed_dir / "demosat_live.yaml"
     config.write_text(text, encoding="utf-8")

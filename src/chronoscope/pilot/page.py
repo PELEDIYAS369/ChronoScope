@@ -300,12 +300,18 @@ function renderAlerts(rows) {
   const hour = rows.filter(a => Date.now() - Date.parse(a.time) < 3600000).length;
   $('cAlerts').textContent = hour;
   if (!rows.length) { $('alerts').innerHTML = '<div class="empty">No alerts. "pilot watch" writes one when a new sample leaves its limits or everything seen before.</div>'; return; }
+  const shown = [], groups = {};  // the same limit broken again and again is one row
+  for (const a of rows) {
+    const key = a.channel + a.message.replace(/^\S+/, ''), g = groups[key];
+    if (!a.unusual && g && Date.parse(g.first) - Date.parse(a.time) < 3600000) { g.n++; g.first = a.time; continue; }
+    shown.push(groups[key] = { ...a, n: 1, first: a.time });
+  }
   const near = a => rows.filter(b => b.unusual && !b.harmless && Math.abs(Date.parse(a.time) - Date.parse(b.time)) <= 1800000).length;
   const act = (a, undo, all, text) => '<button class="small ghost harm" data-t="' + esc(a.time) + '"' + (all ? '' : ' data-c="' + esc(a.channel) + '"') + (undo ? ' data-u="1"' : '') + '>' + text + '</button>';
-  $('alerts').innerHTML = '<table><tr><th>When</th><th>Channel</th><th>What</th><th></th></tr>' + rows.slice(0, 15).map(a =>
-    '<tr data-a="' + esc(a.channel) + '"' + (a.harmless ? ' class="harmless"' : '') + ' style="cursor:pointer"><td class="num">' + ago(a.time) + '</td><td>' + esc(a.channel) + '</td><td>' + esc(a.message) + '</td><td>' +
+  $('alerts').innerHTML = '<table><tr><th>When</th><th>Channel</th><th>What</th><th></th></tr>' + shown.slice(0, 15).map(a =>
+    '<tr data-a="' + esc(a.channel) + '"' + (a.harmless ? ' class="harmless"' : '') + ' style="cursor:pointer"><td class="num">' + ago(a.time) + '</td><td>' + esc(a.channel) + '</td><td>' + esc(a.message) + (a.n > 1 ? ' <span class="dim">(' + a.n + ' times, first ' + ago(a.first) + ')</span>' : '') + '</td><td>' +
       (!a.unusual ? '' : a.harmless ? 'Harmless ' + act(a, true, false, 'Undo') : act(a, false, false, 'Harmless') + (near(a) > 1 ? ' ' + act(a, false, true, 'All ' + near(a) + ' at this time') : '')) + '</td></tr>').join('') +
-    '</table><p id="harmMsg" class="dim" style="margin:8px 0 0;font-size:12px">Harmless: what the channel did then counts as normal for it, so the same level stays quiet. A real fault at that level stays quiet too.</p>' + (rows.length > 15 ? '<div class="empty">' + rows.length + ' recent alerts; the 15 newest are shown. All are in alerts.log.</div>' : '');
+    '</table><p id="harmMsg" class="dim" style="margin:8px 0 0;font-size:12px">Harmless: what the channel did then counts as normal for it, so the same level stays quiet. A real fault at that level stays quiet too.</p>' + (shown.length > 15 ? '<div class="empty">' + rows.length + ' recent alerts; the newest are shown. All are in alerts.log.</div>' : '');
   document.querySelectorAll('button.harm').forEach(b => b.onclick = async e => {
     e.stopPropagation(); b.disabled = true;
     try {
