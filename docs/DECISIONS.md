@@ -6,6 +6,28 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-045: Let a team mark an unusual-change alert as harmless
+
+**Date:** 2026-12-22
+**Status:** Proposed (pull request)
+
+**Decision:** an unusual-change alert can be marked harmless on the web page, with `POST /harmless` (full token) or with `pilot
+harmless` (`src/chronoscope/pilot/harmless.py`). What the channel did during that alert then counts as normal for it. It can be
+undone. Nothing is marked by itself.
+
+**Why:** in EXP-037 every detector tried, the published one included, also alerted on healthy machines, and tuning did not help. Which
+change matters is something the team knows. EXP-038: false alarms 20 to 8 of 50, failures found 23 to 14 of 45.
+
+**Rejected:**
+- *Silence the channel:* it would hide every later fault in it, at any level.
+- *Learn harmless levels without asking:* the rule would then also learn slow failures as normal.
+- *Mark alerts about the operator's own limits:* the limits are the team's rule, and are changed in the mapping file.
+
+**Limits:** a real fault that reaches a marked level stays quiet. The page and the quick start say so. The mark is per channel: it does
+not check whether the other channels look the same as last time.
+
+---
+
 ## DEC-044: Reports show similar past events with the team's own cause and fix
 
 **Date:** 2026-12-22

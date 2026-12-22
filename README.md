@@ -62,6 +62,7 @@ check them.
 | A simpler live alert on three new sets: a helicopter testbed, power stations, servers (EXP-034) | No false alerts, but 0 of 33, 101 of 228 and 5 of 72 faults found; mean F0.5 0.36 vs 0.46 for a tuned threshold. **FAIL** |
 | A live alert on how channels move together, 34 runs of a water-pump testbed (EXP-035) | With only 400 samples of past it alerted during 95% of the fault-free time; F0.5 0.06 vs 0.71 for a threshold. **FAIL** |
 | A live alert for slow faults, 73 recordings of real wind turbines (EXP-037) | 16 of 33 failures found, false alarms on 16 of 40 healthy recordings; CARE score 0.58 vs 0.59 for a threshold and 0.63 for the published detector. **FAIL** |
+| Marking harmless live alerts over a year, the same wind turbines (EXP-038) | False alarms fall from 20 to 8 of 50 healthy recordings, failures found from 23 to 14 of 45. A measurement on used data, not a test |
 | Do geomagnetic storms make CubeSats reset more? 8 CubeSats, public SatNOGS data (EXP-009, EXP-011) | No detectable effect: rate ratio 0.96 (95% CI 0.83 to 1.11) |
 | Which channel moved first, as a guide to the labelled channel (EXP-008, EXP-010) | No better than chance. **FAIL** |
 

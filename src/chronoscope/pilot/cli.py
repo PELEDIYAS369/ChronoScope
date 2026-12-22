@@ -87,6 +87,10 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--form", type=Path, help="The filled form (default: form.csv next to the answers).")
     s.add_argument("--out", type=Path, help="Folder for result.html and result.json (default: next to the answers).")
     add("mark", "Tell a running watch about an anomaly, so that it writes a report.", when=True)
+    s = add("harmless", "Tell live mode that an unusual-change alert was harmless, so that the same level stays quiet.")
+    s.add_argument("--time", required=True, help="Time of the alert, as in alerts.log (UTC unless it has an offset).")
+    s.add_argument("--channel", help="Only this channel (default: every unusual-change alert within 30 minutes of the time).")
+    s.add_argument("--undo", action="store_true", help="Take the mark back.")
     s = sub.add_parser("demo", help="Try it in one step: the example satellite replayed live, on the web page.",
                        description="Replay the invented example satellite live (with a fault after a minute), "
                                    "run 'pilot watch' and 'pilot listen', and open the web page, already signed in.")
@@ -189,6 +193,9 @@ def _demo(args: argparse.Namespace) -> None:
     from src.chronoscope.pilot.alarms import TOKEN_ENV, listen
     from src.chronoscope.pilot.watch import watch
 
+    port = demo.free_port(args.port)
+    if port != args.port:
+        print(f"Port {args.port} is in use, perhaps by a demo that is still running; using {port} instead.")
     feed_dir = args.store.with_name(args.store.name + "_feed")
     config = demo.prepare(args.store, feed_dir, pd.Timestamp.now(tz="UTC"))
     print(f"Loading 26 days of invented history into {args.store}...")
@@ -210,13 +217,13 @@ def _demo(args: argparse.Namespace) -> None:
     if len(token) < 16:
         token = secrets.token_urlsafe(18)
         os.environ[TOKEN_ENV] = token
-    url = f"http://127.0.0.1:{args.port}/#token={token}"  # after '#': the browser keeps it, no server sees it
+    url = f"http://127.0.0.1:{port}/#token={token}"  # after '#': the browser keeps it, no server sees it
     print(f"\nLive replay running: a new sample every 2 s, a 2-minute fault after about a minute, then its report."
           f"\nOpen this address (it signs you in):\n  {url}\nCtrl-C stops.")
     if not args.no_browser:
         threading.Timer(1.5, webbrowser.open, [url]).start()
     try:
-        listen(Store(args.store), "127.0.0.1", args.port)
+        listen(Store(args.store), "127.0.0.1", port)
     finally:
         stop.set()
 
@@ -365,6 +372,11 @@ def _run(args: argparse.Namespace) -> int | None:
             print("Kp 5- (4.67), which NOAA counts as a G1 storm, is quiet time here; --storm-kp 4.67 includes it.")
         print(f"storm: {r['resets_storm']} resets in {r['hours_storm']} h; quiet: {r['resets_quiet']} in {r['hours_quiet']} h")
         print(r["verdict"])
+    elif args.cmd == "harmless":
+        from src.chronoscope.pilot.harmless import mark as harmless_mark
+
+        done = harmless_mark(store.root, args.time, args.channel, args.undo)
+        print(("no longer marked harmless: " if args.undo else "marked harmless: ") + ", ".join(done))
     else:
         from src.chronoscope.pilot.watch import mark
 

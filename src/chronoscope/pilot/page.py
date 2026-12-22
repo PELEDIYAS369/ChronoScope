@@ -13,12 +13,12 @@ site, so the page also works on a network without internet.
 from __future__ import annotations
 
 import math
-import re
 import threading
 from pathlib import Path
 
 import pandas as pd
 
+from src.chronoscope.pilot.harmless import UNUSUAL, marks, recent
 from src.chronoscope.pilot.store import Store
 
 _lock = threading.Lock()
@@ -100,27 +100,12 @@ def make_package(root, start, end, baseline_days: float = 365) -> tuple[str, byt
                         secret=load_key(None), baseline_days=baseline_days)
     path = Path(got["path"])
     return path.name, path.read_bytes()
-ALERT_LINE = re.compile(r"^UNVALIDATED ALERT (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) UTC (.+?): (.+)$")
-
-
 def alerts_view(root, limit: int = 100) -> dict:
-    """The newest alerts that 'pilot watch' wrote to alerts.log, newest first (lines it cannot read are left out)."""
-    path = Path(root) / "alerts.log"
-    try:
-        with path.open("rb") as f:  # only the end: the log grows for as long as the watch runs
-            f.seek(0, 2)
-            f.seek(max(0, f.tell() - 256 * 1024))
-            lines = f.read().decode("utf-8", errors="replace").splitlines()
-    except FileNotFoundError:
-        lines = []
-    out = []
-    for line in reversed(lines):
-        m = ALERT_LINE.match(line.strip())
-        if m:
-            out.append({"time": m[1].replace(" ", "T") + "Z", "channel": m[2], "message": m[3]})
-            if len(out) >= limit:
-                break
-    return {"alerts": out}
+    """The newest alerts that 'pilot watch' wrote to alerts.log, newest first, and which can be or are marked harmless."""
+    done = marks(root)
+    return {"alerts": [{"time": f"{t:%Y-%m-%dT%H:%M:%S}Z", "channel": c, "message": m, "unusual": m.startswith(UNUSUAL),
+                        "harmless": m.startswith(UNUSUAL) and t in done.get(c, ())}
+                       for t, c, m in reversed(recent(root)[-limit:])]}
 
 
 def series_view(root, name: str, hours: float = 72) -> dict:
@@ -180,6 +165,7 @@ input{background:#0f1420;border:1px solid var(--line);color:var(--text);border-r
 button.open{margin-top:8px;padding:5px 12px}button{background:var(--accent);border:0;color:#04101f;border-radius:6px;padding:7px 14px;font-weight:600;cursor:pointer}
 #login{max-width:420px;margin:12vh auto}#login p{color:var(--dim)}.reasons{color:var(--warn);margin:6px 0 0;padding-left:18px}
 .empty{color:var(--dim);padding:14px 0}
+button.small{padding:3px 9px;font-size:12px;white-space:nowrap}tr.harmless td{color:var(--dim)}
 button.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}button.ghost.on{border-color:var(--accent);color:var(--accent)}
 #channels tr[data-c]{cursor:pointer}#channels tr[data-c]:hover td{background:#161e2e}tr.sel td{background:#18233a}
 #chart svg{width:100%;height:280px;display:block}#chart text{fill:var(--dim);font-size:11px}
@@ -189,6 +175,7 @@ button.ghost{background:transparent;border:1px solid var(--line);color:var(--tex
 <div id="login" class="panel" hidden>
   <h2>ChronoScope</h2>
   <p>Type the token this server was started with (CHRONOSCOPE_READ_TOKEN, or CHRONOSCOPE_HOOK_TOKEN). It is kept only in this tab.</p>
+  <p>Using the demo? Every start has a new token. Use the page that the newest start opened, or paste the address it printed here.</p>
   <form id="loginForm"><input id="token" type="password" autocomplete="off" style="width:100%" placeholder="token">
   <p id="loginErr" class="err"></p><button type="submit">Open</button></form>
 </div>
@@ -210,7 +197,7 @@ button.ghost{background:transparent;border:1px solid var(--line);color:var(--tex
     <div class="card"><small>Reports written</small><b id="cAnswers">–</b></div>
   </section>
   <section class="panel"><h2>Latest reports</h2><div id="answers"></div></section>
-  <section class="panel"><h2>Recent alerts <span style="text-transform:none;letter-spacing:0">(unvalidated range checks)</span></h2><div id="alerts"></div></section>
+  <section class="panel"><h2>Recent alerts <span style="text-transform:none;letter-spacing:0">(unvalidated)</span></h2><div id="alerts"></div></section>
   <section class="panel" id="chartPanel" hidden><div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap">
     <h2 id="chartTitle" style="margin:0"></h2><span class="spacer"></span>
     <button class="ghost rng" data-h="0.25">15 min</button><button class="ghost rng" data-h="1">1 h</button>
@@ -227,10 +214,14 @@ button.ghost{background:transparent;border:1px solid var(--line);color:var(--tex
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-if (location.hash.startsWith('#token=')) {  // from 'pilot demo': sign in, then drop it from the address bar
+function fromAddress() {  // from 'pilot demo': sign in, then drop the token from the address bar
+  if (!location.hash.startsWith('#token=')) return false;
   sessionStorage.setItem('pilotToken', decodeURIComponent(location.hash.slice(7)));
   history.replaceState(null, '', location.pathname);
+  return true;
 }
+fromAddress();
+addEventListener('hashchange', () => { if (fromAddress()) { token = sessionStorage.getItem('pilotToken'); load(); } });
 let chartName = null, chartHours = 72, answersList = [];
 let token = sessionStorage.getItem('pilotToken') || '', chans = [], sortKey = 'attention', sortUp = true, openRow = null;
 
@@ -254,7 +245,7 @@ async function get(path) {
 function showLogin(msg) { $('app').hidden = true; $('login').hidden = false; $('loginErr').textContent = msg || ''; $('token').focus(); }
 
 $('loginForm').onsubmit = e => {
-  e.preventDefault(); token = $('token').value.trim();
+  e.preventDefault(); token = $('token').value.trim().split('#token=').pop();  // the whole address works too
   sessionStorage.setItem('pilotToken', token); load();
 };
 
@@ -314,9 +305,28 @@ function renderAlerts(rows) {
   const hour = rows.filter(a => Date.now() - Date.parse(a.time) < 3600000).length;
   $('cAlerts').textContent = hour;
   if (!rows.length) { $('alerts').innerHTML = '<div class="empty">No alerts. "pilot watch" writes one when a new sample leaves its limits or everything seen before.</div>'; return; }
-  $('alerts').innerHTML = '<table><tr><th>When</th><th>Channel</th><th>What</th></tr>' + rows.slice(0, 15).map(a =>
-    '<tr data-a="' + esc(a.channel) + '" style="cursor:pointer"><td class="num">' + ago(a.time) + '</td><td>' + esc(a.channel) + '</td><td>' + esc(a.message) + '</td></tr>').join('') +
-    '</table>' + (rows.length > 15 ? '<div class="empty">' + rows.length + ' recent alerts; the 15 newest are shown. All are in alerts.log.</div>' : '');
+  const shown = [], groups = {};  // the same limit broken again and again is one row
+  for (const a of rows) {
+    const key = a.channel + a.message.replace(/^\S+/, ''), g = groups[key];
+    if (!a.unusual && g && Date.parse(g.first) - Date.parse(a.time) < 3600000) { g.n++; g.first = a.time; continue; }
+    shown.push(groups[key] = { ...a, n: 1, first: a.time });
+  }
+  const near = a => rows.filter(b => b.unusual && !b.harmless && Math.abs(Date.parse(a.time) - Date.parse(b.time)) <= 1800000).length;
+  const act = (a, undo, all, text) => '<button class="small ghost harm" data-t="' + esc(a.time) + '"' + (all ? '' : ' data-c="' + esc(a.channel) + '"') + (undo ? ' data-u="1"' : '') + '>' + text + '</button>';
+  $('alerts').innerHTML = '<table><tr><th>When</th><th>Channel</th><th>What</th><th></th></tr>' + shown.slice(0, 15).map(a =>
+    '<tr data-a="' + esc(a.channel) + '"' + (a.harmless ? ' class="harmless"' : '') + ' style="cursor:pointer"><td class="num">' + ago(a.time) + '</td><td>' + esc(a.channel) + '</td><td>' + esc(a.message) + (a.n > 1 ? ' <span class="dim">(' + a.n + ' times, first ' + ago(a.first) + ')</span>' : '') + '</td><td>' +
+      (!a.unusual ? '' : a.harmless ? 'Harmless ' + act(a, true, false, 'Undo') : act(a, false, false, 'Harmless') + (near(a) > 1 ? ' ' + act(a, false, true, 'All ' + near(a) + ' at this time') : '')) + '</td></tr>').join('') +
+    '</table><p id="harmMsg" class="dim" style="margin:8px 0 0;font-size:12px">Harmless: what the channel did then counts as normal for it, so the same level stays quiet. A real fault at that level stays quiet too.</p>' + (shown.length > 15 ? '<div class="empty">' + rows.length + ' recent alerts; the newest are shown. All are in alerts.log.</div>' : '');
+  document.querySelectorAll('button.harm').forEach(b => b.onclick = async e => {
+    e.stopPropagation(); b.disabled = true;
+    try {
+      const res = await fetch('/harmless', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ time: b.dataset.t, channel: b.dataset.c ?? null, undo: !!b.dataset.u }) });
+      if (res.status === 401) throw new Error('sign in with the full token (CHRONOSCOPE_HOOK_TOKEN), not the read-only one');
+      if (!res.ok) throw new Error(await res.text());
+      const al = await get('/alerts'); renderAlerts((await al.json()).alerts);
+    } catch (err) { b.disabled = false; $('harmMsg').textContent = 'Not saved: ' + (err.message || err); $('harmMsg').className = 'err'; }
+  });
   document.querySelectorAll('#alerts tr[data-a]').forEach(tr => tr.onclick = () => openChart(tr.dataset.a));
 }
 

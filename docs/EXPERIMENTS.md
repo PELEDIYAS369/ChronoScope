@@ -11,6 +11,35 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-038: What does marking harmless alerts do over a year?
+
+**Date:** 2026-12-22
+**Status:** COMPLETE. A measurement on data that was used before, not a test: there was no pass rule.
+
+**Why:** EXP-037 showed that healthy machines raise alerts too. A team can now answer an alert with "harmless" (DEC-045), and what
+the channel did then counts as normal for it. How much quieter does that make live mode, and does it hide failures?
+
+**Setup:** all 95 recordings of CARE to Compare, shipped live rule on every channel. The first 20,000 samples (about 140 days of
+normal operation) are the history. The rule then runs over the rest of the healthy year and on into the stretch to judge.
+Either nobody answers the alerts, or every alert of the healthy year is marked harmless one day after it began. No alert in the
+stretch to judge is marked. A recording counts as an alarm as in EXP-037 (`src/chronoscope/spacecraft/harmless_year.py`).
+
+| | Nobody answers | Marked harmless |
+|---|---|---|
+| Healthy recordings with a false alarm (50) | 20 | **8** |
+| Failures found (45) | **23** | 14 |
+| Share of the healthy year spent alerting | 21% | 1.7% |
+| Incidents per 30 days, all channels together | 1.8 | 1.4 |
+
+**What it means:**
+- Marking makes the alerts much quieter: less than half of the false alarms, and a twelfth of the alerting time.
+- It is not free. Nine fewer failures are found. Some of the 23 were probably luck, because without answers the rule alerts a fifth of
+  the time anyway. An alarm is right in 14 of 22 cases with marks and in 23 of 43 without.
+- The simulated operator marks everything in the healthy year, about 41 single-channel alerts per recording, and cannot
+  recognise an early sign of trouble. A person who knows the machine may do better or worse; that was not measured.
+
+---
+
 ## EXP-037: A live alert for slow faults, tested once on real wind turbines (CARE to Compare)
 
 **Date:** 2026-12-22

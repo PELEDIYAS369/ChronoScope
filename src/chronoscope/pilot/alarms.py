@@ -116,6 +116,7 @@ def build_app(store: Store, token: str, fleet_json=None, origins: tuple[str, ...
     from starlette.responses import HTMLResponse, JSONResponse, Response
     from starlette.routing import Route
 
+    from src.chronoscope.pilot.harmless import mark as harmless_mark
     from src.chronoscope.pilot.page import PAGE_HTML, alerts_view, channels_view, make_package, series_view
 
     def check(request, read_only=False):
@@ -262,6 +263,19 @@ def build_app(store: Store, token: str, fleet_json=None, origins: tuple[str, ...
         check(request, read_only=True)
         return JSONResponse(await run_in_threadpool(alerts_view, store.root))
 
+    async def harmless(request):
+        """{"time": ..., "channel": ... (optional), "undo": false}: an alert was harmless (harmless.mark)."""
+        payload = await read(request)
+        if not isinstance(payload, dict) or not payload.get("time"):
+            raise HTTPException(400, 'send {"time": "...", "channel": "..." (optional), "undo": true or false (optional)}')
+        channel = payload.get("channel")
+        try:
+            with _lock:
+                done = harmless_mark(store.root, payload["time"], None if channel is None else str(channel), payload.get("undo") is True)
+        except PilotError as err:
+            raise HTTPException(400, str(err)) from None
+        return JSONResponse({"channels": done})
+
     async def report(request):
         """A report named in answers.jsonl (only those, so no other file can be asked for)."""
         check(request, read_only=True)
@@ -285,7 +299,8 @@ def build_app(store: Store, token: str, fleet_json=None, origins: tuple[str, ...
 
     routes = [Route("/", page, methods=["GET"]), Route("/channels", channels, methods=["GET"]),
               Route("/reports/{name}", report, methods=["GET"]), Route("/series/{name:path}", series, methods=["GET"]),
-              Route("/alerts", alerts, methods=["GET"]), Route("/package", package, methods=["POST"]),
+              Route("/alerts", alerts, methods=["GET"]), Route("/harmless", harmless, methods=["POST"]),
+              Route("/package", package, methods=["POST"]),
               Route("/grafana", hook, methods=["POST"]), Route("/alarm", alarm, methods=["POST"]),
               Route("/answers", answers, methods=["GET"]), Route("/fleet", fleet, methods=["GET"]),
               Route("/health", health, methods=["GET"])]

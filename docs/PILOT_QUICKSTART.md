@@ -399,6 +399,18 @@ not mean that all is well. Its lines are marked `UNVALIDATED ALERT` too.
 On real wind turbines (EXP-037) the same rule found 13 of 33 failures and raised a false alarm on 8 of 40 healthy recordings.
 Treat an alert as a reason to look, not as a verdict.
 
+**Was an alert harmless?** Press **Harmless** next to it on the web page (needs the full token), or run:
+
+```
+chronoscope pilot harmless --store mysat_store --time "2026-03-01 12:00:00" --channel bus_voltage
+```
+
+What the channel did during that alert then counts as normal for it, so the same level stays quiet. Going further still
+alerts. Without `--channel`, every unusual-change alert within 30 minutes of that time is marked. `--undo` takes a mark back;
+repeats that stayed quiet in the meantime keep counting as normal. An alert about your own limits is answered by changing
+`channels.limits`. **There is a price:** a real fault that reaches the same level stays quiet too. Over a year of real wind
+turbine data (EXP-038) false alarms fell from 20 to 8 of 50 healthy recordings, but failures found fell from 23 to 14 of 45.
+
 - A channel needs 1,000 earlier samples within `--baseline-days`, and 20,000 or more is better. Below that the alert says
   how many it has: with only 400 samples of a pump testbed, the rule alerted during 68% of the fault-free time (EXP-035).
 - List past faults in `known_events`: one that is not listed counts as normal. The list can be changed later.
