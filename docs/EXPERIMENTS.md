@@ -77,6 +77,9 @@ but M minus O has a 95% CI above 0, M replaces O, still marked unvalidated. Othe
 
 **Procedure:** push this plan; write the code and its tests on made-up data; fix k; download the measurements; run each set
 once (the command refuses to run if its output exists); record the result, pass or fail.
+**FREEZE RECORD, 2026-12-22 (no measurement of the test sets read yet):** `src/chronoscope/spacecraft/range_alert.py` and
+`new_sets.py`. The committed functions give M's and O's development numbers above. k was tried from 3 to 40 in steps of
+0.5 on the same four sets: **k = 10.5** (mean F0.5 0.60). SMD's 327 faults are 325 unbroken runs of labelled samples.
 
 ---
 
