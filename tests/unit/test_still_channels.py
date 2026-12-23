@@ -5,7 +5,6 @@ import pandas as pd
 import pytest
 
 from src.chronoscope.spacecraft import still_channels as sc
-from src.chronoscope.spacecraft.early_answer import Channel
 from src.chronoscope.spacecraft.short_faults import STILL, plant_score
 
 
@@ -16,24 +15,17 @@ def step(size, n=60, a=600):
 
 
 def test_a_channel_that_never_moved_gets_the_same_score_in_every_unit():
-    old = [plant_score(step(x), 600, 660, still=False) for x in (1e-3, 1e6)]
-    new = [plant_score(step(x), 600, 660) for x in (1e-3, 1e6)]
+    old = [plant_score(step(x), 600, 660) for x in (1e-3, 1e6)]
+    new = [plant_score(step(x), 600, 660, still=True) for x in (1e-3, 1e6)]
     assert old[1] - old[0] == pytest.approx(9.0)
     assert new == [pytest.approx(np.log10(1 + 10) + STILL)] * 2
-    assert plant_score(np.zeros(660), 600, 660) == 0.0  # still quiet
+    assert plant_score(np.zeros(660), 600, 660, still=True) == 0.0  # still quiet
 
 
 def test_a_channel_that_moved_before_keeps_its_score():
     v = np.random.default_rng(1).normal(size=700)
     v[640:] += 500
-    assert plant_score(v, 640, 700) == plant_score(v, 640, 700, still=False) > np.log10(11) + STILL
-
-
-def test_the_early_answer_uses_the_same_rule():
-    known = np.zeros(660, bool)
-    known[100:130] = True
-    for v in (step(5.0), step(5.0) + np.random.default_rng(2).normal(size=660)):
-        assert Channel(v, known).score(600, 60) == pytest.approx(plant_score(v, 600, 660, known))
+    assert plant_score(v, 640, 700, still=True) == plant_score(v, 640, 700) > np.log10(11) + STILL
 
 
 def test_the_published_method_has_its_own_preparation():

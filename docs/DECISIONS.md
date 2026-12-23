@@ -9,7 +9,7 @@ Format: most recent decisions at the top.
 ## DEC-052: Count steps outside the usual range in widths of that range
 
 **Date:** 2026-12-23
-**Status:** Proposed
+**Status:** Accepted (merged, PR #107)
 
 **Decision:** in the score for events of at most 2 hours (DEC-046), how far a channel went outside its recent range counts from the width of its past range on, not from the largest such step of the past alone. The early answer uses the
 same rule. The old rule stays available for the experiments that used it (`plant_score(..., by_range=False)`).

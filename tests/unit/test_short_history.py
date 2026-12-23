@@ -31,7 +31,7 @@ def archive(path, folders, file="simple_metrics.csv"):
 
 def test_the_repaired_score_does_not_depend_on_the_unit():
     v = np.r_[np.tile([0.0, 1.0, 2.0, 1.0], 90), np.full(60, 2.5)]
-    old = [plant_score(v * u, 360, 420, by_range=False, still=False) for u in (1.0, 1e6)]
+    old = [plant_score(v * u, 360, 420, by_range=False) for u in (1.0, 1e6)]
     new = [plant_score(v * u, 360, 420) for u in (1.0, 1e6)]
     assert old[1] - old[0] == pytest.approx(6.0)  # the defect
     assert new[0] == pytest.approx(new[1])

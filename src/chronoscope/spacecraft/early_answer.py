@@ -23,7 +23,7 @@ from src.chronoscope.spacecraft.nasa_smap import (
     envelope_error,
     jump_error,
 )
-from src.chronoscope.spacecraft.short_faults import MAX_PAST, STILL, rarity
+from src.chronoscope.spacecraft.short_faults import MAX_PAST, rarity
 
 SEED = 46
 LEVEL = 3.29
@@ -138,8 +138,6 @@ class Channel:
         for e, least in zip(self.errors, (0.0, float(high.max() - low.min()) if len(high) else 0.0)):
             top = np.maximum.reduceat(e[first:i], at)[ok]
             best = max(best, rarity(float(e[i:j].max()), top[top >= 0], least))
-        if len(high) and high.max() == low.min():
-            best = min(best, float(np.log10(1 + len(high))) + STILL)
         return best
 
 

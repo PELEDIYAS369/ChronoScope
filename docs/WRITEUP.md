@@ -31,6 +31,7 @@ that test was set up so it could fail, what else was tested, and what did fail.
 | Which part kept failing, over days, in 31 problems on 9 real wind turbines (EXP-052) | 9 when each sensor is compared with all the others, 9 with the shipped ranking on the last day; about 6 expected on healthy stretches | Fail |
 | The same with all the returns compared, 19 problems in the two years after (EXP-053) | 8, the shipped ranking 8; it was 47 of 70 against 20 in practice | Fail |
 | Which service failed, with 6 to 12 minutes of history, 430 faults put into two running computer systems (EXP-054): is a repaired score better than the shipped one, then: is it good enough to offer? | 88% against 57%; a z-score gets 93% | Pass, fail |
+| The same for 90 mistakes in the program code, with channels that never moved before held back (EXP-055) | Right service first for 69%, shipped 53%, z-score 78% | Fail, narrowly |
 | Delay on two real satellites followed live for 40 minutes, 114 channels (EXP-048, first part) | Samples 2 to 5 minutes old on arrival, reports 9 to 12 s after their data, none of 442,151 samples lost | Pass |
 | A live alarm when several channels jump together: EIRSAT-1 (EXP-049), then 11 years of ESA Mission 1 (EXP-050) | 5 of 7 real faults, but 3.7 alarms a week in flight; then 3 false alarms in 11 years, but 12 of 79 anomalies | Fail, fail |
 | Automatic alert for a frozen channel: ESA Mission 2, then a metro compressor (EXP-043) | 4 of 13 incidents matched an ESA label, half were needed; 41% of invented freezes announced | Fail, fail |

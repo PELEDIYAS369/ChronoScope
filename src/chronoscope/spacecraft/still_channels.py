@@ -3,7 +3,7 @@ EXP-055: a channel that never moved before the fault has no size to compare its 
 times beyond its past (``short_faults.STILL``) order the channels better?
 
 The data, the 60 seconds after the fault and the counting are those of EXP-054 (``short_history``). ``new`` is the score
-with this change, ``shipped`` the one of EXP-054, ``z`` the largest z-score, ``baro`` the published method with its own
+with this change (tested once, failed narrowly, not in use), ``shipped`` the one of EXP-054, ``z`` the largest z-score, ``baro`` the published method with its own
 preparation: memory in megabytes, and channels left out that hardly ever change or do not belong to a service.
 """
 
@@ -45,8 +45,8 @@ def one(job: tuple[str, str, str]) -> dict:
     b = a + sh.WINDOW
     mean, sd = v[:a].mean(0), v[:a].std(0)
     s = {
-        "new": np.array([plant_score(v[:, c], a, b) for c in range(v.shape[1])]),
-        "shipped": np.array([plant_score(v[:, c], a, b, still=False) for c in range(v.shape[1])]),
+        "new": np.array([plant_score(v[:, c], a, b, still=True) for c in range(v.shape[1])]),
+        "shipped": np.array([plant_score(v[:, c], a, b) for c in range(v.shape[1])]),
         "z": np.where(sd > 1e-9, np.abs(v[a:b] - mean).max(0) / np.maximum(sd, 1e-9), 0.0),
         "baro": baro(channels, v, a, b),
     }

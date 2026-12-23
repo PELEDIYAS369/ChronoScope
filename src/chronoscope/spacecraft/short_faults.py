@@ -19,7 +19,7 @@ from src.chronoscope.spacecraft.nasa_smap import (
 )
 
 MAX_PAST = 1_000_000
-STILL = 1.0  # a channel that never moved before counts as at most ten times beyond its past
+STILL = 1.0  # EXP-055 (failed, not in use): a channel that never moved before counts as at most ten times beyond its past
 
 
 def rarity(x: float, past: np.ndarray, least: float = 0.0) -> float:
@@ -45,14 +45,14 @@ def score(v: np.ndarray, a: int, b: int) -> float:
 
 
 def plant_score(v: np.ndarray, a: int, b: int, known: np.ndarray | None = None, by_range: bool = True,
-                still: bool = True) -> float:
+                still: bool = False) -> float:
     """EXP-041's score: ``score``'s two sizes and how far the channel moved (highest minus lowest value) in the fault.
 
     ``known`` marks samples of known faults: past stretches that touch one are left out.
     ``by_range`` (EXP-054): how far outside its envelope a channel went counts in widths of its past range. Without it (as
     in EXP-041 to EXP-053), a channel that never left its envelope before gets a score that depends on its unit.
-    ``still`` (EXP-055): a channel that never moved at all before has no size to compare a move with, so its excess is
-    held at STILL. Without it, the size in the channel's own unit decides.
+    ``still`` (EXP-055, not in use): a channel that never moved at all before has no size to compare a move with, so its
+    excess is held at STILL. Without it, the size in the channel's own unit decides.
     """
     lo, n = max(0, a - MAX_PAST), b - a
     v, a = np.asarray(v[lo:b], float), a - lo

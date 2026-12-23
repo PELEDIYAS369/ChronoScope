@@ -14,7 +14,8 @@ Format: most recent experiments at the top. Number them sequentially
 ## EXP-055: A channel that never moved before the fault
 
 **Date:** 2026-12-23
-**Status:** PLANNED. Pass marks and code are pushed before the test sets are downloaded.
+**Status:** COMPLETE: FAIL, narrowly. The right service came first for 69% of 90 faults instead of 53%, but the 95% interval of that lead starts at exactly zero, and it had to be above. Plan and code were pushed (14126d7) before the test sets
+were downloaded; run once. The change is taken out again.
 
 **Why:** EXP-054 left one weakness open. A channel that did not move at all before the fault has nothing to compare its first move with, so its score still depends on its unit. 13% of the channels in RCAEval are like that, and they often come
 first without belonging to the fault.
@@ -55,6 +56,24 @@ moved before.
 **What follows:** if question 1 passes, the change goes into `pilot rank`. If it fails, it is taken out again. Question 2 changes nothing in the product; it says where the score stands.
 
 **FREEZE RECORD, 2026-12-23 (before RE3 was downloaded):** `src/chronoscope/spacecraft/still_channels.py`, `STILL` in `short_faults.py`.
+
+**Result, run once.** 90 faults of 27 kinds, none left out, 12 to 15 minutes of history. A random order has the right service among the first three for 18%.
+
+| Score | First | First three | First three: OB, 30 | SS, 30 | Train Ticket, 30 |
+|---|---|---|---|---|---|
+| **New** | 69% | 81% | 97% | 93% | 53% |
+| Shipped | 53% | 80% | 100% | 93% | 47% |
+| Largest z-score | 78% | **98%** | 100% | 93% | 100% |
+| BARO | **83%** | 94% | 90% | 93% | 100% |
+
+- **Question 1: FAIL.** First more often than shipped by 16 points (95% interval 0 to 33). Among the first three: 1 point more.
+- **Question 2: FAIL.** The z-score is ahead by 17 points among the first three (2 to 34).
+
+**Why, looked at afterwards:** on Train Ticket nearly all of the wrong channels at the top are error counters that had been zero until then. They belong to the services that *call* the broken one. The first errors a system has ever had
+are striking, but they show up where the fault is felt, not where it is. Ten times beyond the past is still too high for them.
+
+**A later look, not a test:** with such channels held at the level of the highest past value (`STILL = 0`) the right service is first for 79% and among the first three for 96% of these 90 faults, about the same as the z-score. On the plant
+with 20 minutes of history this gave the same first three as the shipped score. This was seen after the result, so it needs data not used yet; RCAEval is used up.
 
 ---
 
