@@ -55,6 +55,17 @@ jobs:
       - uses: actions/checkout@v4
       - run: tests/live/deploy/${{ matrix.how }}.sh
 
+  unattended-windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - shell: powershell
+        run: tests/live/deploy/windows.ps1
+
   live:
     strategy:
       fail-fast: false
