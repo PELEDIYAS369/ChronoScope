@@ -74,10 +74,21 @@ def _read(path: Path, src: dict, data: bytes | None = None) -> pd.DataFrame:
         return df
     sep = src.get("delimiter") or ("\t" if path.suffix.lower() == ".tsv" else ",")
     df = pd.read_csv(path if data is None else io.BytesIO(data), dtype=str, sep=sep,
-                     skiprows=src.get("skip_rows", 0), encoding="utf-8-sig",
+                     skiprows=src.get("skip_rows", 0), encoding=src.get("encoding") or "utf-8-sig",
                      keep_default_na=False, na_values=src.get("missing", MISSING), skipinitialspace=True)
     df.columns = [str(c).strip() for c in df.columns]
     return df
+
+
+_COMMA_NUMBER = r"[+-]?(?:\d{1,3}(?:\.\d{3})+|\d*),\d+(?:[eE][+-]?\d+)?"
+
+
+def decimal_points(values: pd.Series) -> pd.Series:
+    """7,6 and 1.234,5 as 7.6 and 1234.5; everything else as it is."""
+    text = values.astype("string")
+    if not (hit := text.str.fullmatch(_COMMA_NUMBER).fillna(False).astype(bool)).any():
+        return values
+    return values.where(~hit, text.str.replace(".", "", regex=False).str.replace(",", ".", regex=False).astype(object))
 
 
 def read_file(path: str | Path, cfg: PilotConfig,
@@ -92,7 +103,9 @@ def read_file(path: str | Path, cfg: PilotConfig,
         df = _read(path, src, data)
     except pd.errors.EmptyDataError:
         return {}, 0
-    except (pd.errors.ParserError, UnicodeDecodeError, OSError) as e:
+    except UnicodeDecodeError as e:
+        raise PilotError(f"{path} is not UTF-8. If it comes from Excel on Windows, set source.encoding: cp1252") from e
+    except (pd.errors.ParserError, OSError) as e:
         raise PilotError(f"cannot read {path}: {e}") from e
     tcol = src.get("time_column")
     need = [tcol] + ([src["channel_column"], src["value_column"]] if src["layout"] == "long" else [])
@@ -107,6 +120,9 @@ def read_file(path: str | Path, cfg: PilotConfig,
         raise PilotError(f"{path.name}: most times are unreadable, e.g. {df[tcol].iloc[int(np.argmin(good))]!r}. "
                          "Set source.time_format (for example \"%d/%m/%Y %H:%M:%S\").")
     df, times = df[good], times[good]
+    if src.get("decimal") == ",":
+        for c in ([src["value_column"]] if src["layout"] == "long" else [c for c in df.columns if c != tcol]):
+            df[c] = decimal_points(df[c])
     out = {}
     if src["layout"] == "wide":
         for c in df.columns:

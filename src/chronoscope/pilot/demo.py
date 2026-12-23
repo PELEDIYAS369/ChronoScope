@@ -25,7 +25,7 @@ import pandas as pd
 
 from src.chronoscope.pilot.config import PilotError
 
-EXAMPLE = Path(__file__).resolve().parents[3] / "examples" / "pilot"
+EXAMPLE = Path(__file__).resolve().parent / "example"  # the same files as examples/pilot, installed with the program
 FEED = "feed.csv"
 TIME = "time_utc"
 FMT = "%Y-%m-%d %H:%M:%S"
@@ -66,7 +66,7 @@ def prepare(store: Path, feed_dir: Path, now: pd.Timestamp) -> Path:
     """A fresh store folder and a feed file whose history ends now; returns the mapping file to use."""
     source = EXAMPLE / "demosat.csv"
     if not source.exists():
-        raise PilotError(f"the example satellite is not here ({source}); run this from a copy of the repository")
+        raise PilotError(f"the example satellite is not here ({source}); install ChronoScope again")
     for folder in (store, feed_dir):
         if folder.exists() and any(folder.iterdir()):
             if folder == store and not _is_demo(store):

@@ -6,6 +6,16 @@ the failures, is in [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md).
 Before 1.0, a new middle number (0.2 to 0.3) may change commands, settings or the store; the entry says so under
 "Before you update". A new last number (0.2.0 to 0.2.1) only repairs.
 
+## Not released yet
+
+- **`pilot start`, one command for a first try:** it looks at a CSV or Parquet file, writes the mapping file, imports the data and tests the
+  ranking on a list of your past problems. [docs/FIRST_TRY.md](docs/FIRST_TRY.md) is the guide.
+- **Dates such as 03/02/2026 are refused** where a time is typed or listed, because countries read them differently. They used to be read with the month first,
+  without a word. In a list of anomalies they are accepted when one clear date (13/02/2026) settles the order.
+- `pilot blind` stops before ranking when an anomaly is outside the telemetry, takes `--timezone`, and writes the channel names to copy from.
+- CSV files with decimal commas (`source.decimal`) and other encodings (`source.encoding`).
+- `pilot demo` works after a normal install; it needed a copy of the repository before.
+
 ## 0.2.0 (2026-12-23)
 
 The first numbered release. Every copy before it called itself 0.1.0.

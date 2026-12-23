@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import codecs
 import json
+import re
 from dataclasses import dataclass, field
 from fnmatch import fnmatchcase
 from pathlib import Path
@@ -28,7 +30,7 @@ _STREAM_NEEDED = {"postgres": {"table", "time_column", "start"}, "kafka": {"serv
                   "mqtt": {"host", "topics"}}  # Postgres, Kafka, MQTT: see pilot/streams.py
 
 _FILE = {"path", "layout", "time_column", "time_format", "timezone", "channel_column", "value_column",
-         "delimiter", "skip_rows", "missing"}
+         "delimiter", "skip_rows", "missing", "decimal", "encoding"}
 _SOURCE_KEYS = {
     "csv": _FILE,
     "parquet": _FILE,
@@ -51,8 +53,13 @@ _CHANNEL_KEYS = {"include", "exclude", "units", "status", "numeric", "limits", "
 _COMMAND_KEYS = {"path", "time_column", "name_column", "time_format", "timezone", "delimiter"}
 
 
+_TWO_WAYS = re.compile(r"\s*\d{1,2}([./-])\d{1,2}\1\d{2,4}(?!\d)")  # 03/02/2026: 3 February or 2 March?
+
+
 def utc(value) -> pd.Timestamp:
-    """Any timestamp as naive UTC (naive input is taken as UTC)."""
+    """Any timestamp as naive UTC (naive input is taken as UTC). A date that countries read differently is refused."""
+    if isinstance(value, str) and _TWO_WAYS.match(value):
+        raise PilotError(f"countries read the time {value!r} differently; write the year first, like 2026-03-01T12:00:00Z")
     try:
         t = pd.Timestamp(value)
     except (ValueError, TypeError) as e:
@@ -157,6 +164,14 @@ def load_config(path: str | Path) -> PilotConfig:
             raise PilotError("source.layout must be wide or long")
         if layout == "long" and not {"channel_column", "value_column"} <= set(src):
             raise PilotError("a long layout needs source.channel_column and source.value_column")
+        if src.get("decimal", ".") not in (".", ","):
+            raise PilotError('source.decimal must be "." or ","')
+        try:
+            plain = "a,;\n".encode(codecs.lookup(str(src.get("encoding", "utf-8"))).name) == b"a,;\n"
+        except (LookupError, UnicodeError):
+            plain = False
+        if not plain:  # lines are found in the bytes, so UTF-16 cannot be read
+            raise PilotError("source.encoding must be utf-8 or a one-byte encoding such as cp1252")
     if kind == "ccsds":
         from src.chronoscope.pilot.ccsds import check_config
 

@@ -1,6 +1,7 @@
 """
-Pilot command line. Start with docs/PILOT_QUICKSTART.md.
+Pilot command line. Start with docs/FIRST_TRY.md.
 
+    python -m src.chronoscope.cli pilot start  telemetry.csv --problems problems.csv
     python -m src.chronoscope.cli pilot try    --config sat.yaml --send-test
     python -m src.chronoscope.cli pilot ingest --config sat.yaml --store sat_store
     python -m src.chronoscope.cli pilot check  --store sat_store
@@ -37,6 +38,19 @@ def _parser() -> argparse.ArgumentParser:
             s.add_argument("--end", help="When it ended (default: 30 minutes later).")
         return s
 
+    text = ("Start here: look at a telemetry file, write its mapping file, import it, and test the ranking on your own past problems. "
+            "Nothing leaves this computer.")
+    s = sub.add_parser("start", help=text, description=text)
+    s.add_argument("data", nargs="?", type=Path, help="CSV or Parquet file, or a folder of them that are written the same way.")
+    s.add_argument("--problems", type=Path, help="CSV with the times of past problems: start, and optionally id and end. Leave the channels out.")
+    s.add_argument("--out", type=Path, help="Folder for everything it makes (default: the file's name with _chronoscope).")
+    s.add_argument("--name", help="The satellite's or machine's name, for the reports.")
+    s.add_argument("--timezone", help="Zone of times that do not say one, also in the list of problems, e.g. Europe/Paris (default: UTC).")
+    s.add_argument("--time-column", help="Column with the times, when it is not found.")
+    s.add_argument("--time-format", help="How they are written, when it is not clear: %%d/%%m/%%Y %%H:%%M:%%S has the day first, %%m/%%d/%%Y the month.")
+    s.add_argument("--channel-column", help="One row per sample: the column with the channel names.")
+    s.add_argument("--value-column", help="One row per sample: the column with the values.")
+    s.add_argument("--example", action="store_true", help="Practise on an invented satellite with one known problem.")
     add("ingest", "Import telemetry into the store.", config=True)
     add("check", "Summarise the data's quality.").add_argument("--json", type=Path)
     for name, text in (("rank", "List the channels that misbehaved at a given time."),
@@ -95,6 +109,7 @@ def _parser() -> argparse.ArgumentParser:
     s = add("blind", "Fair test, step 1: rank a list of past anomalies once and seal the answers.")
     s.add_argument("--events", required=True, type=Path,
                    help="CSV of past anomalies: start, and optionally id and end (UTC unless they have an offset). No channels.")
+    s.add_argument("--timezone", default="UTC", help="Zone of the times in the list that do not say one (default: UTC).")
     s.add_argument("--out", required=True, type=Path, help="New folder for the sealed answers and the form.")
     text = "Fair test, step 2: compare the sealed answers with the channels that were really affected."
     s = sub.add_parser("score", help=text, description=text)
@@ -202,6 +217,61 @@ def _fleet_once(args: argparse.Namespace) -> None:
     print(f"saved {page}\nsaved {data}")
 
 
+def _start(args: argparse.Namespace) -> None:
+    import pandas as pd
+
+    from src.chronoscope.pilot import blind, start as st
+
+    data, problems, out = args.data, args.problems, args.out
+    if args.example:
+        if data or problems:
+            raise PilotError("--example brings its own telemetry and list of problems")
+        out = out or Path("example_chronoscope")
+        data, problems = st.example(out)
+        print(f"An invented satellite, only to practise: {data} and {problems}")
+    if data is None:
+        raise PilotError("name your telemetry file, or use --example to practise on an invented satellite")
+    out = out or Path(f"{data.resolve().name.split('.')[0]}_chronoscope")
+    if problems and not problems.exists():
+        raise PilotError(f"there is no file {problems}")
+    if problems:  # its mistakes first: the import can take minutes
+        blind.read_events(problems, args.timezone or "UTC")
+    if args.timezone:
+        try:
+            pd.Timestamp.now(args.timezone)
+        except Exception as e:
+            raise PilotError(f"unknown time zone {args.timezone!r}; write it like Europe/Paris") from e
+    store, cfg = st.start(data, out, name=args.name, timezone=args.timezone, time_column=args.time_column, time_format=args.time_format,
+                          channel_column=args.channel_column, value_column=args.value_column)
+    lines, ready = st.quality(store)
+    print("Your data:\n" + "\n".join(f"  {x}" for x in lines))
+    if not ready:
+        raise PilotError(f"more history is needed before a test makes sense. Add files, then delete the folder {out} and start again")
+    where = args.out and f" --out {_quoted(args.out)}" or ""
+    zone = f" --timezone {args.timezone}" if args.timezone else ""
+    if not problems:
+        print("\nNext: write the times of past problems that you understand into a CSV file, for example problems.csv:\n\n"
+              "  start,end\n  2026-03-01 14:05,2026-03-01 15:00\n\nLeave out which channels were affected. Then run\n\n"
+              f"  chronoscope pilot start {_quoted(data)} --problems problems.csv{where}{zone}\n\nOr look at one moment now:\n\n"
+              f"  chronoscope pilot report --store {_quoted(out / st.STORE)} --time 2026-03-01T14:05:00Z")
+        return
+    print("\nRanking your past problems, once:")
+    rec = blind.answer(store, problems, out / st.TEST, zone=args.timezone or "UTC")
+    if rec["channels_named_in_the_list"]:
+        print("Warning: the list names channels, so this is not a blind test. The result will say so.")
+    form = out / st.TEST / blind.FORM
+    print(f"\nThe answers are sealed ({rec['seal'][:16]}...). Do not look at them yet. Next:\n"
+          f"  1. Open {form} and write in the last column which channels were really affected (several: a; b; c).\n"
+          f"     The exact names are in {out / st.TEST / blind.NAMES}. Leave the cell empty if nobody knows.")
+    if args.example:
+        print("     In this example the radio got too hot and drained the battery: write radio_temp; batt_voltage")
+    print(f"  2. Run: chronoscope pilot score --answers {_quoted(out / st.TEST / blind.ANSWERS)}")
+
+
+def _quoted(p: Path) -> str:
+    return f'"{p}"' if " " in str(p) else str(p)
+
+
 def _demo(args: argparse.Namespace) -> None:
     import os
     import secrets
@@ -251,6 +321,8 @@ def _demo(args: argparse.Namespace) -> None:
 def _run(args: argparse.Namespace) -> int | None:
     if args.cmd == "demo":
         return _demo(args)
+    if args.cmd == "start":
+        return _start(args)
     if args.cmd == "ingest":
         from src.chronoscope.pilot.sources import ingest, prune
 
@@ -371,14 +443,14 @@ def _run(args: argparse.Namespace) -> int | None:
             args.json.write_text(json.dumps(got.as_json(), indent=1), encoding="utf-8")
             print(f"saved {args.json}")
     elif args.cmd == "blind":
-        from src.chronoscope.pilot.blind import ANSWERS, FORM, answer
+        from src.chronoscope.pilot.blind import ANSWERS, FORM, NAMES, answer
 
-        rec = answer(store, args.events, args.out)
+        rec = answer(store, args.events, args.out, zone=args.timezone)
         if rec["channels_named_in_the_list"]:
             print("Warning: the list names channels, so this is not a blind test. The result will say so.")
         print(f"saved {args.out / ANSWERS}\nseal  {rec['seal']}\nNote the seal down, or send it to someone, before anyone "
-              f"names the channels.\nThen fill the channels column of {args.out / FORM} (several: a; b; c) and run "
-              f"'pilot score --answers {args.out / ANSWERS}'.")
+              f"names the channels.\nThen fill the channels column of {args.out / FORM} (several: a; b; c; names: "
+              f"{args.out / NAMES}) and run 'pilot score --answers {args.out / ANSWERS}'.")
     elif args.cmd == "package":
         from src.chronoscope.pilot.incident import load_key, write_package
         from src.chronoscope.pilot.ranking import rank
