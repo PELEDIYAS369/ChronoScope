@@ -77,6 +77,8 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--tls-cert", help="Your certificate for https (PEM, with any intermediate ones; default: CHRONOSCOPE_TLS_CERT).")
     s.add_argument("--tls-key", help="Its key (PEM; default: CHRONOSCOPE_TLS_KEY; a passphrase goes in CHRONOSCOPE_TLS_KEY_PASSWORD).")
     s.add_argument("--port", type=int, default=8787)
+    s.add_argument("--config", type=Path, help="The mapping file of 'pilot watch': tells its notify targets with send: [problems] when live "
+                                                "mode itself stops.")
     s.add_argument("--fleet", type=Path, help="A fleet.json from 'pilot fleet', served at GET /fleet.")
     s.add_argument("--open", action="store_true", help="Open the web page in this computer's browser.")
     s.add_argument("--allow-origin", action="append", default=[],
@@ -406,7 +408,7 @@ def _run(args: argparse.Namespace) -> int | None:
             import webbrowser
 
             threading.Timer(1.5, webbrowser.open, [f"{http}://{'localhost' if tls else '127.0.0.1'}:{args.port}/"]).start()
-        listen(store, host, args.port, args.fleet, args.allow_origin, tls)
+        listen(store, host, args.port, args.fleet, args.allow_origin, tls, config_file=args.config)
     elif args.cmd == "people":
         from src.chronoscope.pilot import people as pp
 

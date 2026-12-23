@@ -598,12 +598,13 @@ expect_data: 3h
 | `answers` | a report is written (the default) |
 | `limits` | a sample is outside `channels.limits`, or a channel keeps one value for longer than `channels.unchanged` |
 | `unvalidated` | another live alert is raised: outside the past range, a new state, an unusual change. These can be false alarms: run `pilot rehearse` before you let the unusual-change alert wake anyone |
-| `problems` | `pilot watch` has failed to read the data for 10 minutes, or nothing new has arrived for `expect_data`; and once more when it is over |
+| `problems` | `pilot watch` has failed to read the data for 10 minutes, or nothing new has arrived for `expect_data`; and once more when it is over. Also when live mode itself stops (below) |
 
 The alerts of one round go in one message. A channel is told once, then again only after it was back to normal (at most every
 30 minutes) or when it has stayed out for a day. `alerts.log` and the web page still have every alert. Choose `expect_data` longer than your
-longest gap between contacts. **A watch that is not running can send nothing**: let a monitor on another computer ask `GET /health`
-([OPERATIONS.md](OPERATIONS.md)). ChronoScope does not replace the alarms of your control system.
+longest gap between contacts. **A watch that is not running can send nothing**, so give `pilot listen` the same mapping file with
+`--config mysat.yaml`: it tells the `problems` targets when live mode has stopped or hangs, and when it runs again. If the whole computer
+is off, only a monitor on another computer can tell ([OPERATIONS.md](OPERATIONS.md)). ChronoScope does not replace the alarms of your control system.
 
 - **Webhook** messages are JSON (`satellite`, `anomaly_start`, `top` with channel, score and detail, `summary`,
   `caveat`). With `secret_env`, the header `X-ChronoScope-Signature: sha256=...` is the HMAC-SHA256 of
