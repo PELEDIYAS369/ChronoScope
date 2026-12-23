@@ -6,6 +6,27 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-053: Name the step that should have come and did not
+
+**Date:** 2026-12-23
+**Status:** Accepted
+
+**Decision:** for events of at most 2 hours, the hints next to the ranking name up to three late steps: changes that practically always (95%) follow another change and were at least twice as late as usual (`pilot/steps.py`). They appear in
+`pilot rank`, reports and incident packages. The ranking itself does not change.
+
+**Why:** no score found the signal when both of its states are usual and only the order is wrong (34 of 100 lathe faults, EXP-056). On a station not used before, the new list has the wrong signal in the first three for 66% of 54 kinds of fault, the
+shipped score for 25% (EXP-057).
+
+**Rejected:**
+- *One mixed score:* it loses up to 4 of the 48 lathe faults that the shipped score finds.
+- *Rarely seen pairs of states:* a machine that stops makes all pairs rest; 18% on made-up station faults.
+- *An alarm of its own:* its hits were only measured inside marked events.
+
+**Limits:** no real sensors and valves tested. Signals with more than six states, steps seen fewer than 20 times, waits across a break in the recording and waits overdue long before the event are left out. At most the 100 signals that changed
+last are used; with 100 busy ones it takes about 8 seconds.
+
+---
+
 ## DEC-052: Count steps outside the usual range in widths of that range
 
 **Date:** 2026-12-23

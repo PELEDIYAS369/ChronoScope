@@ -11,6 +11,102 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-057: The step that should have come and did not
+
+**Date:** 2026-12-23
+**Status:** COMPLETE: PASS, both questions. The wrong signal is among the first three for 66% of 54 kinds of fault, the shipped score has it for 25%, simple rules for 33% and 40%. Built in as a hint (DEC-053). Plan and code were pushed
+(aca2150, e16b839) before any fault run was opened; run once.
+
+**Why:** in EXP-056 no score found the signal in 34 of 100 lathe faults. Those signals are on or off, both are usual, and only the order or the waiting time is wrong. Stuck sensors, stuck valves and lost commands look like this on any machine
+that works in steps, a spacecraft included.
+
+**Method under test** (`spacecraft/missing_step.py`): from normal operation, learn for each change of a signal which other change practically always follows it before it happens again (at least 95% of at least 5 times), and how long that took.
+In a fault, a signal scores by how unusual the wait for it is, plus how unusual the wait for an answer to it is. A wait longer than ever counts by how many times longer it is, as in the shipped score. Only signals with up to six values take part.
+It would be a list of its own next to `pilot rank`, with the reason: "after YA_p turned on, a1 followed within 1.8 s every time; this time it did not come for 10 s".
+
+**Test data, once:** DAYPSCI v1, Universidad de Burgos (doi 10.71486/2drf-1g53, CC BY 4.0, 2026). A part-marking station with a real Siemens control. **Its sensors and valves are simulated.** 14 on/off signals, every change logged with its
+time in milliseconds. One normal run of 25 parts (11.5 minutes) is the only past. Ten more runs of 25 parts have faults in about six parts each: a sensor stuck off, stuck on, late, noisy, with a single glitch or slowly getting later, a valve
+that stays off, stays on or is late, and both together.
+
+**Read so far of the test set:** the descriptions, which signal is faulty in which part, and the normal run. No values of a fault run.
+
+**How it is counted:** from the first change of the faulty part to the moment the control reports a fault, or to the next part. Right means: a faulty signal is among the first three of the 14; equal scores in 200 random orders. A fault that
+was put into the same signal several times in one run counts once. Intervals: 95%, over those kinds of fault. A random order is right for about 21%.
+
+**Compared with:** the shipped score, the z-score of the mean (the share of time a signal was on), and the longest rest of each signal alone.
+
+**Question 1, does it help? Pass, both:** right for at least 60% of the kinds of fault, and more often than the shipped score with an interval above zero.
+
+**Question 2, is it worth more than a simple rule? Pass, both:** more often right than the z-score of the mean and than the longest rest, with intervals above zero.
+
+**Practice, first three:**
+
+| Data | New | Shipped | z of the mean | Longest rest |
+|---|---|---|---|---|
+| Lathe, the 34 missed faults | 20 | 0 | not computed | not computed |
+| Lathe, the other 66 | 0 | 48 | not computed | not computed |
+| 159 made-up faults in the station's normal run | 69% | 24% | 50% | 53% |
+
+Added into one score with the shipped one, it loses up to 4 of the 48. That is why it would be a separate list. Rarely seen pairs of states were tried first: they find 25 of the 34 but only 18% of the made-up station faults, because a machine that
+stops makes all pairs rest.
+
+**What follows:** if question 1 passes, the list is built into `pilot rank` and the answers in live mode, for signals with states. If only question 2 fails, it is built in too, and the scoreboard says that a simple rule does as well. If question 1 fails, nothing is
+built.
+
+**Said in advance:**
+- It says nothing about faults whose signals are not on or off, and nothing about first moves such as "pump ok" on the lathe. The shipped list has those.
+- When a sensor does not come, the command that waits for it and signals that change at the same moment look just as wrong. First place will often be missed.
+- Late signals and stuck sensors were the weakest kinds in practice, about half right.
+- How often it speaks up in normal parts is measured too. It has no mark, because it only explains events and raises no alarm.
+
+**FREEZE RECORD, 2026-12-23:** `src/chronoscope/spacecraft/missing_step.py`.
+
+**After the freeze:** the first start stopped with a division by zero in the side report on normal parts, before any result was shown or saved. Only that line was changed, not the score.
+
+### Result, run once
+
+720 pairs learned from the normal run; 70 faulty parts, 54 kinds of fault.
+
+| 54 kinds of fault | First | First three | Lead of the new list (95%) |
+|---|---|---|---|
+| **New list** | 28% | **66%** | |
+| Shipped score | 9% | 25% | +41 points (27 to 56) |
+| z-score of the mean | 9% | 33% | +34 (19 to 47) |
+| Longest rest | 15% | 40% | +26 (14 to 39) |
+| Random order | about 7% | about 21% | |
+
+- **Question 1: PASS.** 66%, 60% were needed, and the lead over the shipped score is certain.
+- **Question 2: PASS.** Both simple rules are beaten, with intervals above zero.
+
+| First three, by fault | New | Shipped | z of the mean | Longest rest |
+|---|---|---|---|---|
+| Sensor stuck off | 57% | 13% | 43% | 50% |
+| Sensor stuck on | 71% | 33% | 0% | 26% |
+| Sensor late | 43% | 22% | 43% | 29% |
+| Sensor noisy | 57% | 18% | 14% | 2% |
+| One glitch | 100% | 29% | 14% | 31% |
+| Sensor slowly getting later | 55% | 7% | 64% | 34% |
+| Valve stays off | 83% | 37% | 50% | 83% |
+| Valve stays on | 67% | 23% | 50% | 67% |
+| Valve late | 62% | 37% | 50% | 67% |
+| Sensor and valve together | 67% | 21% | 50% | 50% |
+
+**When it works:** a step is missing or an extra one appears (glitch, stuck on, valve stays off). **When it fails:** a late sensor, where the delay is small against the usual spread, and the ejection stage at the end of a part: the window often
+closes before that stage shows its fault. For a valve, the longest rest alone does as well.
+
+**In normal parts:** 55 of 120 have some wait longer than ever, but only 6 (5%) one of more than twice the longest before. Some reasons were empty, such as "5 ms late", which is one tick of the clock.
+
+### Looked at afterwards (not a test)
+
+- **Built in with three limits, chosen after the result:** a wait up to one sample counts as no wait, it speaks up only at twice the time that 99% of earlier waits stayed under, and only for steps seen at least 20 times. With them: 68% in the first
+  three here, 25 of the 34 missed lathe faults instead of 20. It speaks up in 37 of 59 faulty parts, with a faulty signal among the first three in 35 of them, and in 3 of 120 normal ones.
+- **On a real machine:** 184 moments drawn at random from three months of a metro train's compressor (MetroPT2, 20 channels, no labels). The first version spoke up in 23, mostly about waits that had been overdue for days or that ran across a gap in the
+  recording. Both are left out now: 2 of 184. This measures quiet, not hits.
+
+**Not shown:** real sensors and valves (only the control was real here), spacecraft, histories of days with many modes, and that the named step is the cause. The past was 11.5 minutes long; `pilot rank` asks for about four days.
+
+**What to beat:** 66% here, on a machine with real sensors and valves, and the late sensors at 43%.
+
 ## EXP-056: The first move ever counts as rare, and nothing more
 
 **Date:** 2026-12-23

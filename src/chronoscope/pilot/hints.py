@@ -3,6 +3,7 @@ Hints about the kind of event, shown in reports. None of them finds the cause.
 
 - command: EXP-017's frozen rule (15 minutes, alpha 0.01): was an unusual telecommand sent just before?
 - first movers: which unusual channels may have moved first. Unvalidated.
+- late steps: what practically always follows a change of a signal and did not come this time (EXP-057, pilot/steps.py).
 - groups: unusual channels per subsystem, if the mapping file names subsystems. Unvalidated.
 """
 
@@ -21,7 +22,8 @@ WINDOW, ALPHA = 15, 0.01  # EXP-017, frozen
 MIN_HISTORY = pd.Timedelta(days=30)
 FILE = "commands.parquet"
 NOTE = ("Hints, not causes. The command hint was tested on two ESA missions (EXP-017); it relies on a list of past events, "
-        "and one mission had too few anomalies to be sure. The other hints are not validated.")
+        "and one mission had too few anomalies to be sure. Late steps were tested on one station with a real control and simulated "
+        "sensors and valves (EXP-057); steps also go missing when a machine stops for another reason. The other hints are not validated.")
 
 
 def read_commands(cfg: PilotConfig, store: Store) -> int:
@@ -104,4 +106,4 @@ def groups(store: Store, r: RankResult) -> str | None:
 
 
 def hints(store: Store, r: RankResult) -> list[str]:
-    return [h for h in (command_hint(store, r.start, r.reference[0]), first_movers(r), groups(store, r)) if h]
+    return [h for h in (command_hint(store, r.start, r.reference[0]), *r.steps, first_movers(r), groups(store, r)) if h]
