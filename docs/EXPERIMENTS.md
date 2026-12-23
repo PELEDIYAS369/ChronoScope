@@ -11,6 +11,54 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-049: A live alarm for several channels that change together, on a real small satellite (EIRSAT-1)
+
+**Date:** 2026-12-23
+**Status:** PLAN and code, pushed before the real faults and the flight data were opened.
+
+**Why:** the live alert has no pass on real machines. It looks at one channel at a time, and one channel out of a hundred does something new on many days. A fault or a restart of a satellite usually moves several channels at once.
+
+**Data:** EIRSAT-1 (zenodo 15256385, CC BY 4.0), Ireland's first satellite, a CubeSat with about 200 housekeeping channels. Three parts:
+- *Mission test on the ground*, 20 days, five faults staged to train operators: practice.
+- *Thermal vacuum test*, 19 days, real faults: the battery stopped answering (a damaged solder joint) and the radio's data bus failed. Labelled by the satellite's team. **Test.**
+- *Flight*, December 2023 to March 2024, no anomaly reported by the team. **Test for false alarms**, on the main housekeeping frames (about 90 channels, a frame every 50 seconds).
+
+**Read so far of the test parts:** column names, clocks, labels, the team's paper, and the first two rows of three files.
+
+**Rule under test:** a channel tells when a sample lies more than 10.5 standard deviations from the mean of all its earlier samples (the threshold of EXP-034, set there on other data; at least 1,000 samples, told once per 250).
+An alarm is three channels that tell within 10 minutes; the next one needs an hour without such a moment.
+
+**Faults:** labelled rows less than 2 hours apart are one fault: 7 in the thermal vacuum test. Found: an alarm from 1 minute before the first labelled row to 1 hour after it.
+
+**Pass, all four:**
+1. at least 4 of the 7 real faults found;
+2. that many by luck with a probability below 1%, given how often the rule alarms in the rest of that recording;
+3. at most one alarm a week in flight, after the first 14 days, counting only time with received frames;
+4. better than today's live alert: at least as many faults found, and fewer alarms in flight.
+
+**Also reported:** the same with any single channel; the shipped rule both ways; and a repaired version of it (`change_alert.py`), which ignores changes smaller than one step of a sensor and watches counters by how fast they rise.
+
+**Practice:**
+
+| Rule | EIRSAT-1 staged faults, found of 5 | other alarms, 16 days | ESA Mission 1, 2006 to 2007, found of 25 | other alarms, 21 months |
+|---|---|---|---|---|
+| Threshold, three channels together | 4 | 11 | 14 | 0 |
+| Threshold, any channel | 4 | 56 | 14 | 264 |
+| Shipped, any channel (today) | 0 | 100 | 14 | 195 |
+| Shipped, three together | 4 | 21 | 10 | 6 |
+| Repaired, any channel | 2 | 60 | 14 | 39 |
+| Repaired, three together | 4 | 17 | 10 | 6 |
+
+The threshold was not the first idea: the repaired rule was written first, and the simple one was better with three channels together. Thresholds of 5 to 10.5 and two to four channels gave similar counts. Most other alarms in the
+EIRSAT-1 practice are restarts and mode changes by the test team. The missed staged fault is a battery that ran low slowly.
+
+**Said in advance:** a fault that moves one or two channels, or moves slowly, cannot be found this way. Seven faults of two kinds are few, and they repeat. Several begin right after a pause in the data. In a commissioning
+phase the team switches things on for the first time, and every alarm in flight counts as false here even if it was such a moment.
+
+**What follows:** if it passes, live mode gets this alarm. If not, nothing changes. The repaired single-channel rule replaces the shipped one only if it finds at least as many faults here with fewer alarms in flight.
+
+---
+
 ## EXP-048: Two real satellites followed live, NOAA's GOES-18 and GOES-19
 
 **Date:** 2026-12-23
