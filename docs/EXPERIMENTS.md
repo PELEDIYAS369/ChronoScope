@@ -60,6 +60,8 @@ built.
 
 **FREEZE RECORD, 2026-12-23:** `src/chronoscope/spacecraft/missing_step.py`.
 
+**After the freeze:** the first start stopped with a division by zero in the side report on normal parts, before any result was shown or saved. Only that line was changed, not the score.
+
 ## EXP-056: The first move ever counts as rare, and nothing more
 
 **Date:** 2026-12-23

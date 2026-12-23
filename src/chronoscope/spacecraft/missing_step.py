@@ -182,7 +182,8 @@ def run(path: Path) -> dict:
                                   "machine stopped": bool(len(stopped)), **judge(past, learned, event, a, faults[p])})
                 elif p - 1 not in faults and not len(stopped):
                     why = broken(event, a, learned)[1]
-                    quiet.append({"run": n.split("/")[-1][3:-4], "part": p, "late": len(why), "largest": max((w["waited"] / w["longest before"] for w in why), default=1.0)})
+                    quiet.append({"run": n.split("/")[-1][3:-4], "part": p, "late": len(why),
+                                  "largest": max((w["waited"] / max(w["longest before"], 1.0) for w in why), default=1.0)})
     return {"rules": len(learned), "cases": cases, "normal parts": quiet, **summary(cases)}
 
 
