@@ -41,7 +41,7 @@ compared with their own history, with the evidence for each.
 **Before you update from an older copy**
 
 - Back up first (or copy the store folder, if your copy has no `pilot backup`). Stores made before 0.2.0 are read as they
-  are and converted when first written; an older copy can then not read them.
+  are and converted when first written; an older copy may then not be able to read them.
 - Installing 0.2.0 replaces the old copy. Before 0.2.0, running the install line again could keep the old copy without a word.
 
 **Licence.** Free for noncommercial use; a company may try it for up to 31 days and then needs a licence
