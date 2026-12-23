@@ -77,6 +77,8 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--open", action="store_true", help="Open the web page in this computer's browser.")
     s.add_argument("--allow-origin", action="append", default=[],
                    help="Address of a browser console (e.g. OpenMCT) allowed to read the answers. Repeatable.")
+    s = add("rehearse", "Run the unusual-change alert over your own history: how often would it have gone off, and on which known events?")
+    s.add_argument("--json", type=Path, help="Also write the figures to this file.")
     s = add("blind", "Fair test, step 1: rank a list of past anomalies once and seal the answers.")
     s.add_argument("--events", required=True, type=Path,
                    help="CSV of past anomalies: start, and optionally id and end (UTC unless they have an offset). No channels.")
@@ -323,6 +325,14 @@ def _run(args: argparse.Namespace) -> int | None:
         if args.cmd == "report":
             md, page = write_report(store, r, args.out or args.store / "reports")
             print(f"saved {page}\nsaved {md}")
+    elif args.cmd == "rehearse":
+        from src.chronoscope.pilot.rehearse import rehearse
+
+        got = rehearse(store)
+        print("\n".join(got.lines()))
+        if args.json:
+            args.json.write_text(json.dumps(got.as_json(), indent=1), encoding="utf-8")
+            print(f"saved {args.json}")
     elif args.cmd == "blind":
         from src.chronoscope.pilot.blind import ANSWERS, FORM, answer
 
