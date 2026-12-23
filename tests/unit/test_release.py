@@ -17,6 +17,5 @@ def test_number_changes_and_install_lines_agree():
     for name in ("README.md", "docs/PILOT_QUICKSTART.md", "docs/OPERATIONS.md"):
         text = _read(name)
         tags = re.findall(r"(?:refs/tags/|ChronoScope@)v([\d.]+\d)", text)
-        commits = re.findall(r"(?:ChronoScope/archive/|ChronoScope@)([0-9a-f]{40})", text)  # until the tag is published
-        assert (set(tags) == {newest} and not commits) or (len(set(commits)) == 1 and not tags), name
+        assert tags and set(tags) == {newest}, name
         assert "refs/heads/main" not in text, name  # main moves: nobody could say what they have
