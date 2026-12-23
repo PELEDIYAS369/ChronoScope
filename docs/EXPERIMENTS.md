@@ -11,6 +11,35 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-048: Two real satellites followed live, NOAA's GOES-18 and GOES-19
+
+**Date:** 2026-12-23
+**Status:** PLAN and code, pushed before the live run and before any of the flares that count.
+
+**Why:** every test so far replayed recordings. Nothing measured how old real data are when they arrive, or tried the ranking on events that had not happened yet.
+
+**Data:** NOAA publishes about 114 channels of two satellites (X-rays, extreme ultraviolet, magnetic field, particles), one sample every 1 or 5 minutes, free and without a login. `scripts/goes_feed.py` appends
+every new sample to a CSV that `pilot watch` reads. NOAA also lists the solar flares it sees, with their start.
+
+**Part 1, the delay (one live run of 40 minutes, `goes_feed.py` and `pilot watch --interval 15` side by side, three times marked by hand).** Pass (all three):
+1. channels with a sample every minute: a sample is at most 5 minutes old when it arrives here, in 95% of cases;
+2. from the moment the data of a marked time are in the feed file to the written report: at most 60 seconds, for all three;
+3. every sample older than 10 minutes is in the store with the same value: none missing, none different.
+
+**Part 2, solar flares that have not happened yet.** All flares on NOAA's list that begin between 2026-12-23 06:00 and 2026-12-30 04:00 UTC. A flare is a real event on real satellites that nobody staged. Right: one of
+the first three channels is an X-ray channel (4 of 114). Score: as `pilot rank` orders short events, with the data up to 10 minutes after the start that NOAA gives; the past is everything since 16 December. Pass (all
+three, with at least 8 flares): right for at least half; chance below 1%; more often right than a z-score. Also reported: 2, 5 and 30 minutes, and how often 100 ordinary moments would bring an early answer.
+
+**Practice, the 13 flares of 18 to 22 December (each with only 2 to 7 days of past):** right after 10 minutes 9, z-score 5; after 5 minutes 4 and 3; after 30 minutes 4 and 6. These are weak flares, class B.
+So half is not a safe bar.
+
+**Said in advance:** NOAA's list is made from the same X-ray sensors, so this asks whether ChronoScope finds the channel that the experts used, among 114. NOAA knows a flare's start only some minutes later; the
+delay of its list is not counted. Quick-look values can be corrected later, and the last value is used.
+
+**What follows:** the feed and its mapping file stay as an example of live use whatever the result. Nothing in the ranking changes.
+
+---
+
 ## EXP-047: Slowly growing faults on a real ship engine, with and without allowing for its load
 
 **Date:** 2026-12-23
