@@ -467,6 +467,23 @@ turbine data (EXP-038) false alarms fell from 20 to 8 of 50 healthy recordings, 
   round has started for two intervals plus two minutes, or one round has run for over an hour. `systemctl stop` and
   `docker stop` end the watch as Ctrl-C does; a crash or a power cut leaves no word, so the watch then shows as late.
 
+### Try it on two real satellites, live
+
+NOAA publishes about 114 channels of its weather satellites GOES-18 and GOES-19, a new sample every 1 to 5 minutes, free and without a login. From the repository's folder, in one terminal:
+
+```bash
+python scripts/goes_feed.py --out examples/pilot/goes_live
+```
+
+It first writes the last 7 days, then adds every new sample. In a second terminal:
+
+```bash
+chronoscope pilot watch --store goes_store --config examples/pilot/goes_live.yaml --interval 15
+```
+
+Mark any time with `chronoscope pilot mark --store goes_store --time ...`, and see the web page below with `pilot listen --store goes_store`. These channels measure the Sun and space around the satellites, not the
+satellites' own health. EXP-048 in docs/EXPERIMENTS.md has the measured delay.
+
 ### Let your own alarms start the report
 
 Your alarms only mark the time, as `pilot mark` does. Keep `pilot watch` running too: it writes the report.

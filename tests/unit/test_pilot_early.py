@@ -113,3 +113,33 @@ def test_too_little_history_is_said_and_does_not_stop_the_round(tmp_path):
     w.mark(s.store, AT)
     assert s.to(3) == []
     assert sum("no early answer" in x for x in s.log) == 1 and "waiting for data" in s.log[-1]
+
+
+def test_late_data_send_a_message_only_when_the_answer_changes(tmp_path):
+    s = Live(tmp_path)
+    late = s.df[["c4"]].rename(columns={"c4": "slow"})  # a channel whose samples come minutes after the others
+    late.loc[AT:AT + 20 * MIN, "slow"] += 80
+    (tmp_path / "m.yaml").write_text((tmp_path / "m.yaml").read_text().replace("path: t.csv", "path: '*.csv'"))
+    s.cfg = load_config(tmp_path / "m.yaml")
+
+    def slow(minutes):
+        late.loc[:AT + minutes * MIN].to_csv(tmp_path / "slow.csv", index_label="time")
+
+    def queued():
+        p = s.store.root / "notify_queue.json"
+        return len(json.loads(p.read_text())) if p.exists() else 0
+
+    slow(-5)
+    w.mark(s.store, AT)
+    s.to(31)
+    assert [x["status"] for x in s.answers] == ["written"] and queued() == 1
+    slow(-2)  # late, but nothing new to tell
+    s.to(31)
+    assert len(s.answers) == 1 or queued() == 1
+    slow(12)  # now a second channel stands out
+    s.to(31)
+    assert queued() == 2 and {t["channel"] for t in s.answers[-1]["top"][:2]} == {"slow", "c2"}
+    n = len(s.answers)
+    slow(25)  # more of the same: the report and the API follow, no third message
+    s.to(31)
+    assert len(s.answers) == n + 1 and queued() == 2 and "no message is sent" in " ".join(s.log)
