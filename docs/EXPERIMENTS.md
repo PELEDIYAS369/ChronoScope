@@ -11,6 +11,55 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-052: Problems that came back over days, seen as a whole: what should each sensor read, given all the others?
+
+**Date:** 2026-12-23
+**Status:** PLANNED. Plan and code are pushed before the measurements of the test farm are opened.
+
+**Why:** `pilot rank` looks at the first day of a long event only, and that pointed at the failed part in 1 of 24 slow failures (EXP-051). The scoreboard asks for an order that is right for at least half, and for at least 3 more than
+`pilot rank` on the last day, on failures not used yet.
+
+**Data:** two wind farms with 10-minute averages and the log of every stop, CC BY 4.0, Cubico Sustainable Investments.
+- *Practice:* Kelmarsh (zenodo 16807551), 6 turbines, 2016 to 2024: 14 problems.
+- **Test, once:** Penmanshiel (zenodo 8253010), 14 turbines, 2016 to 2022: 41 problems (17 wind sensor, 15 gear, 8 pitch, 1 generator bearing), half of them shorter than 3 days.
+
+**A problem:** at least two forced stops of a turbine for the same part, at most 3 days apart, a day or more from the first to the last. The stop message names the part; the event is the time from the first stop to the last. The history is
+the year before it. Only samples with more than 20 kW count, before and during the event. A problem with less than 60 days of such samples before it, or less than 6 hours during it, is left out; the number is reported.
+
+**Read so far of the test farm:** the stop logs and the sensor list. Its measurements are downloaded, not opened.
+
+**Score under test, given the others:** each channel is predicted from all the other channels by a ridge regression on the history (ridge 0.1 on standardised channels). The score is the root mean square of what is left over in the whole
+event, in standard deviations of the same in the history. It needs no setting. A sensor that scatters without a shift of its average counts too.
+
+**Compared with:** the mean of the whole event as in EXP-051, with and without the load (power, outside temperature) allowed for; `pilot rank` on the first day and on the last day of the event; the largest z-score. All see the same samples.
+
+**Right:** one of the first three of 47 channels belongs to the part that was named (gear oil: 5 channels, pitch: 9, or 3 if the log names one axis, wind sensor: 3, generator bearing: 2).
+
+**Pass, all four:**
+1. right for at least half of the problems;
+2. at least 3 more than `pilot rank` on the last day;
+3. that many by a random order with a probability below 1%;
+4. that many with a probability below 1% if the same parts came first as often as on healthy stretches: up to 3 per problem, equally long, from the same turbine before it, at least a week from every stop for a part.
+
+**If it passes:** before it goes into `pilot rank`, the same order is compared with today's on the ESA events longer than a day (used data). It must not lose any there.
+
+**Practice** (about 50 variants were looked at: the mean or the scatter, the whole event, its last half or last day, three strengths of the ridge, with and without the load; the differences between the better ones are small):
+
+| Score | Kelmarsh, 11 usable | EXP-051's farms B and C, 24 | EXP-051's farm A, 12 |
+|---|---|---|---|
+| Given the others | 3 | 15 | 1 |
+| Mean of the whole event | 2 | 12 | 1 |
+| `pilot rank`, last day | 0 | 10 | - |
+
+**Said in advance:**
+- A pass is unlikely. On Kelmarsh, the farm with the same kind of turbine, it is right for 3 of 11. Most problems there are wind sensors that fail for minutes, which 10-minute averages hide.
+- The stop messages come from the turbine's own controller. It reads some of the same sensors, so this is not an independent finding of the cause, and a message can name the part that noticed and not the part that broke.
+- The 41 problems are 21 pairs of a turbine and a part: several are the same fault that came back later, so they are not independent, and the two probabilities are too small by an unknown amount.
+
+**Code:** `src/chronoscope/spacecraft/long_events.py`.
+
+---
+
 ## EXP-051: Which part failed? Real failures that built up over days or weeks on wind turbines
 
 **Date:** 2026-12-23

@@ -88,8 +88,9 @@ def distance(r: np.ndarray, ok: np.ndarray, a: int, b: int) -> np.ndarray:
     return np.where(sd > 1e-9, np.abs(now - past.mean(axis=0)) / np.maximum(sd, 1e-9), 0.0)
 
 
-def shipped(v: np.ndarray, ok: np.ndarray, a: int, b: int) -> np.ndarray:
-    """What ``pilot rank`` does with an event longer than two hours: EXP-012's score on 5-minute bins, first day of the event only."""
+def shipped(v: np.ndarray, ok: np.ndarray, a: int, b: int, only_ok: bool = False) -> np.ndarray:
+    """What ``pilot rank`` does with an event longer than two hours: EXP-012's score on 5-minute bins, first day of the event only.
+    The event's own samples all count, or with ``only_ok`` just the marked ones."""
     t0 = pd.Timestamp("2000-01-01")
     lo, hi = a - int(rc.BEFORE / STEP), min(b, a + int(rc.CAP / STEP))
     scale = int(STEP / rc.BIN)
@@ -97,7 +98,7 @@ def shipped(v: np.ndarray, ok: np.ndarray, a: int, b: int) -> np.ndarray:
     w = next(q for q in rc.LENGTHS if q >= ib - n_dev + 1)
     starts = rc.null_starts(np.ones(n_dev, bool), w, rc.WARMUP_BINS)
     keep = ok[:hi].copy()
-    keep[lo:] = True
+    keep[lo:] |= not only_ok
     at = t0 + STEP * np.flatnonzero(keep)
     out = []
     for c in range(v.shape[1]):
