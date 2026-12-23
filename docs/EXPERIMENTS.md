@@ -11,6 +11,91 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-040: Does the most similar fault on another machine name the cause? Tested once on real oil wells (3W)
+
+**Date:** 2026-12-22
+**Status:** COMPLETE: FAIL, narrowly. The most similar fault at another well had the right kind in 81% of cases (50 of 64 faults) and close
+matches were right 47 of 57 times, but a guess from which channels a well has gets 65%, and the lead over it is not certain (0.16, CI -0.01
+to 0.35). Plan pushed (a314380) and code frozen (1e3cfeb) before any test recording was opened; run once.
+
+**Why:** "Seen before?" passed on a satellite's own past events (EXP-036). A team with several satellites would also want to learn from
+the others: a fault seen for the first time here may have happened on a sister. Nothing shows yet that this works between machines. A rough look at
+the practice half of the heating stations (EXP-039) did not support it: the nearest fault at another station had the same label for 3 of 20.
+
+**Data:** the 3W dataset 2.0.0 (Petrobras, github.com/petrobras/3W, data CC BY 4.0): real faults at 39 offshore oil wells, one value a second, up to 27
+channels of which each well has its own part, each fault labelled by the operator's engineers with one of nine kinds, such as a safety valve
+that closes by itself, scaling in the choke, or hydrate in the production line. Its simulated and hand-drawn faults are not used. It is not spacecraft data.
+- **Halves:** wells sorted by their most frequent kind and then by number, and dealt out in turn. Only file names were used for that. Practice: 20 wells, 346
+  faults. Test: 19 wells, 179 faults, none opened.
+- **Faults that count:** at least 10 minutes labelled normal before the fault in the same recording, and at least 3 minutes of fault. In practice
+  that leaves 40 of 346: severe slugging and flow instability always begin before the recording does.
+
+**Why wells must differ:** 30 of the 39 wells only ever had one kind of fault, so a match at the same well says nothing. Every fault is compared
+only with faults at *other* wells.
+
+**Method, frozen in practice:**
+- One-minute means. Per channel, the largest distance during the fault from the median of the normal part, in its SDs (at least 0.1% of the median), as
+  log10(1 + distance), with its direction. A channel that the well does not have counts as 0.
+- Likeness as in EXP-036: per channel the smaller value over the larger if both went the same way, summed over all channels.
+- The kind of the most similar fault is the answer. A likeness of 0.4 or more is a close match.
+
+`pilot rank`'s own channel scores need days of history and these recordings have hours, so the scores are simpler here; the likeness is the shipped one.
+
+**Test, once:** every fault that counts at the 19 test wells, compared with all faults that count at other wells of both halves. A fault is *answerable* if
+its kind occurs at another well. Compared with:
+- the most frequent kind at the other wells (counted once per well);
+- the fault at another well with the most similar set of channels, because which channels a well has may give the kind away;
+- the fault at another well that lasted most nearly as long, because the kinds differ a lot in length.
+
+**Measure:** the share of right answers, averaged within each well and kind first, so that a well with many faults of one kind counts once. 95% CI: 10,000 resamples of
+wells, seed 40.
+
+**Pass (both):**
+1. share right minus the best of the three simple answers: CI above 0;
+2. close matches: at least 70% have the right kind (one without an example elsewhere counts as wrong), and at least 30% of the faults that count have one.
+
+**In practice** (17 well-kind pairs, 5 kinds): right 0.88; same channels 0.41, same length 0.29; close matches 18 of 18 right, for 18 of 40
+faults. 24 versions were compared to choose this one, so the test should come out lower.
+
+**Said in advance:**
+- The number of faults that count in the test half is unknown until it is opened; with about 15 to 20 pairs the interval will be wide.
+- Other wells' faults may be later in time: this asks whether kinds look alike between machines, not whether the example was known by then.
+- Engineers named the kinds partly from the same channels, so this measures agreement with their judgement.
+- A pass would support offering a team its other satellites' events. It would not show that it works between satellites.
+
+**FREEZE RECORD, 2026-12-22 (before any recording of a test well was opened):** `src/chronoscope/spacecraft/oil_wells.py`. With the shipped likeness, which
+also counts what moved in opposite directions, practice gives: right 0.88 over 17 pairs (31 of 35 faults), same channels 0.41, same
+length 0.29, most frequent kind 0; a gain of 0.47 (CI 0.13 to 0.72); close matches 16 of 16 right, for 16 of 40 faults.
+
+**RESULTS, 19 test wells (run once, 2026-12-22): FAIL.** 64 faults count, at 15 wells; all have an example at another well. 17 well-kind pairs.
+
+| | Right, each well and kind equal | Right, every fault equal |
+|---|---|---|
+| **Most similar fault at another well** | **0.81** | **50 of 64** |
+| Well with the most similar set of channels | 0.65 | 32 of 64 |
+| Most frequent kind | 0.24 | 4 of 64 |
+| Fault of the most similar length | 0.22 | 16 of 64 |
+
+1. Lead over the best simple answer: 0.16, CI -0.01 to 0.35. **Fail**, by a hair.
+2. Close matches: 47 of 57 right (82%), for 57 of 64 faults (89%). **Pass.**
+
+By kind: right at every well for both kinds of hydrate (7 pairs) and for the safety valve closure (3), 0.93 for scaling (3). Rapid loss of productivity was
+right at one well of two and confused with a sudden rise of water; that rise (1) and the quick choke restriction (1) were missed.
+
+**Looked at afterwards (no effect on the verdict; all wells are used up now):**
+- Which channels a well has gives much away here, because wells of one time and field share both their sensors and their troubles. If only wells
+  with clearly different channels may answer (less than 70% in common), the fingerprint is right for 0.69 and the channel set for 0.29. So the
+  fingerprint does carry something of its own.
+- Channels that only one of the two wells has matter: comparing only the shared ones gives 0.48.
+- The wrong answers came with likenesses of up to 0.57, so between machines a close match is not as safe as at the same machine.
+
+**What it means:**
+- Promising, not proven: faults of one kind do look alike at different machines, but this test cannot rule out that knowing the sensors is nearly as good.
+- Nothing changes in the product: "Seen before?" keeps to a satellite's own events.
+- A better test needs machines with the same sensors and different troubles, such as satellites of one series.
+
+---
+
 ## EXP-039: The live alert and the report as shipped, tested once on real heating stations (PreDist)
 
 **Date:** 2026-12-22
