@@ -4,10 +4,10 @@ For whoever keeps ChronoScope running for a team: start it so that it comes back
 bring it back after a failure, upgrade it. First get a mapping file that passes `pilot try`
 ([PILOT_QUICKSTART.md](PILOT_QUICKSTART.md), steps 1 to 4).
 
-> **Tested:** every change runs both setups below on a fresh Linux machine: start, restart after the process is
-> killed, back up while it runs, lose the store, restore, go on. That uses invented data, not a team's own servers.
-> There is no ready service setup for Windows or macOS; the commands themselves, `pilot backup` and
-> `pilot restore` included, are tested there.
+> **Tested:** every change runs the three setups below on fresh machines (Linux for the first two, Windows Server for
+> the third): start, restart after the process is killed, back up while it runs, lose the store, restore, go on. That
+> uses invented data, not a team's own servers. A restart of the whole computer is not part of the test. There is no
+> ready setup for macOS; the commands themselves are tested there.
 
 One satellite = one mapping file, one store, one `pilot watch`. ChronoScope only reads from your ground system, so
 stopping it never affects operations. Its alerts are not validated: keep your own alarms.
@@ -58,14 +58,46 @@ Replace `COMMIT` with the commit you tested, not `main`, so that a reinstall giv
 `CHRONOSCOPE_INTERVAL`, `CHRONOSCOPE_KEEP_BACKUPS` and, with several satellites, a `CHRONOSCOPE_PORT` for each.
 The services can read files under `/home` only where the `chronoscope` user may.
 
+## Windows
+
+You need Python 3.11 or newer, installed **for all users**. In PowerShell opened as administrator, from a copy of this
+repository (the commit you tested):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File deploy\windows\install.ps1 -Name mysat -Config C:\work\mysat.yaml
+```
+
+It installs ChronoScope into `C:\ProgramData\ChronoScope` and makes three scheduled tasks, in Task Scheduler under
+`ChronoScope`: live mode and the web page start with Windows, without anyone signed in, and start again within about a
+minute when they end; a backup runs every night at 02:30. At the end it says whether live mode runs, and where the web
+page, its token and the log are.
+
+- **Settings:** `-Interval`, `-Port` (another one for each satellite), `-Keep`, `-BackupAt`, `-BackupDir` (best on another
+  disk). Give the same ones again when you update.
+- **Passwords and tokens:** `C:\ProgramData\ChronoScope\config\mysat.env`. The mapping file is copied beside it, so change
+  the copy, and use full paths in it. Only administrators can open the folder.
+- **Your telemetry files:** the tasks run as LOCAL SERVICE, an account with few rights. It must be allowed to read them, and
+  it cannot reach most network shares.
+- **Stop and start:**
+
+  ```powershell
+  Get-ScheduledTask -TaskPath \ChronoScope\ -TaskName mysat-watch, mysat-listen | Disable-ScheduledTask | Stop-ScheduledTask
+  Get-ScheduledTask -TaskPath \ChronoScope\ -TaskName mysat-watch, mysat-listen | Enable-ScheduledTask | Start-ScheduledTask
+  ```
+
+  Only stopping is not enough: a task that is not disabled starts again within a minute. Stopping ends the program at
+  once, so `pilot status` then says late, not stopped. The store is built to survive that.
+- **Remove:** `deploy\windows\uninstall.ps1 -Name mysat` removes the tasks and keeps the data.
+
 ## Watch the watcher
 
 - `chronoscope pilot status --store STORE --max-data-age 3h` exits with 0 only when live mode runs and data are fresh;
   `GET /health?max_data_age=3h` (with a token) answers 200 or 503. Point your monitoring at one of them.
-- Both setups restart a process that **ended**. One that hangs is not restarted: it shows as late, or as unhealthy
+- All three setups restart a process that **ended**. One that hangs is not restarted: it shows as late, or as unhealthy
   in Docker, after an hour in one round.
 - Watch the free disk space. The store grows for as long as it runs; nothing is deleted from it automatically.
-- A backup that failed: `systemctl --failed`, or the last lines of `backup.log`.
+- A backup that failed: `systemctl --failed`, or the last lines of `backup.log`
+  (Windows: `logs\mysat-backup.log`).
 
 ## Back up
 
@@ -102,6 +134,16 @@ docker compose run --rm --no-deps -v "$PWD/backups:/backups:ro" watch pilot rest
 docker compose up -d
 ```
 
+On Windows, as administrator: stop the tasks as above, then
+
+```powershell
+cd C:\ProgramData\ChronoScope
+Move-Item stores\mysat stores\mysat.broken
+app\Scripts\chronoscope.exe pilot restore backups\mysat-TIME.zip --store stores\mysat
+```
+
+and start them again.
+
 `pilot restore` checks every file and never writes into a folder that is not empty. What arrived after the backup:
 
 | Source | After a restore |
@@ -124,5 +166,6 @@ still waiting when the backup was made can be sent a second time.
    `--force-reinstall --no-deps` after `install`: the first brings new dependencies, the second ChronoScope itself, which
    pip otherwise leaves as it was, without an error. `/opt/chronoscope/bin/pip freeze | grep chronoscope` shows the
    installed commit. Then `sudo systemctl restart chronoscope-watch@mysat chronoscope-listen@mysat`. With Docker, check out
-   the new commit and run `docker compose up -d --build`.
+   the new commit and run `docker compose up -d --build`. On Windows, run the new copy's `install.ps1` again, without
+   `-Config`.
 4. To go back: install the old commit the same way and restore the backup from step 1.
