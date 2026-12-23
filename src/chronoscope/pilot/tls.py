@@ -84,6 +84,15 @@ def context(s: dict, where: str = "source") -> ssl.SSLContext:
     return ctx
 
 
+def _validity(cert: Path) -> tuple[int, int] | None:
+    """From when until when the file's first certificate is valid, or None if this Python cannot say."""
+    try:
+        c = ssl._ssl._test_decode_cert(str(cert))  # the only reader in the standard library; it needs no trusted authority
+        return ssl.cert_time_to_seconds(c["notBefore"]), ssl.cert_time_to_seconds(c["notAfter"])
+    except (AttributeError, KeyError, ValueError, OSError):
+        return None
+
+
 class Server:
     """
     The TLS context of ``pilot listen``, from a certificate (PEM, with the certificates between it and the authority) and its key.
@@ -94,6 +103,7 @@ class Server:
 
     def __init__(self, cert: str | Path, key: str | Path, password: str | None = None, name: str = "--tls"):
         self.cert, self.key, self.password, self.name = Path(cert), Path(key), password, name
+        self.valid: tuple[int, int] | None = None  # from and until, seconds since 1970, of the certificate in use
         self.seen = self._stamp()
         self.now = self._make()
         self.context = self._make()  # the one that the web server holds: it passes each connection on to ``now``
@@ -126,6 +136,7 @@ class Server:
             why = "the key does not belong to the certificate" if "KEY_VALUES_MISMATCH" in str(e) else (
                 f"{_short(e)}; both must be PEM files, readable by this account" + (", and the passphrase right" if self.password else ""))
             raise PilotError(f"{self.name}: cannot use {self.cert} with {self.key}: {why}") from None
+        self.valid = _validity(self.cert)
         return ctx
 
     def refresh(self) -> str | None:

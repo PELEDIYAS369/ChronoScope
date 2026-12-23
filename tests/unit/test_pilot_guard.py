@@ -31,6 +31,17 @@ def posted(monkeypatch):
     return p
 
 
+class Disk:
+    total, free = 100e9, 50e9
+
+
+@pytest.fixture(autouse=True)
+def disk(monkeypatch):
+    d = Disk()
+    monkeypatch.setattr(g.shutil, "disk_usage", lambda path: d)
+    return d
+
+
 @pytest.fixture
 def setup(tmp_path, clock, posted):
     _config(tmp_path, "[answers, problems]")
@@ -144,7 +155,7 @@ def test_the_mapping_file_may_change_or_break(tmp_path, clock, posted, setup):
     assert "nobody is told" in said[-1]
 
 
-@pytest.mark.parametrize("content", ["{", "[]", '{"since": 3}', '{"since": "x", "told": "y"}'])
+@pytest.mark.parametrize("content", ["{", "[]", '{"watch": 3}', '{"watch": {"since": "x", "told": "y"}}'])
 def test_a_damaged_note_does_not_silence_it(clock, posted, setup, content):
     st, _, guard = setup
     (st.root / g.FILE).write_text(content)
@@ -188,3 +199,135 @@ def test_listen_starts_it_with_a_mapping_file(setup, monkeypatch):
 
     monkeypatch.setattr(uvicorn, "Server", Server)
     al.listen(st, "127.0.0.1", 1, config_file=guard.path)
+
+
+def _healthy(clock, guard, beat, n):
+    _minutes(clock, guard, n, lambda: _round(beat))
+
+
+def test_a_nearly_full_disk(clock, posted, setup, disk):
+    _, beat, guard = setup
+    disk.free = 4.9e9
+    _healthy(clock, guard, beat, 5)
+    m, = _sent(posted)
+    assert m["status"] == "problem" and "4.9 GB of 100 GB" in m["summary"]
+    disk.free = 5.1e9  # just above the mark is not over yet
+    _healthy(clock, guard, beat, 5)
+    assert len(posted.calls) == 1
+    disk.free = 30e9
+    _healthy(clock, guard, beat, 5)
+    assert [x["status"] for x in _sent(posted)] == ["problem", "solved"]
+
+
+def test_a_large_disk_is_not_nearly_full_at_five_percent(clock, posted, setup, disk):
+    _, beat, guard = setup
+    disk.total, disk.free = 10e12, 100e9
+    _healthy(clock, guard, beat, 3)
+    assert posted.calls == []
+
+
+def test_a_full_disk_is_still_told_and_only_once(clock, posted, setup, disk, monkeypatch):
+    _, beat, guard = setup
+    disk.free = 0
+
+    def full(*_):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(g, "write_json", full)
+    monkeypatch.setattr(notify, "write_json", full)
+    _healthy(clock, guard, beat, 5)
+    m, = _sent(posted)
+    assert "nearly full" in m["summary"]
+
+
+def test_what_waits_is_not_sent_again_and_again_on_a_full_disk(clock, posted, setup, monkeypatch):
+    st, _, guard = setup
+    guard.look()
+    notify.enqueue(st, guard.cfg.notify, notify.test_answer("Sat"))
+
+    def full(*_):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(notify, "write_json", full)
+    for _ in range(3):
+        with pytest.raises(OSError):
+            notify.deliver(st, guard.cfg.notify)
+    assert posted.calls == []
+
+
+def test_backups_that_stopped_working(tmp_path, clock, posted, setup):
+    st, beat, _ = setup
+    folder = tmp_path / "backups"
+    folder.mkdir()
+    guard = g.Guard(st, tmp_path / "map.yaml", print, folder)
+
+    def made(name="sat"):
+        (folder / f"{name}-{clock():%Y%m%dT%H%M%S%f}Z.zip").touch()
+
+    made()
+    clock.on(hours=49)
+    _healthy(clock, guard, beat, 3)
+    assert posted.calls == []
+    clock.on(hours=2)
+    made("other")  # of another satellite
+    _healthy(clock, guard, beat, 3)
+    m, = _sent(posted)
+    assert m["status"] == "problem" and "the newest is 2 d 3 h old" in m["summary"]
+    made()
+    _healthy(clock, guard, beat, 3)
+    assert [x["status"] for x in _sent(posted)] == ["problem", "solved"]
+
+
+@pytest.mark.parametrize("exists", [True, False])
+def test_backups_that_never_worked(tmp_path, clock, posted, setup, exists):
+    st, beat, _ = setup
+    folder = tmp_path / "backups"
+    if exists:
+        folder.mkdir()
+    guard = g.Guard(st, tmp_path / "map.yaml", print, folder)
+    _healthy(clock, guard, beat, 3)
+    assert posted.calls == []  # a new setup has none until the first night
+    clock.on(hours=51)
+    _healthy(clock, guard, beat, 3)
+    m, = _sent(posted)
+    assert ("there is none" if exists else "cannot be read") in m["summary"]
+
+
+def test_the_name_of_a_real_backup_is_understood(tmp_path, clock, posted, setup, monkeypatch, disk):
+    from src.chronoscope.pilot import backup as b
+
+    st, _, _ = setup
+    st.save()
+    disk.free = 50_000_000_000
+    monkeypatch.setattr(b, "now", clock)
+    b.backup(st.root, tmp_path / "backups")
+    guard = g.Guard(st, tmp_path / "map.yaml", print, tmp_path / "backups")
+    assert guard._backup(clock()).over
+
+
+def _tls(**valid):
+    return type("Tls", (), {"cert": "page.pem", "valid": tuple(int(t.timestamp()) for t in valid.values())})()
+
+
+def test_a_certificate_that_expires(clock, posted, setup):
+    st, beat, _ = setup
+    day = pd.Timedelta(days=1)
+    tls = _tls(start=clock() - 350 * day, end=clock() + 15 * day)
+    guard = g.Guard(st, setup[2].path, print, tls=tls)
+    _healthy(clock, guard, beat, 3)
+    assert posted.calls == []
+    clock.on(days=2)
+    _healthy(clock, guard, beat, 3)
+    m, = _sent(posted)
+    assert "expires on 2026-04-15" in m["summary"] and "page.pem" in m["summary"]
+    tls.valid = _tls(start=clock(), end=clock() + 365 * day).valid
+    _healthy(clock, guard, beat, 3)
+    assert [x["status"] for x in _sent(posted)] == ["problem", "solved"]
+
+
+def test_a_certificate_made_for_a_week_is_not_always_expiring(clock, posted, setup):
+    st, beat, _ = setup
+    day = pd.Timedelta(days=1)
+    guard = g.Guard(st, setup[2].path, print, tls=_tls(start=clock(), end=clock() + 7 * day))
+    _healthy(clock, guard, beat, 3)
+    assert posted.calls == []
