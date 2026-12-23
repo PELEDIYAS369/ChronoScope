@@ -14,7 +14,8 @@ Format: most recent experiments at the top. Number them sequentially
 ## EXP-052: Problems that came back over days, seen as a whole: what should each sensor read, given all the others?
 
 **Date:** 2026-12-23
-**Status:** PLANNED. Plan and code are pushed before the measurements of the test farm are opened.
+**Status:** COMPLETE: FAIL. The named part was among the first three channels for 9 of 31 problems; 16 were needed. `pilot rank` on the last day also gets 9, and about 6 come up on healthy stretches. Plan and code were pushed (f1b03ba)
+before the measurements of the test farm were opened; run once. Nothing changes in the product.
 
 **Why:** `pilot rank` looks at the first day of a long event only, and that pointed at the failed part in 1 of 24 slow failures (EXP-051). The scoreboard asks for an order that is right for at least half, and for at least 3 more than
 `pilot rank` on the last day, on failures not used yet.
@@ -55,6 +56,27 @@ event, in standard deviations of the same in the history. It needs no setting. A
 - A pass is unlikely. On Kelmarsh, the farm with the same kind of turbine, it is right for 3 of 11. Most problems there are wind sensors that fail for minutes, which 10-minute averages hide.
 - The stop messages come from the turbine's own controller. It reads some of the same sensors, so this is not an independent finding of the cause, and a message can name the part that noticed and not the part that broke.
 - The 41 problems are 21 pairs of a turbine and a part: several are the same fault that came back later, so they are not independent, and the two probabilities are too small by an unknown amount.
+
+**Result, Penmanshiel, run once.** 31 of the 41 problems, on 9 turbines, had enough samples (17 wind sensor, 8 gear, 6 pitch), 93 healthy stretches:
+
+| Score | Right, of 31 | First channel | that many by a random order | Expected from healthy stretches | as many, if it were like them |
+|---|---|---|---|---|---|
+| **Given the others** | **9** | 5 | 41% | 6.4 | 16% |
+| Mean of the whole event | 2 | 2 | 99.9% | 4.0 | 93% |
+| The same, load allowed for | 3 | 0 | 99.5% | 5.9 | 95% |
+| `pilot rank`, first day | 3 | 1 | 99.5% | 5.7 | 95% |
+| `pilot rank`, last day | 9 | 5 | 41% | 6.4 | 16% |
+| Largest z-score | 2 | 1 | 99.9% | 8.5 | 99.9% |
+
+None of the four marks is met: FAIL. By part, given the others: gear 3 of 8, pitch 2 of 6, wind sensor 4 of 17. No score is better than chance here.
+
+**Checked afterwards (a later look on opened data, not the test):** do the sensors of the named part show anything in the last running hour before a stop? 254 of the 443 stops have such an hour. In 110 of them one of these sensors was
+further from what the others say than in 99% of ordinary hours. In 19 of the 31 problems this was so before no stop at all. In the 12 others the named part still came first three only 3 times, so the order is weak there too.
+
+**What it means:** most of these troubles last for minutes (half of the stops are over within 2) and the turbine runs normally in between. An average of 10 minutes hides them, and an average of days hides them more. The 15 of 24 on the farms of EXP-051 were for failures that
+grow; they are used data and stay a sign, not a result. The two kinds of long trouble need different answers: growing ones a comparison of the whole time, returning ones a comparison of the moments of trouble with the time between them.
+
+**Next to try, on a farm not used yet:** put the channels in order by what is unusual at *every* return of a problem and not between the returns. These two farms are now for practice only.
 
 **Code:** `src/chronoscope/spacecraft/long_events.py`.
 

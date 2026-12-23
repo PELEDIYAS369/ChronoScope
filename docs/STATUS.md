@@ -33,6 +33,8 @@ Read this first in every session. Update it at the end. The detailed record is i
   (`channels.operating`, DEC-049). One engine, faults made on purpose.
 - **Failures that build up over weeks (EXP-051), failed narrowly:** on 24 real wind turbine failures the failed part was among the first three for 11, 12 were needed. `pilot rank` got 1, since it looks at the first day of a long
   event only; on the last day it gets 10. The report now warns about that, and the guide says what to mark.
+- **Trouble that comes back over days (EXP-052), failed:** on 31 problems of a wind farm not used before, the named part was among the first three for 9, no better than chance; 16 were needed. Most of these troubles last for minutes and
+  10-minute averages hide them. Nothing changed in the product. Next idea: compare the moments of trouble with the time between them.
 - **Real data as they arrive (EXP-048), delay passed:** two NOAA satellites followed live for 40 minutes, 114 channels. Samples were 2 to 5 minutes old on arrival (5-minute channels up to 9), reports followed their
   data after 9 to 12 seconds, no sample was lost. Whether the ranking finds real solar flares is counted until 2026-12-30. Late data no longer repeat a message (DEC-050).
 - **"Seen before?" (EXP-036, DEC-044), passed on one satellite's own past events:** the most similar one had the same main cause for 47 of 52 (Mission 1) and
@@ -96,7 +98,7 @@ Read this first in every session. Update it at the end. The detailed record is i
 
 Live detection stays research (DEC-020, DEC-032): do not promise it. Used up for detection: ESA Missions
 1, 2 and 3, SMAP, MSL, CATS, SMD, QAPPD, RCF-Power, PSM, SKAB, CARE to Compare, PreDist, MetroPT2 and EIRSAT-1. Used up for ranking: also CARE to Compare, HAI 20.07, 21.03 and 22.04;
-for causes: also 3W. HAI 23.05 and the marine engine set are used up for ranking too.
+for causes: also 3W. HAI 23.05, the marine engine set and the wind farms Kelmarsh and Penmanshiel are used up for ranking too.
 
 ## Next
 
