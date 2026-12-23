@@ -266,6 +266,16 @@ def grafana():
     answer_loop(api, login, token)
 
 
+def an_alert(satellite):
+    """A live alert as 'pilot watch' queues it for the targets with send: [limits] (notices.py)."""
+    from src.chronoscope.pilot import notices
+    st = Store(TMP / f"alert-{satellite}", create=True)
+    st.meta["name"] = satellite
+    t = so.now()
+    return notices._message(st, "alert", t, t, "1 channel outside what your team allows.", notices.OWN_LIMIT, alerts=[
+        {"time": notices._z(t), "channel": "bus_volt", "message": "5.1 is outside your limits (6 to 9)", "own_limit": True}])
+
+
 def answer_loop(api, login, token):
     """Alarm to answer, end to end: Grafana alert -> pilot listen -> pilot watch -> webhook + Grafana annotation."""
     import http.server
@@ -343,6 +353,12 @@ def answer_loop(api, login, token):
                                           timeout=10).json(), 30)
         say("test annotation:", notes[0]["tags"], notes[0]["text"][:200])
         assert notes[0]["text"].startswith("ChronoScope test") and "chronoscope" in notes[0]["tags"]
+        from src.chronoscope.pilot import notify as nt
+        nt.send_grafana({"type": "grafana", "url": api, "token_env": "GRAFANA_TOKEN"}, an_alert("LoopSat"), requests.Session())
+        notes = wait(lambda: requests.get(f"{api}/api/annotations", params={"tags": "alert"}, auth=login,
+                                          timeout=10).json(), 30)
+        say("alert annotation:", notes[0]["text"][:200])
+        assert "LoopSat: bus_volt" in notes[0]["text"] and "5.1 is outside your limits" in notes[0]["text"]
     finally:
         listener.terminate()
         watcher.terminate()
@@ -415,6 +431,12 @@ def yamcs(login=False):
                          if e["message"].startswith("ChronoScope test")], 60)
     say("test event:", json.dumps(test[0])[:400])
     assert test[0]["severity"] == "INFO", test[0]
+    nt.send_yamcs({"type": "yamcs", "url": base, "instance": inst, **creds}, an_alert("Live"), requests.Session())
+    alert = wait(lambda: [e for e in requests.get(f"{base}/api/archive/{inst}/events", params={"source": "ChronoScope"},
+                                                  auth=admin, timeout=10).json().get("events", [])
+                          if e["message"].startswith("ChronoScope limit alert")], 60)
+    say("alert event:", json.dumps(alert[0])[:400])
+    assert "bus_volt" in alert[0]["message"] and alert[0]["severity"] == "WARNING"
     if login:
         one = {**src, "parameters": names[:1]}
         refused(lambda: list(so.fetch_yamcs({k: v for k, v in one.items() if k not in creds}, start, so.now())),
@@ -724,6 +746,17 @@ def email():
     say("answer:", full["Subject"], [a["FileName"] for a in full["Attachments"]], full["Username"])
     assert "volt" in full["Subject"] and "mode" in full["Subject"] and nt.CAVEAT in full["Text"]
     assert [a["FileName"] for a in full["Attachments"]] == [page.name]
+    # a live alert, from a sample outside the team's limits to the mailbox
+    more = json.loads(path.read_text())
+    more["channels"], more["notify"] = {"limits": {"volt": [-1000, 1000]}}, [{**target, "send": ["limits", "problems"]}]
+    last = pd.Timestamp(st.last_time()) + pd.Timedelta(minutes=1)
+    pd.DataFrame([[str(last), 5000.0, None, None]], columns=["time", "volt", "temp", "mode"]).to_csv(d / "late.csv", index=False)
+    more["source"]["path"] = "*.csv"
+    path.write_text(json.dumps(more))
+    assert main(["watch", "--store", str(d / "s"), "--config", str(path), "--cycles", "1"]) == 0
+    m = wait(lambda: [x for x in inbox() if "limit alert" in x["Subject"]], 30)[0]
+    say("alert:", m["Subject"])
+    assert m["Subject"] == "ChronoScope limit alert: MailSat: volt" and m["Attachments"] == 0
     # refusals, explained
     test = nt.test_answer("MailSat")
     refused(lambda: nt.send_email({k: v for k, v in target.items() if k != "ca_file"}, test),

@@ -73,12 +73,20 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--cycles", type=int, help="Stop after this many rounds.")
     s.add_argument("--out", type=Path, help="Folder for reports (default: STORE/reports).")
     s = add("listen", "Receive Grafana alerts, so that a running watch writes a report for each.")
-    s.add_argument("--host", default="127.0.0.1", help="Address to listen on (default: this computer only).")
+    s.add_argument("--host", help="Address to listen on (default: CHRONOSCOPE_HOST, else 127.0.0.1, this computer only; 0.0.0.0: others too).")
+    s.add_argument("--tls-cert", help="Your certificate for https (PEM, with any intermediate ones; default: CHRONOSCOPE_TLS_CERT).")
+    s.add_argument("--tls-key", help="Its key (PEM; default: CHRONOSCOPE_TLS_KEY; a passphrase goes in CHRONOSCOPE_TLS_KEY_PASSWORD).")
     s.add_argument("--port", type=int, default=8787)
     s.add_argument("--fleet", type=Path, help="A fleet.json from 'pilot fleet', served at GET /fleet.")
     s.add_argument("--open", action="store_true", help="Open the web page in this computer's browser.")
     s.add_argument("--allow-origin", action="append", default=[],
                    help="Address of a browser console (e.g. OpenMCT) allowed to read the answers. Repeatable.")
+    s = add("people", "Give each person their own token for the web page of 'pilot listen', or take one back. Without an option: "
+                      "list them.")
+    s = s.add_mutually_exclusive_group()
+    s.add_argument("--add", metavar="NAME", help="Make a token for this person. It is shown once.")
+    s.add_argument("--add-read-only", metavar="NAME", help="The same, but it can only look: no marking, no packages.")
+    s.add_argument("--remove", metavar="NAME", help="Take the person's token back. Works at once.")
     s = add("rehearse", "Run the unusual-change alert over your own history: how often would it have gone off, and on which known events?")
     s.add_argument("--json", type=Path, help="Also write the figures to this file.")
     s = add("blind", "Fair test, step 1: rank a list of past anomalies once and seal the answers.")
@@ -318,6 +326,7 @@ def _run(args: argparse.Namespace) -> int | None:
         got = restore(args.backup, args.store)
         print(f"restored {got['store']}: {got['channels']} channels, newest sample {got['newest_sample']} UTC, "
               f"backup made {got['made']}")
+        print("People's own tokens are not in backups: give them new ones with 'pilot people'.")
         print("Files and databases: the next 'pilot watch' reads what came after by itself. Kafka: first set the group "
               "back to the time of the backup; MQTT: what came after is lost (docs/OPERATIONS.md).")
         return
@@ -385,15 +394,33 @@ def _run(args: argparse.Namespace) -> int | None:
         print(json.dumps(st, indent=1) if args.json else describe(st))
         return 0 if st["ok"] else 1
     elif args.cmd == "listen":
-        from src.chronoscope.pilot.alarms import listen
+        import os
 
-        print(f"Web page: http://{args.host}:{args.port}/  (sign in with your CHRONOSCOPE_HOOK_TOKEN)\n"
-              f"Grafana webhook: http://{args.host}:{args.port}/grafana. Ctrl-C stops.")
+        from src.chronoscope.pilot.alarms import listen, server_tls
+
+        tls, host = server_tls(args.tls_cert, args.tls_key), args.host or os.environ.get("CHRONOSCOPE_HOST") or "127.0.0.1"
+        http = "https" if tls else "http"
+        print(f"Web page: {http}://{host}:{args.port}/  (sign in with your own token from 'pilot people', or CHRONOSCOPE_HOOK_TOKEN)\n"
+              f"Grafana webhook: {http}://{host}:{args.port}/grafana. Ctrl-C stops.")
         if args.open:
             import webbrowser
 
-            threading.Timer(1.5, webbrowser.open, [f"http://127.0.0.1:{args.port}/"]).start()
-        listen(store, args.host, args.port, args.fleet, args.allow_origin)
+            threading.Timer(1.5, webbrowser.open, [f"{http}://{'localhost' if tls else '127.0.0.1'}:{args.port}/"]).start()
+        listen(store, host, args.port, args.fleet, args.allow_origin, tls)
+    elif args.cmd == "people":
+        from src.chronoscope.pilot import people as pp
+
+        name = args.add or args.add_read_only
+        if name is not None:
+            token = pp.add(store.root, name, read_only=args.add is None)
+            print(f"token for {' '.join(name.split())}: {token}\nIt is not shown again. Hand it over privately; it is typed into the "
+                  "web page of 'pilot listen'.")
+        elif args.remove is not None:
+            print(f"{pp.remove(store.root, args.remove)} can no longer sign in. The other tokens are unchanged.")
+        else:
+            for p in pp.people(store.root):
+                print(f"{p.name:<30} {'read-only' if p.read_only else 'full':<10} since {p.added[:10]}")
+            print("The tokens in CHRONOSCOPE_HOOK_TOKEN and CHRONOSCOPE_READ_TOKEN also work.")
     elif args.cmd == "storm":
         from src.chronoscope.pilot.storm import storm_check
         from src.chronoscope.spacecraft.satnogs import load_kp

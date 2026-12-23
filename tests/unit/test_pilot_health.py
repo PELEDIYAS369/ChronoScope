@@ -157,7 +157,7 @@ def test_a_note_that_cannot_be_written_does_not_stop_the_watch(sat, monkeypatch)
 
 def test_a_note_held_open_by_a_reader_is_written_on_a_second_try(beat, monkeypatch):
     hb, clock, st = beat
-    real, tries, log = h.write_json, [], []
+    real, tries, log = os.replace, [], []
 
     def busy_once(*a, **k):  # what Windows does while 'pilot status' reads the file
         tries.append(1)
@@ -165,7 +165,7 @@ def test_a_note_held_open_by_a_reader_is_written_on_a_second_try(beat, monkeypat
             raise PermissionError(13, "Access is denied")
         return real(*a, **k)
 
-    monkeypatch.setattr(h, "write_json", busy_once)
+    monkeypatch.setattr(os, "replace", busy_once)
     hb.log = log.append
     hb.start()
     assert len(tries) == 2 and log == [] and h.status(st.root)["in_round"]

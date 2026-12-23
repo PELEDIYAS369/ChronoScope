@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import json
 import math
-import os
 from collections import Counter
 from dataclasses import dataclass, field
 from html import escape
@@ -27,6 +26,7 @@ import pandas as pd
 from src.chronoscope.pilot.config import PilotError, utc
 from src.chronoscope.pilot.ranking import RankResult, rank
 from src.chronoscope.pilot.report import SHORT_LIMITS
+from src.chronoscope.pilot.state import replace
 from src.chronoscope.pilot.store import Store
 
 RECENT = pd.Timedelta(hours=1)
@@ -245,5 +245,5 @@ def write(f: Fleet, folder: str | Path) -> tuple[Path, Path]:
     for path, text in ((page, html(f)), (data, json.dumps(f.to_dict(), indent=1))):
         tmp = path.with_suffix(".tmp")
         tmp.write_text(text, encoding="utf-8")
-        os.replace(tmp, path)  # a reader (GET /fleet) never sees half a file
+        replace(tmp, path)  # a reader (GET /fleet) never sees half a file
     return page, data

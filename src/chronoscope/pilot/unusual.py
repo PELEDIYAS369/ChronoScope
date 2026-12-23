@@ -23,6 +23,7 @@ import numpy as np
 import pandas as pd
 
 from src.chronoscope.pilot.harmless import SECOND, marks
+from src.chronoscope.pilot.state import replace
 from src.chronoscope.spacecraft.change_alert import ChangeAlert
 from src.chronoscope.spacecraft.range_alert import GUARD, NEVER, SMOOTH
 
@@ -101,7 +102,7 @@ class Channel:
         tmp = path.with_name(path.stem + ".tmp.npz")
         np.savez(tmp, until=self.until, quiet=self.quiet, history=self.history, known=self.known,
                  alerts=self.alerts, harmless=self.harmless, **self.rule.state())
-        tmp.replace(path)
+        replace(tmp, path)
 
     @classmethod
     def load(cls, path: Path) -> "Channel | None":

@@ -1,5 +1,6 @@
 # Web page and alarm receiver: systemctl enable --now chronoscope-listen@mysat
 # mysat.env must set CHRONOSCOPE_HOOK_TOKEN; with several satellites, also a CHRONOSCOPE_PORT for each.
+# For other computers: CHRONOSCOPE_HOST=0.0.0.0, CHRONOSCOPE_TLS_CERT and CHRONOSCOPE_TLS_KEY (docs/OPERATIONS.md).
 [Unit]
 Description=ChronoScope web page (%i)
 After=chronoscope-watch@%i.service

@@ -10,7 +10,7 @@ meta.json. The small files beside it (marks, answers, alerts, reports) are copie
 the disk and then renamed; older backups are deleted only after that. ``backup.json`` in the zip lists every
 file with its SHA-256, and a restore checks each one. The hashes show damage, not who made the file.
 
-Not in the backup: the mapping file, the passwords, the source's own data, and reports written outside the store.
+Not in the backup: the mapping file, the passwords, the tokens of people (people.py says why), the source's own data, and reports written outside the store.
 """
 
 from __future__ import annotations
@@ -27,14 +27,16 @@ from pathlib import Path, PurePosixPath
 
 from src.chronoscope.pilot.config import PilotError
 from src.chronoscope.pilot.health import STATUS_FILE
+from src.chronoscope.pilot.people import PEOPLE_FILE
 from src.chronoscope.pilot.sources import now
+from src.chronoscope.pilot.state import when_free
 from src.chronoscope.pilot.store import LOCK_FILE, Store
 
 MANIFEST = "backup.json"
 FORMAT = 1
 MAX_PASSES = 20  # each pass copies only what the watch replaced during the one before
 SPARE = 50_000_000  # bytes to leave free on the disk
-_SKIP = {"meta.json", LOCK_FILE, STATUS_FILE}  # meta.json is added last; the other two are about the running watch
+_SKIP = {"meta.json", LOCK_FILE, STATUS_FILE, PEOPLE_FILE}  # meta.json is added last; the next two are about the running watch
 _CHUNK = re.compile(r"^c\d{5,}/\d{6,}\.(parquet|tmp)$")
 
 
@@ -77,7 +79,7 @@ def _add(z: zipfile.ZipFile, path: Path, name: str, files: dict) -> bool:
 def _fill(z: zipfile.ZipFile, root: Path) -> dict:
     files: dict[str, dict] = {}
     for _ in range(MAX_PASSES):
-        raw = (root / "meta.json").read_bytes()
+        raw = when_free((root / "meta.json").read_bytes)
         meta = json.loads(raw)
         chunks = _listed(meta)
         # a list, not all(...): a missing file must not keep the others from being copied in this pass

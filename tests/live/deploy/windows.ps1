@@ -54,6 +54,18 @@ try {
 
     Install   # an update, without -Config
     Wait-Until 'an update keeps the token and the data' { Test-Page }
+
+    $cert, $key = "$root\config\server.pem", "$root\config\server.key"
+    & $python -m pip install --quiet cryptography
+    Push-Location $repo; & $python -m tests.certs "$env:TEMP\certs" | Out-Null; Pop-Location
+    Copy-Item "$env:TEMP\certs\server.pem", "$env:TEMP\certs\server.key" "$root\config\"
+    Add-Content "$root\config\demosat.env" -Encoding ASCII -Value "CHRONOSCOPE_TLS_CERT=$cert", "CHRONOSCOPE_TLS_KEY=$key"
+    $listen = Get-ScheduledTask -TaskPath $folder -TaskName demosat-listen
+    $listen | Stop-ScheduledTask; $listen | Start-ScheduledTask
+    $ask = "import ssl, sys, urllib.request as u; r = u.Request('https://localhost:18787/health', headers={'Authorization': 'Bearer ' + sys.argv[1]}); " +
+        "sys.exit(u.urlopen(r, context=ssl.create_default_context(cafile=sys.argv[2])).status != 200)"
+    Wait-Until 'the web page answers over https' { & $python -c $ask $token "$env:TEMP\certs\ca.pem" 2>$null; $LASTEXITCODE -eq 0 }
+
     & powershell -NoProfile -ExecutionPolicy Bypass -File "$repo\deploy\windows\uninstall.ps1" -Name demosat
     Assert 'removed, data kept' (-not (Get-ScheduledTask -TaskPath $folder -ErrorAction SilentlyContinue) -and (Test-Path "$store\meta.json"))
 }
