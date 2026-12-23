@@ -2,7 +2,7 @@
 
 One row per job that ChronoScope does. Every new version is compared with the best result here before it goes in. The numbers come from [EXPERIMENTS.md](EXPERIMENTS.md), failures included.
 
-**Last updated:** 2026-12-23, up to EXP-047.
+**Last updated:** 2026-12-23, up to EXP-048, first part.
 
 | Job | Best so far | The simple method next to it | The next version has to beat |
 |---|---|---|---|
@@ -10,6 +10,7 @@ One row per job that ChronoScope does. Every new version is compared with the be
 | Which channels did a short fault affect? (sudden, up to 2 hours) | Right part in the first three for 54 of 58, EXP-042 | z-score: 23 of 58 | 54 of 58, and 41 of 51 on the newer attacks of EXP-046 |
 | The same for a slow fault under a changing load | 13 of 13 with `channels.operating`, EXP-047 | z-score: 4 of 13; without the setting 6 of 13 | 13 of 13 on another machine, with real wear instead of faults made on purpose |
 | How soon is that answer right? | After 2 minutes for 31 of 51 attacks, 1 wrong early answer, EXP-046 | z-score at 2 minutes: 23 of 51, and it does not say when to trust it | More than 31 of 51 within 10 minutes, with at least 97% right and at most 3 of 100 ordinary moments |
+| How long does live data take to become a report? | Samples 2 to 5 minutes old on arrival, then 9 to 12 s to the report, 0 of 442,151 samples lost, EXP-048 (two satellites, 40 minutes) | - | The same without a loss over a week, and on a source with a delay of seconds |
 | What was it last time? (one satellite's own past events) | Same main cause for 47 of 52 and 226 of 261, EXP-036 | Most common cause: 12 of 52 | The same between machines: 50 of 64 was not enough, EXP-040 |
 | Alert by itself, live | **No pass on real machines.** Best on heating stations: 10 of 26 faults with alerts in 4% of ordinary weeks, about 7 by chance, EXP-039 | Tuned threshold: ahead on most sets, EXP-031, EXP-034 | A tuned threshold on real, unused data, and clearly more than chance |
 | Alert on a frozen sensor by itself | **No pass.** 4 of 13 incidents, EXP-043 | A limit set by the team, now in the product | Half of the incidents right, at most 4 unlabelled a year |
@@ -23,6 +24,7 @@ One row per job that ChronoScope does. Every new version is compared with the be
 | the fault is sudden | it grows slowly while the load changes | the load moves every channel more than the fault does; naming the load channels fixes it on one engine, EXP-047 |
 | the history holds many stretches as long as the event | the history is hours or days | a rarity cannot be larger than the past allows: about 1,950 stretches are needed for the 3.29 level. The order can still be right, EXP-047 |
 | there is a sample every few seconds | there is one every 5 minutes | nothing can be seen in 2 minutes; the answer then takes as long as a few samples |
+| all channels arrive at about the same time | some arrive minutes later | the first report lacks them and is updated: a score just above the level can fall below it again, EXP-048 |
 | past stretches come from the same machine | they come from another machine | which sensors a machine has says almost as much as the fault, EXP-040 |
 | somebody marks the time | it has to notice by itself | healthy machines change too, and most missed faults stay inside the usual range, EXP-034, EXP-037 |
 
@@ -38,5 +40,5 @@ One row per job that ChronoScope does. Every new version is compared with the be
 ## Not covered yet
 
 - Any team's own data, and faults that nobody made on purpose, in short events.
-- Real data as it arrives: delay, gaps and late samples have been tested with replayed files and real servers, not with a real fault.
+- Real data as it arrives, with a real event: the delay is measured (EXP-048), the solar flares of 23 to 30 December are being counted. No real fault yet.
 - Load allowed for in events longer than 2 hours.

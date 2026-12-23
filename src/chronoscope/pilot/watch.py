@@ -254,10 +254,13 @@ def cycle(cfg: PilotConfig, store: Store, out: Path, *, baseline_days: float = 3
             res = rank(store, start, end, baseline_days=baseline_days)
             _, page = write_report(store, res, out)
             a, b = res.window
-            written[key] = {"window": [str(a), str(b)], "counts": _window_counts(store, a, b)}
+            # late data send a new message only when they change the first channel or which of the three stand out
+            look = [x.channel for x in res.ranked[:1]] + sorted(x.channel for x in res.ranked[:3] if x.flagged)
+            same = why != "written" and written[key].get("look") == look
+            written[key] = {"window": [str(a), str(b)], "counts": _window_counts(store, a, b), "look": look}
             _save_written(store, written)
-            log(f"report {why}: {page}")
-            _answered(cfg, store, res, page, why, log)
+            log(f"report {why}: {page}" + (" (the channels to look at first are the same, so no message is sent)" if same else ""))
+            _answered(cfg, store, res, page, why, log, send=not same)
         except PilotError as e:
             log(f"anomaly {start} UTC: no report, {e}")
     if cfg.notify:
@@ -300,13 +303,13 @@ def _early(cfg: PilotConfig, store: Store, out: Path, start: pd.Timestamp, end: 
         return
 
 
-def _answered(cfg: PilotConfig, store: Store, res, page: Path, why: str, log=print) -> None:
-    """Keep the answer for the API (answers.jsonl) and queue it for the notify targets."""
+def _answered(cfg: PilotConfig, store: Store, res, page: Path, why: str, log=print, send: bool = True) -> None:
+    """Keep the answer for the API (answers.jsonl) and, with ``send``, queue it for the notify targets."""
     from src.chronoscope.pilot.notify import answer, enqueue
 
     a = answer(store, res, page, why)
     append_line(store.root / "answers.jsonl", json.dumps(a))
-    if cfg.notify:
+    if cfg.notify and send:
         enqueue(store, cfg.notify, a, log)
 
 

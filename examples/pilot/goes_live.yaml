@@ -1,0 +1,15 @@
+# Two real satellites, live: NOAA's GOES-18 and GOES-19, about 114 channels, a sample every 1 to 5 minutes.
+# In one terminal (from the repository's folder):
+#   python scripts/goes_feed.py --out examples/pilot/goes_live
+# In a second one:
+#   chronoscope pilot watch --store goes_store --config examples/pilot/goes_live.yaml --interval 15
+name: GOES-18 and GOES-19 (live, NOAA)
+source:
+  type: csv
+  path: goes_live/feed.csv       # next to this file; written by scripts/goes_feed.py
+  layout: long
+  time_column: time_utc
+  channel_column: channel
+  value_column: value
+channels:
+  include: ["*"]

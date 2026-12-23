@@ -11,6 +11,52 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-048: Two real satellites followed live, NOAA's GOES-18 and GOES-19
+
+**Date:** 2026-12-23
+**Status:** Part 1, the delay: PASS on all three marks. Part 2, a week of solar flares: RUNNING, judged once on 2026-12-30. Plan and code were pushed before the live run and before any of the flares that count.
+
+**Why:** every test so far replayed recordings. Nothing measured how old real data are when they arrive, or tried the ranking on events that had not happened yet.
+
+**Data:** NOAA publishes about 114 channels of two satellites (X-rays, extreme ultraviolet, magnetic field, particles), one sample every 1 or 5 minutes, free and without a login. `scripts/goes_feed.py` appends
+every new sample to a CSV that `pilot watch` reads. NOAA also lists the solar flares it sees, with their start.
+
+**Part 1, the delay (one live run of 40 minutes, `goes_feed.py` and `pilot watch --interval 15` side by side, three times marked by hand).** Pass (all three):
+1. channels with a sample every minute: a sample is at most 5 minutes old when it arrives here, in 95% of cases;
+2. from the moment the data of a marked time are in the feed file to the written report: at most 60 seconds, for all three;
+3. every sample older than 10 minutes is in the store with the same value: none missing, none different.
+
+**Part 2, solar flares that have not happened yet.** All flares on NOAA's list that begin between 2026-12-23 06:00 and 2026-12-30 04:00 UTC. A flare is a real event on real satellites that nobody staged. Right: one of
+the first three channels is an X-ray channel (4 of 114). Score: as `pilot rank` orders short events, with the data up to 10 minutes after the start that NOAA gives; the past is everything since 16 December. Pass (all
+three, with at least 8 flares): right for at least half; chance below 1%; more often right than a z-score. Also reported: 2, 5 and 30 minutes, and how often 100 ordinary moments would bring an early answer.
+
+**Practice, the 13 flares of 18 to 22 December (each with only 2 to 7 days of past):** right after 10 minutes 9, z-score 5; after 5 minutes 4 and 3; after 30 minutes 4 and 6. These are weak flares, class B.
+So half is not a safe bar.
+
+**Said in advance:** NOAA's list is made from the same X-ray sensors, so this asks whether ChronoScope finds the channel that the experts used, among 114. NOAA knows a flare's start only some minutes later; the
+delay of its list is not counted. Quick-look values can be corrected later, and the last value is used.
+
+**What follows:** the feed and its mapping file stay as an example of live use whatever the result. Nothing in the ranking changes.
+
+**Result of part 1 (2026-12-23, 05:04 to 05:45 UTC, one run): PASS.**
+
+| Mark | Needed | Measured |
+|---|---|---|
+| 1. Age of a sample on arrival, 1-minute channels | at most 5 minutes in 95% of cases | 95% within 4 min 5 s; middle 3 min 15 s, from 2 min 7 s to 4 min 50 s (1,170 samples) |
+| 2. From the data in the feed file to the report | at most 60 s, three times | 9, 11 and 12 s |
+| 3. Samples lost or changed on the way into the store | none | 0 missing, 0 different, of 442,151 |
+
+The 5-minute channels were older: middle 7 min 57 s, longest 8 min 56 s (670 samples). So a report came about 3 to 4 minutes after the end of the marked time, and nearly all of that wait is before the data
+reach ChronoScope. Mark 2 counts from the first sample at or after the end of the marked time; channels that arrive later are added by an update of the report.
+
+**What the live run showed that replayed files had not:** the channels arrive minutes apart, so every report was updated again and again, and each update would have been sent as a message: 18 for three marked times.
+A message about late data is now sent only when the first channel changes, or which of the first three stand out (DEC-050). On the same answers that gives 5 messages. Counted afterwards from the recorded answers.
+
+**Also seen:** one of the three marked times brought an early answer at 3.53, just above the 3.29 level, for a proton channel. Nothing is known to have happened then. Four minutes after the end the channel's next
+sample was in and the score was below the level again, 3.23. Three marks are too few for a rate; part 2 counts early answers at 100 ordinary moments.
+
+---
+
 ## EXP-047: Slowly growing faults on a real ship engine, with and without allowing for its load
 
 **Date:** 2026-12-23

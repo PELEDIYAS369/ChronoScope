@@ -23,6 +23,7 @@ htmlcov/
 data/raw/
 examples/pilot/iss_live/
 examples/pilot/iss_archive/
+examples/pilot/goes_live/
 .cache/
 
 # OS

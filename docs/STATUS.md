@@ -31,6 +31,8 @@ Read this first in every session. Update it at the end. The detailed record is i
   the full report after 30 minutes as before. The other 19 attacks were hard at any time: 10 right at 30 minutes.
 - **Slow faults on a second kind of machine (EXP-047), a ship engine:** the shipped score failed, 6 of 13. With the load allowed for it was right for 13 of 13, and a team can now name its load channels
   (`channels.operating`, DEC-049). One engine, faults made on purpose.
+- **Real data as they arrive (EXP-048), delay passed:** two NOAA satellites followed live for 40 minutes, 114 channels. Samples were 2 to 5 minutes old on arrival (5-minute channels up to 9), reports followed their
+  data after 9 to 12 seconds, no sample was lost. Whether the ranking finds real solar flares is counted until 2026-12-30. Late data no longer repeat a message (DEC-050).
 - **"Seen before?" (EXP-036, DEC-044), passed on one satellite's own past events:** the most similar one had the same main cause for 47 of 52 (Mission 1) and
   226 of 261 (Mission 2). Between machines it narrowly failed (oil wells, 50 of 64 faults, EXP-040), so it stays within one satellite.
 - **Live alert on real machines, not shown to work:** a cross-channel rule (EXP-035) and a slow-fault rule (EXP-037) failed and are not used. The shipped
