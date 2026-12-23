@@ -11,6 +11,53 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-055: A channel that never moved before the fault
+
+**Date:** 2026-12-23
+**Status:** PLANNED. Pass marks and code are pushed before the test sets are downloaded.
+
+**Why:** EXP-054 left one weakness open. A channel that did not move at all before the fault has nothing to compare its first move with, so its score still depends on its unit. 13% of the channels in RCAEval are like that, and they often come
+first without belonging to the fault.
+
+**Score under test:** the score of EXP-054, but such a channel is held at ten times beyond its past (`short_faults.STILL`): above every channel that stayed within its past, below one that went much further. Nothing changes for channels that
+moved before.
+
+**Data:** RCAEval again (zenodo 14590730, CC BY 4.0), the 60 seconds after the fault, counted as in EXP-054.
+- *Practice, used before:* RE1 and RE2, 645 faults, and the test plant HAI 22.04 with 20 minutes of history.
+- **Test, once:** RE3, about 90 faults of a new kind: mistakes in the program code. The three systems are those of the practice, so a pass says that it holds for other faults, not for other systems.
+
+**Read so far of the test sets:** the list of file names of RE3-OB. No values.
+
+**Compared with:** the shipped score (EXP-054), the largest z-score, and the published method BARO with its own preparation (memory in megabytes, hardly changing channels left out), all over the same 60 seconds.
+
+**Question 1, better than what is shipped? Pass, both:**
+1. the right service comes first more often, with a 95% interval of the lead above zero (over kinds of case, as in EXP-054);
+2. it is not less often among the first three.
+
+**Question 2, as good as the simple methods? Pass, all three:** among the first three, neither the z-score nor BARO is ahead with an interval that is all on their side, and it is right at least three times as often as chance.
+
+**Practice** (about 45 variants were looked at, most of them mixtures with the z-score or the shift of the mean; those gained up to 13 points for the first place on computers and lost up to 14 on the plant):
+
+| Score | RCAEval, 645 faults: first | first three | HAI 22.04, 58 attacks, full history: first | first three |
+|---|---|---|---|---|
+| **New** | 72% | 91% | 46 | 54 |
+| Shipped | 64% | 90% | 49 | 54 |
+| Largest z-score | 78% | 93% | 10 | 23 |
+| BARO | 81% | 94% | not computed | not computed |
+
+**Other data used before, first three, new against shipped:** ESA Mission 1 the same (46 of 46), ship engine the same (13 of 13 with the load allowed for), HAI 23.05 the same first answers (41 of 51).
+
+**Said in advance:**
+- On the plant the very first channel is right a little less often: 46 instead of 49 of 58, and 34 instead of 35 of 51. The guide tells people to check the first three, and those stay the same.
+- In practice BARO was clearly ahead, so question 2 will probably fail.
+- 90 faults are few. A real gain can miss mark 1.
+
+**What follows:** if question 1 passes, the change goes into `pilot rank`. If it fails, it is taken out again. Question 2 changes nothing in the product; it says where the score stands.
+
+**FREEZE RECORD, 2026-12-23 (before RE3 was downloaded):** `src/chronoscope/spacecraft/still_channels.py`, `STILL` in `short_faults.py`.
+
+---
+
 ## EXP-054: Which part failed, with a value every second and only minutes of history?
 
 **Date:** 2026-12-23
