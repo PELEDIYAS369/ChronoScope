@@ -29,6 +29,7 @@ from src.chronoscope.pilot.config import PilotError
 from src.chronoscope.pilot.health import STATUS_FILE
 from src.chronoscope.pilot.people import PEOPLE_FILE
 from src.chronoscope.pilot.sources import now
+from src.chronoscope.pilot.state import when_free
 from src.chronoscope.pilot.store import LOCK_FILE, Store
 
 MANIFEST = "backup.json"
@@ -78,7 +79,7 @@ def _add(z: zipfile.ZipFile, path: Path, name: str, files: dict) -> bool:
 def _fill(z: zipfile.ZipFile, root: Path) -> dict:
     files: dict[str, dict] = {}
     for _ in range(MAX_PASSES):
-        raw = (root / "meta.json").read_bytes()
+        raw = when_free((root / "meta.json").read_bytes)
         meta = json.loads(raw)
         chunks = _listed(meta)
         # a list, not all(...): a missing file must not keep the others from being copied in this pass

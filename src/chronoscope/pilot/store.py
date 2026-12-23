@@ -36,6 +36,7 @@ import numpy as np
 import pandas as pd
 
 from src.chronoscope.pilot.config import PilotConfig, PilotError
+from src.chronoscope.pilot.state import replace, when_free
 
 NUMERIC_SHARE = 0.99
 LOCK_FILE = "writer.lock"
@@ -238,7 +239,7 @@ class Store:
             raise PilotError(f"no telemetry store at {self.root}; run 'pilot ingest' first")
 
     def _read_meta(self) -> dict:
-        meta = json.loads(self._meta_path.read_text(encoding="utf-8"))
+        meta = json.loads(when_free(lambda: self._meta_path.read_text(encoding="utf-8")))
         fmt = meta.get("format", 1)
         if fmt > FORMAT:
             raise PilotError(f"{self.root} was written by a newer ChronoScope (store format {fmt}); update "
@@ -305,7 +306,7 @@ class Store:
     def save(self) -> None:
         tmp = self._meta_path.with_suffix(".tmp")
         tmp.write_text(json.dumps(self.meta, indent=1, default=str), encoding="utf-8")
-        os.replace(tmp, self._meta_path)
+        replace(tmp, self._meta_path)
 
     def append(self, batch: dict[str, pd.Series]) -> int:
         """Add samples; returns how many timestamps are new."""
@@ -433,7 +434,7 @@ class Store:
         path.parent.mkdir(exist_ok=True)
         tmp = path.with_suffix(".tmp")
         df.to_parquet(tmp, index=False)
-        os.replace(tmp, path)
+        replace(tmp, path)
         return {"file": file, **figures(df)}
 
     def _delete(self, file: str) -> bool:

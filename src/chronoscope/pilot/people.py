@@ -27,7 +27,7 @@ from pathlib import Path
 
 from src.chronoscope.pilot.config import PilotError
 from src.chronoscope.pilot.sources import now
-from src.chronoscope.pilot.state import append_line, read_lines, write_json
+from src.chronoscope.pilot.state import append_line, read_lines, when_free, write_json
 
 PEOPLE_FILE = "people.json"
 ACTIVITY_FILE = "activity.jsonl"
@@ -51,7 +51,7 @@ def people(root) -> list[Person]:
     """Everyone who has a token. A file that cannot be read is an error: it must never look like an empty list."""
     path = Path(root) / PEOPLE_FILE
     try:
-        rows = json.loads(path.read_text(encoding="utf-8"))["people"]
+        rows = json.loads(when_free(lambda: path.read_text(encoding="utf-8")))["people"]
         return [Person(str(r["name"]), str(r["token_sha256"]), r["read_only"] is not False, str(r["added"])) for r in rows]
     except FileNotFoundError:
         return []
