@@ -14,7 +14,8 @@ Format: most recent experiments at the top. Number them sequentially
 ## EXP-053: A trouble that keeps coming back: what is unusual just before every return?
 
 **Date:** 2026-12-23
-**Status:** PLANNED. Plan and code are pushed before the measurements of the test years are opened.
+**Status:** COMPLETE: FAIL. The named part was among the first three channels for 8 of 19 problems; 10 were needed. `pilot rank` as it is also gets 8. In practice it was 47 of 70 against 20. Plan and code were pushed (02f80ec) before the
+measurements of the test years were opened; run once. Nothing changes in the product.
 
 **Why:** EXP-052 failed because most returning troubles last for minutes and are gone in between. A team often knows the times of all the returns: the same alarm, again and again. `pilot rank` can use only one of them.
 
@@ -63,6 +64,25 @@ With fewer than 10 usable problems the result is called inconclusive, whatever i
 - Problems of one turbine are not independent, so the probabilities are too small by an unknown amount.
 
 **What follows:** if it passes, `pilot rank` gets a way to name several times of the same trouble: a new option, so today's results stay as they are. If not, nothing changes.
+
+**Result, Penmanshiel 2023 and 2024, run once.** 19 of the 29 problems were usable (13 gear, 3 pitch, 3 wind sensor), on 9 turbines, with 57 healthy patterns:
+
+| Score | Right, of 19 | First channel | that many by a random order | On healthy stretches | as many, if it were like them | At stops for another part |
+|---|---|---|---|---|---|---|
+| **Every return** | **8** | 5 | 15% | 5.3 | 13% | 1.9 |
+| The last return alone | 9 | 7 | 6% | 5.4 | 6% | 1.8 |
+| `pilot rank`, last return | 8 | 6 | 15% | 3.9 | 3% | 1.4 |
+| Every return, each sensor alone | 10 | 7 | 2% | 6.0 | 3% | 3.4 |
+
+Only mark 5 is met: FAIL. By part, every return: gear 5 of 13, pitch 3 of 3, wind sensor 0 of 3. In 7 of the 11 misses the part came fourth to sixth.
+
+**Checked afterwards (later looks on opened data, not the test):** 17 of the 47 right answers in practice came from two turbines (11 of 13 and 6 of 7), where the same fault returned for years. The practice counted one fault many times,
+and one variant of about 45 was chosen on it. With more than four returns the practice gave 16 of 22, against 3 for `pilot rank`; the test has 8 such problems, 2 right.
+
+**What it means:** comparing all the returns is not shown to help. The gap between practice and test is the reason for the rule that only unused data count. Three attempts with 10-minute averages (EXP-051 to 053) did not reach half, and
+the last two were no better than what is there. More variants on such averages are not worth the time.
+
+**Next to try:** the same question with a sample every second or minute and a repair report instead of the controller's message, and one problem per turbine and part in the count.
 
 **Code:** `src/chronoscope/spacecraft/returning.py`.
 
@@ -133,7 +153,7 @@ further from what the others say than in 99% of ordinary hours. In 19 of the 31 
 **What it means:** most of these troubles last for minutes (half of the stops are over within 2) and the turbine runs normally in between. An average of 10 minutes hides them, and an average of days hides them more. The 15 of 24 on the farms of EXP-051 were for failures that
 grow; they are used data and stay a sign, not a result. The two kinds of long trouble need different answers: growing ones a comparison of the whole time, returning ones a comparison of the moments of trouble with the time between them.
 
-**Next to try, on a farm not used yet:** put the channels in order by what is unusual at *every* return of a problem and not between the returns. These two farms are now for practice only.
+**Next to try, on data not used yet:** put the channels in order by what is unusual at *every* return of a problem and not between the returns (done in EXP-053). The years used here are now for practice only.
 
 **Code:** `src/chronoscope/spacecraft/long_events.py`.
 

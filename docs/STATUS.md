@@ -34,7 +34,8 @@ Read this first in every session. Update it at the end. The detailed record is i
 - **Failures that build up over weeks (EXP-051), failed narrowly:** on 24 real wind turbine failures the failed part was among the first three for 11, 12 were needed. `pilot rank` got 1, since it looks at the first day of a long
   event only; on the last day it gets 10. The report now warns about that, and the guide says what to mark.
 - **Trouble that comes back over days (EXP-052), failed:** on 31 problems of a wind farm not used before, the named part was among the first three for 9, no better than chance; 16 were needed. Most of these troubles last for minutes and
-  10-minute averages hide them. Nothing changed in the product. Next idea: compare the moments of trouble with the time between them.
+  10-minute averages hide them. Comparing all the returns of a trouble (EXP-053) failed too: 8 of 19 in the two years after, 10 were needed, and `pilot rank` also gets 8. In practice it had been 47 of 70. Nothing changed in the
+  product. This question now waits for data with a sample every minute or faster and real repair reports.
 - **Real data as they arrive (EXP-048), delay passed:** two NOAA satellites followed live for 40 minutes, 114 channels. Samples were 2 to 5 minutes old on arrival (5-minute channels up to 9), reports followed their
   data after 9 to 12 seconds, no sample was lost. Whether the ranking finds real solar flares is counted until 2026-12-30. Late data no longer repeat a message (DEC-050).
 - **"Seen before?" (EXP-036, DEC-044), passed on one satellite's own past events:** the most similar one had the same main cause for 47 of 52 (Mission 1) and
