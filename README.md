@@ -66,6 +66,8 @@ check them.
 | The live alert as shipped, 58 real heating stations (EXP-039) | 10 of 26 faults found, alerts in 4% of ordinary weeks. **PASS** by its written rule, but not counted as evidence: with equally short histories about 7 would be found by chance |
 | The report pointing at the right part of those stations (EXP-039) | 4 of 7 complaints. **FAIL**, too few to judge |
 | Naming the kind of fault from the most similar one on *another* machine, 19 real oil wells (EXP-040) | Right for 50 of 64 faults; close matches right 47 of 57 times. **FAIL**, narrowly: 81% vs 65% for a guess from which sensors a well has, and the lead is not certain |
+| Pointing at the tampered control loop first, 50 staged attacks of minutes on a real test plant (EXP-041) | First channel right for 30 of 50, vs 25 for the ranking before and 23 for a z-score. **FAIL**, too close to call |
+| The tampered loop among the first three channels, 58 newer attacks on the same plant (EXP-042) | 54 of 58, vs 35 and 23 (chance 14). **PASS**, one plant and staged faults; now used for events of at most 2 hours |
 | Do geomagnetic storms make CubeSats reset more? 8 CubeSats, public SatNOGS data (EXP-009, EXP-011) | No detectable effect: rate ratio 0.96 (95% CI 0.83 to 1.11) |
 | Which channel moved first, as a guide to the labelled channel (EXP-008, EXP-010) | No better than chance. **FAIL** |
 
@@ -311,6 +313,7 @@ yourself: `docs/CHECK_IT_YOURSELF.md`.
 | CARE to Compare (Fraunhofer IEE, [Zenodo 15846963](https://zenodo.org/records/15846963), CC BY-SA 4.0) | 95 recordings from 36 real wind turbines, 45 of them before a real failure | ✅ EXP-037 |
 | PreDist (enercity, [Zenodo 19496480](https://zenodo.org/records/19496480), CC BY 4.0) | 93 real district heating stations with dated fault reports | ✅ EXP-039 |
 | 3W 2.0.0 (Petrobras, [github.com/petrobras/3W](https://github.com/petrobras/3W), CC BY 4.0) | Real faults at 39 offshore oil wells, labelled by kind | ✅ EXP-040 |
+| HAI 20.07, 21.03, 22.04 ([github.com/icsdataset/hai](https://github.com/icsdataset/hai), CC BY-SA 4.0) | A real boiler, turbine and water treatment test plant with 146 staged attacks, the tampered control loop named for each | ✅ EXP-041, EXP-042 |
 | NASA ISS Live (public feed) | About 300 live International Space Station channels, recorded around the clock; no anomaly labels | 🟡 Recorder in place ([DEC-037](docs/DECISIONS.md), [notes](docs/ISS_LIVE_DATA.md)); no data yet: the feed has sent nothing since recording began (EXP-028). An older 11-day recording by others (August 2025) reads in the pilot kit (EXP-030) |
 
 ### Citing the spacecraft datasets

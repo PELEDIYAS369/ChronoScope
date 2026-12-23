@@ -9,7 +9,7 @@ Format: most recent decisions at the top.
 ## DEC-046: Order events of at most 2 hours by a finer score, and point to the first three channels
 
 **Date:** 2026-12-22
-**Status:** Proposed (pull request)
+**Status:** Accepted (merged, PR #87)
 
 **Decision:** `pilot rank`, the report, alerts and `pilot blind` order the channels of an event of at most 2 hours by EXP-041's score: every sample
 between the start and the end counts, and a channel ranks by the rarest of three sizes (its largest jump, its largest step outside its recent range, and how
@@ -33,7 +33,7 @@ or more) needs about 2,000 past stretches as long as the event, or a change larg
 ## DEC-045: Let a team mark an unusual-change alert as harmless
 
 **Date:** 2026-12-22
-**Status:** Proposed (pull request)
+**Status:** Accepted (merged, PR #83)
 
 **Decision:** an unusual-change alert can be marked harmless on the web page, with `POST /harmless` (full token) or with `pilot
 harmless` (`src/chronoscope/pilot/harmless.py`). What the channel did during that alert then counts as normal for it. It can be
@@ -55,7 +55,7 @@ not check whether the other channels look the same as last time.
 ## DEC-044: Reports show similar past events with the team's own cause and fix
 
 **Date:** 2026-12-22
-**Status:** Proposed (pull request)
+**Status:** Accepted (merged, PR #81)
 
 **Decision:** `known_events` in the mapping file may carry `name`, `cause` and `fix`. Every report has a "Seen before?" part
 (`src/chronoscope/pilot/seen.py`): up to three close matches among the past events, with those notes, or a line that
@@ -77,7 +77,7 @@ otherwise outweigh everything else; that part is untested.
 ## DEC-043: Replace the optional live alert with the "beyond everything seen before" rule
 
 **Date:** 2026-12-22
-**Status:** Proposed (pull request)
+**Status:** Accepted (merged, PR #79)
 
 **Decision:** `channels.unusual: true` now runs EXP-034's rule (`src/chronoscope/spacecraft/range_alert.py`) instead of
 EXP-032's. For channels without limits it also takes the place of the past-range check. Still off by default, and its lines

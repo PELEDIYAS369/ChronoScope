@@ -3,7 +3,7 @@
 Read this first in every session. Update it at the end. The detailed record is in
 [DECISIONS.md](DECISIONS.md) and [EXPERIMENTS.md](EXPERIMENTS.md).
 
-**Last updated:** 2026-12-22
+**Last updated:** 2026-12-23
 
 ## Where we are
 
@@ -23,10 +23,16 @@ Read this first in every session. Update it at the end. The detailed record is i
   missed faults stay inside each channel's usual range. It replaces the rule above as the optional live alert (DEC-043).
 - **A team can test the ranking on its own past anomalies** without sharing data: `pilot blind`, then `pilot score`
   (DEC-042). Not used by a team yet.
-- **Short faults (EXP-032, EXP-033):** for faults lasting minutes, `pilot rank` does worse than a plain z-score on a
-  simulated system and on servers (labelled
-  channels in 62% against 79% of the top places on real servers). A finer rule ties the z-score. On ESA Mission 1
-  the shipped method keeps its lead in short faults (46 of 46 against 41), so `rank` is unchanged.
+- **Short faults, one pass on a test plant:** the 5-minute method was weak on faults of minutes outside ESA's data (EXP-032, EXP-033).
+  `pilot rank` now orders events of at most 2 hours by a finer score (DEC-046). On staged attacks at a real plant (HAI) the tampered loop was among its
+  first three for 54 of 58 (EXP-042), against 35 for the old order and 23 for a z-score. The stricter test before it, first channel only, failed
+  (30 of 50, EXP-041). On ESA Mission 1 it keeps 46 of 46, on data used before.
+- **"Seen before?" (EXP-036, DEC-044), passed on one satellite's own past events:** the most similar one had the same main cause for 47 of 52 (Mission 1) and
+  226 of 261 (Mission 2). Between machines it narrowly failed (oil wells, 50 of 64 faults, EXP-040), so it stays within one satellite.
+- **Live alert on real machines, not shown to work:** a cross-channel rule (EXP-035) and a slow-fault rule (EXP-037) failed and are not used. The shipped
+  one found 10 of 26 faults at heating stations with alerts in 4% of ordinary weeks, but about 7 by chance (EXP-039). It needs about a year of history:
+  `pilot rehearse` counts on a team's own data how often it would have gone off. An alert can be marked harmless (DEC-045):
+  fewer false alarms, but also fewer faults found (EXP-038).
 - **Users:** none yet. No pilot, no operator data. Storm-study reports went to six CubeSat teams on 2026-12-07, with no offer; who and when is in E:\ChronoScope-outreach\OUTREACH_LOG.md (not in git). Outreach to four Indian operators sent 2026-12-11. Requests for criticism of the method went to nine university
   researchers on 2026-12-14, with no offer; who is in the same private log.
 
@@ -78,7 +84,8 @@ Read this first in every session. Update it at the end. The detailed record is i
 6. ~~OpenMCT or Grafana panel~~ (done, DEC-031)
 
 Live detection stays research (DEC-020, DEC-032): do not promise it. Used up for detection: ESA Missions
-1, 2 and 3, SMAP, MSL, CATS, SMD, QAPPD, RCF-Power and PSM.
+1, 2 and 3, SMAP, MSL, CATS, SMD, QAPPD, RCF-Power, PSM, SKAB, CARE to Compare and PreDist. Used up for ranking: also HAI 20.07, 21.03 and 22.04;
+for causes: also 3W. HAI 23.05 is unopened.
 
 ## Next
 
