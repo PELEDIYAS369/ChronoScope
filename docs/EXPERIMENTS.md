@@ -11,6 +11,42 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-043: An alert for a frozen channel, tested once on ESA Mission 2 and on a metro train's compressor (MetroPT2)
+
+**Date:** 2026-12-23
+**Status:** PLAN, written before the code and before the test data were opened.
+
+**Why:** the live alert cannot see a fault that stays inside the usual range. The plainest such fault is a channel that keeps sending the same number. On a real spacecraft a working
+sensor almost never does that for long, because noise moves its last digit. How long is normal differs from channel to channel, so one time limit for all cannot work.
+
+**Rule F, per numeric channel:** count how many samples in a row have exactly the same value. Alert when that count passes 3 times the longest such run in the channel's past, and 10
+samples. A run that raised an alert does not join the past. Silent until the channel has 20,000 samples, 30 days and 1,000 changes of value behind it. No labels are used.
+
+**Chosen on data used before:** ESA Mission 1 (14 years, 76 channels). There F raised 76 alerts in 58 incidents (alerts within one hour of each other are one); in 40 of them ESA's engineers
+had labelled an anomaly or rare event on that channel at that time, against 0.6% by chance, and 1.3 incidents a year were not labelled. A single limit for all channels gives 34 labelled
+incidents and more than 23,000 others at 6 hours, and 5 and more than 4,700 at one day. A channel frozen for a day would have been announced on 56 of 76 channels. On real wind turbines the rule
+gives about 0.2 alerts per channel and year without the 30-day condition; a machine that stands still holds its values honestly.
+
+**Test A, spacecraft:** ESA Mission 2, all numeric channels, every sample. It was used before for ranking and causes, never for this question, and nobody has looked at its runs of equal values.
+An incident is right when one of its alerts falls inside an ESA label on the same channel. **Pass (all four):**
+1. at least 5 incidents, otherwise there is too little to judge and it does not pass;
+2. at least half of the incidents are right, and that share is above the 95th percentile of the same incidents moved to random times (1,000 times, seed 43);
+3. at most 4 incidents a year that ESA did not label;
+4. invented freezes: at 20 random times per channel the value is held for 24 hours; at least half of them are announced within that time.
+
+**Test B, another machine:** MetroPT2, the air compressor of a metro train (one sample a second, April to July 2022), not opened before. It has no labels for frozen sensors, so every incident counts as false.
+**Pass (both):** at most one incident a week; at least half of the invented freezes of one hour are announced.
+
+**Also reported:** a single limit for all channels (6 hours, 1 day) on Mission 2; the incidents one by one.
+
+**What follows:** if A passes, live mode gets the rule as an option for spacecraft telemetry, with its numbers. If B fails, the guide says that it is not for machines that stop and start. If A fails,
+nothing is added.
+
+**Said in advance:** ESA's labels say that something was wrong, not that the channel froze. An incident without a label can still be a real freeze. Most labels on Mission 2 are expected
+operations. The freezes of rule 4 are invented; only rules 1 to 3 rest on real events.
+
+---
+
 ## EXP-042: Is the tampered loop among the first three channels? The same score on newer attacks (HAI 22.04), run once
 
 **Date:** 2026-12-22
