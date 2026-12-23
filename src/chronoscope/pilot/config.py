@@ -46,6 +46,7 @@ _NEEDED = {"csv": {"path", "time_column"}, "parquet": {"path"}, "satnogs": {"dec
            "influxdb": {"url", "measurements", "start"}, "yamcs": {"url", "instance", "parameters", "start"},
            "ccsds": {"path", "xtce", "time"}, **_STREAM_NEEDED}
 MAX_OPERATING = 6
+MIN_KEEP = pd.Timedelta("90D")  # less history than this would weaken the ranking, and is more likely a slip
 _CHANNEL_KEYS = {"include", "exclude", "units", "status", "numeric", "limits", "groups", "unusual", "unchanged", "operating"}
 _COMMAND_KEYS = {"path", "time_column", "name_column", "time_format", "timezone", "delimiter"}
 
@@ -111,6 +112,7 @@ class PilotConfig:
     event_notes: dict[str, dict[str, str]] = field(default_factory=dict)  # "start|end" -> name, cause, fix (pilot/seen.py)
     commands: dict | None = None
     notify: list[dict] = field(default_factory=list)
+    keep_data: str | None = None  # delete samples older than this (Store.prune); None keeps everything
 
     def wants(self, channel: str) -> bool:
         return (any(fnmatchcase(channel, p) for p in self.include)
@@ -134,7 +136,7 @@ def load_config(path: str | Path) -> PilotConfig:
             raw = YAML(typ="safe").load(text)
     except Exception as e:
         raise PilotError(f"{path} is not valid: {e}") from e
-    _only(raw, {"name", "source", "channels", "known_events", "commands", "notify"}, str(path))
+    _only(raw, {"name", "source", "channels", "known_events", "commands", "notify", "keep_data"}, str(path))
     from src.chronoscope.pilot.notify import check_config as check_notify
 
     notify = check_notify(raw.get("notify"))
@@ -204,6 +206,14 @@ def load_config(path: str | Path) -> PilotConfig:
     for e in raw.get("known_events") or []:
         if not isinstance(e, dict) or not {"start", "end"} <= set(e):
             raise PilotError("each of known_events needs a start and an end")
+    keep = raw.get("keep_data")
+    if keep is not None:
+        try:
+            ok = isinstance(keep, str) and pd.Timedelta(keep) >= MIN_KEEP
+        except ValueError:
+            ok = False
+        if not ok:
+            raise PilotError(f"keep_data must be a time in days of at least {MIN_KEEP.days}D, such as 800D, not {keep!r}")
     known, notes = [], {}
     for e in raw.get("known_events") or []:
         known.append([str(utc(e["start"])), str(utc(e["end"]))])
@@ -211,5 +221,5 @@ def load_config(path: str | Path) -> PilotConfig:
         if said:
             notes["|".join(known[-1])] = said
     return PilotConfig(name=str(raw.get("name") or path.stem), source=dict(src), base=base,
-                       known_events=known, event_notes=notes, commands=cmd, notify=notify,
+                       known_events=known, event_notes=notes, commands=cmd, notify=notify, keep_data=keep,
                        **{k: v for k, v in ch.items() if v is not None})

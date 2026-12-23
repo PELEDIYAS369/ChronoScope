@@ -241,12 +241,13 @@ def _run(args: argparse.Namespace) -> int | None:
     if args.cmd == "demo":
         return _demo(args)
     if args.cmd == "ingest":
-        from src.chronoscope.pilot.sources import ingest
+        from src.chronoscope.pilot.sources import ingest, prune
 
         cfg = load_config(args.config)
         store = Store(args.store, create=True)
         with store.writer():
             got = ingest(cfg, store)
+            prune(store)
         print(f"{got['new']:,} new samples; the store has {len(store.channels)} channels")
         if got.get("same_time"):
             print(f"Warning: {got['same_time']:,} samples had the same time as another sample of the same channel; "
