@@ -15,6 +15,8 @@ Built for small-satellite ground operations.
 
 **Technical write-up:** [how the tests were set up, what passed and what failed](docs/WRITEUP.md).
 
+**Scoreboard:** [the best result for each job, when it works and fails, and what the next version has to beat](docs/SCOREBOARD.md).
+
 ---
 
 ## The Problem
@@ -69,6 +71,7 @@ check them.
 | Pointing at the tampered control loop first, 50 staged attacks of minutes on a real test plant (EXP-041) | First channel right for 30 of 50, vs 25 for the ranking before and 23 for a z-score. **FAIL**, too close to call |
 | The tampered loop among the first three channels, 58 newer attacks on the same plant (EXP-042) | 54 of 58, vs 35 and 23 (chance 14). **PASS**, one plant and staged faults; now used for events of at most 2 hours |
 | How soon the answer is right, 51 attacks on the same plant never opened before (EXP-046) | After 2 minutes 32 had an answer, 31 of them right; the first answer was right for 41 of 51, vs 42 after 30 minutes. **PASS**, one plant and staged faults; live mode now gives this early answer |
+| Slowly growing faults on a real ship engine, 13 runs (EXP-047) | As shipped: faulty part in the first three for 6 of 13, 9 were needed. **FAIL**. With the load allowed for: 13 of 13. **PASS**, one engine; now a setting that a team can use |
 | An automatic alert for a frozen channel, ESA Mission 2 and a metro compressor (EXP-043) | 4 of 13 incidents matched an ESA label on the same channel, half were needed; on the metro 41% of invented freezes announced. **FAIL**. A team can set its own limit per channel instead |
 | Do geomagnetic storms make CubeSats reset more? 8 CubeSats, public SatNOGS data (EXP-009, EXP-011) | No detectable effect: rate ratio 0.96 (95% CI 0.83 to 1.11) |
 | Which channel moved first, as a guide to the labelled channel (EXP-008, EXP-010) | No better than chance. **FAIL** |
@@ -316,6 +319,7 @@ yourself: `docs/CHECK_IT_YOURSELF.md`.
 | PreDist (enercity, [Zenodo 19496480](https://zenodo.org/records/19496480), CC BY 4.0) | 93 real district heating stations with dated fault reports | ✅ EXP-039 |
 | 3W 2.0.0 (Petrobras, [github.com/petrobras/3W](https://github.com/petrobras/3W), CC BY 4.0) | Real faults at 39 offshore oil wells, labelled by kind | ✅ EXP-040 |
 | HAI 20.07, 21.03, 22.04, 23.05 ([github.com/icsdataset/hai](https://github.com/icsdataset/hai), CC BY-SA 4.0) | A real boiler, turbine and water treatment test plant with 198 staged attacks, the tampered control loop named for each | ✅ EXP-041, EXP-042, EXP-046 |
+| Marine Engine Fault Dataset ([zenodo.org/records/19857425](https://zenodo.org/records/19857425), CC BY 4.0) | A real marine diesel on a test bench, about 70 channels, faults made physically at several loads | ✅ EXP-047 |
 | NASA ISS Live (public feed) | About 300 live International Space Station channels, recorded around the clock; no anomaly labels | 🟡 Recorder in place ([DEC-037](docs/DECISIONS.md), [notes](docs/ISS_LIVE_DATA.md)); no data yet: the feed has sent nothing since recording began (EXP-028). An older 11-day recording by others (August 2025) reads in the pilot kit (EXP-030) |
 
 ### Citing the spacecraft datasets

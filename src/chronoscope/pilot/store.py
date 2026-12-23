@@ -297,7 +297,8 @@ class Store:
                         f.unlink(missing_ok=True)
 
     def configure(self, cfg: PilotConfig) -> None:
-        for k in ("name", "units", "status", "numeric", "limits", "groups", "known_events", "event_notes", "unusual", "unchanged"):
+        for k in ("name", "units", "status", "numeric", "limits", "groups", "known_events", "event_notes", "unusual", "unchanged",
+                  "operating"):
             self.meta[k] = getattr(cfg, k)
         self.save()
 

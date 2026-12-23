@@ -10,7 +10,8 @@ Validated on years of dense history only; ``warnings`` says when the data fall s
 
 Events of at most SHORT are put in order by EXP-041's score instead, which looks at every sample from the given start to
 the given end (EXP-042: the tampered loop was among the first three more often). The 5-minute score stays in ``score``:
-the comparison with past events is calibrated on it.
+the comparison with past events is calibrated on it. With ``channels.operating`` the part of each number that follows the
+machine's load is taken out first, and a slow shift counts too (EXP-047).
 """
 
 from __future__ import annotations
@@ -25,17 +26,22 @@ from src.chronoscope.pilot.config import PilotError, utc
 from src.chronoscope.pilot.store import Store
 from src.chronoscope.spacecraft import root_channel as rc
 from src.chronoscope.spacecraft.esa_adb import AnomalyEvent
+from src.chronoscope.spacecraft.operating import adjusted_score, left_over
 from src.chronoscope.spacecraft.seen_before import direction
+from src.chronoscope.spacecraft.short_faults import MAX_PAST as MAX_SAMPLES
 from src.chronoscope.spacecraft.short_faults import plant_score
 from src.chronoscope.spacecraft.status_channels import indicators
 
 FLAG = 3.29  # EXP-012's frozen flag threshold
+TOO_SHORT = ("No score reaches the 3.29 flag level. The history is short for an event of this length, so only a change far beyond anything seen "
+             "before could reach it: this does not mean that nothing happened. The order is then the best hint there is.")
 GUARD = 24  # bins around a known event kept out of the reference, as in EXP-012
 MIN_WINDOWS = 100
 MAX_STATES = 50
 MAX_PAST = 200  # the latest known events that a report compares with
 DAY = pd.Timedelta(days=1)
 DEFAULT_LENGTH = pd.Timedelta(minutes=30)
+BEFORE = pd.Timedelta(minutes=30)  # a slow shift is measured from this long before the start
 MAX_MOVES = 1_000_000  # samples before a short event that its description looks at
 SHORT = pd.Timedelta(hours=2)  # events up to this long are ordered by the finer score
 
@@ -72,8 +78,14 @@ class RankResult:
     skipped: dict[str, str] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
     past: list[tuple[pd.Timestamp, pd.Timestamp]] = field(default_factory=list)  # known events that ended before
+    operating: list[str] = field(default_factory=list)  # the channels whose effect on the others was allowed for
     full: pd.Timestamp | None = None  # set in an early answer: the full one looks at the data up to this time
     past_scores: dict[str, np.ndarray] = field(default_factory=dict)  # channel -> its score in each of them (negative: it went down), or NaN
+
+    @property
+    def few_stretches(self) -> bool:
+        """A short event in a history that holds too few stretches of its length for a rarity of FLAG, whatever the channels did."""
+        return self.finer and (self.start - self.reference[0]) < (self.end - self.start) * 10 ** FLAG
 
     @property
     def finer(self) -> bool:
@@ -100,8 +112,30 @@ def _null(err: rc.ChannelErrors, n_dev: int, w: int, starts: np.ndarray) -> np.n
     return np.sort(roll[:, starts], axis=1)
 
 
-def _short_score(series: list[pd.Series], start: pd.Timestamp, end: pd.Timestamp, known: list, kind: str) -> tuple[float, str]:
-    """(EXP-041's score of a channel for the samples from ``start`` to ``end``, what it did then). Without samples: 0."""
+def _load_allowed_for(q: pd.Series, i: int, j: int, busy: np.ndarray, condition: dict[str, pd.Series]) -> tuple[float, str] | None:
+    """(EXP-047's score B for the samples i to j of ``q``, how far it shifted), or None without enough samples to fit."""
+    lo = max(0, i - MAX_SAMPLES)
+    at, busy = q.index[lo:j], busy[lo:].copy()
+    then = np.empty((len(at), len(condition)))
+    for k, c in enumerate(condition.values()):  # the last value known at the time of each sample
+        p = c.index.searchsorted(at, "right") - 1
+        busy |= p < 0
+        then[:, k] = c.to_numpy(float)[np.maximum(p, 0)]
+    a, b = i - lo, j - lo
+    before = a - int(at.searchsorted(at[a] - BEFORE))
+    if before < 1 or b - a < 2 or busy[a:].any() or (~busy[:a]).sum() < MIN_WINDOWS:
+        return None
+    v = q.to_numpy(float)[lo:j]
+    score, _ = adjusted_score(v, then, a, b, before, busy)
+    rest = left_over(v, then, a, ~busy)
+    return score, (f"; allowing for {', '.join(condition)}, it moved {rest[(a + b) // 2:].mean() - rest[a - before:a].mean():+.4g} "
+                   "from the half hour before")
+
+
+def _short_score(series: list[pd.Series], start: pd.Timestamp, end: pd.Timestamp, known: list, kind: str,
+                 condition: dict[str, pd.Series]) -> tuple[float, str]:
+    """(EXP-041's score of a channel for the samples from ``start`` to ``end``, what it did then). Without samples: 0.
+    With an operating ``condition``, a number gets EXP-047's score instead."""
     best, text = 0.0, "no data between the start and the end"
     for q in series:
         i, j = q.index.searchsorted(start), q.index.searchsorted(end, "right")
@@ -110,13 +144,15 @@ def _short_score(series: list[pd.Series], start: pd.Timestamp, end: pd.Timestamp
             for x, y in known:
                 busy[q.index.searchsorted(x):q.index.searchsorted(y, "right")] = True
             v, n = q.to_numpy(float)[:j], j - i
-            best = max(best, plant_score(v, i, j, busy))
+            allowed = _load_allowed_for(q, i, j, busy, condition) if condition and kind != "status" else None
+            best = max(best, allowed[0] if allowed else plant_score(v, i, j, busy))
             text = f"went between {v[i:].min():.4g} and {v[i:].max():.4g} during the event"
             blocks = min(i, MAX_MOVES) // n
             past = v[i - blocks * n:i].reshape(blocks, n)[~busy[i - blocks * n:i].reshape(blocks, n).any(axis=1)]
             if n > 1 and len(past) >= MIN_WINDOWS:
                 text += (f", a move of {np.ptp(v[i:]):.4g}; in 95% of equally long times before it moved "
                          f"{np.quantile(np.ptp(past, axis=1), 0.95):.4g} or less")
+            text += allowed[1] if allowed else ""
     return best, "" if kind == "status" else text  # a status channel's states say more than its 0/1 series
 
 
@@ -173,8 +209,19 @@ def rank(store: Store, start, end=None, *, baseline_days: float | None = None, c
                     spans.append((ja, jb, v, c, d))
     finer = finer and end - start <= SHORT
     known = [(utc(x), utc(y)) for x, y in store.meta["known_events"]]
+    condition = {}
+    for c in (store.meta.get("operating") or []) if finer else []:
+        kind, s = loaded.get(c, ("", None))
+        if kind == "numeric":
+            condition[c] = s
+        else:
+            res.warnings.append(f"channels.operating names {c}, which has no numbers here, so it was not allowed for.")
+    res.operating = list(condition)
     found = []
     for c, (kind, full) in loaded.items():
+        if c in condition:
+            res.skipped[c] = "operating condition (channels.operating), not ranked"
+            continue
         s = full.loc[t0:]
         x = s.loc[a:b]
         if x.empty:
@@ -219,7 +266,7 @@ def rank(store: Store, start, end=None, *, baseline_days: float | None = None, c
             continue
         res.past_scores[c] = before
         seen = np.unique(((s.loc[:a - pd.Timedelta(1)].index - t0) // rc.BIN).to_numpy())
-        short, detail = _short_score(series, start, end, known, kind) if finer else (None, "")
+        short, detail = _short_score(series, start, end, known, kind, condition) if finer else (None, "")
         found.append(ChannelResult(c, kind, float(best), len(seen) / n_dev, onset, detail or _describe(kind, full, a, b), late, up,
                                    short))
     if not found:
@@ -239,7 +286,7 @@ def rank(store: Store, start, end=None, *, baseline_days: float | None = None, c
     if len(found) <= 3:
         res.warnings.append("Three channels or fewer: a top-3 ranking says nothing.")
     if not any(f.flagged for f in found):
-        res.warnings.append("No channel stands out: all scores are below the 3.29 flag level.")
+        res.warnings.append(TOO_SHORT if res.few_stretches else "No channel stands out: all scores are below the 3.29 flag level.")
     return res
 
 

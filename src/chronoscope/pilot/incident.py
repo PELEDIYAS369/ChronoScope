@@ -133,6 +133,7 @@ def ranking_record(r: RankResult, hints: list[str], evidence: dict[str, str]) ->
                     "unusual": bool(x.flagged), "coverage": round(float(x.coverage), 4), "onset": _iso(x.onset),
                     "onset_late": _iso(x.onset_late), "detail": x.detail}
                    for i, x in enumerate(r.ranked, 1)],
+        "operating_condition": list(r.operating),
         "skipped": dict(r.skipped), "warnings": list(r.warnings), "hints": list(hints),
         "evidence_files": evidence,
     }

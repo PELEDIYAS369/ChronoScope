@@ -59,6 +59,9 @@ def test_a_short_event_names_the_first_three_channels():
     assert rp._rows(r)[0][2] == "6.00 (unusual)" and "at most 2 hours" in rp._context(r)[-1]
     for x in r.ranked:
         x.short = 1.0
+    r.reference = (AT - pd.Timedelta(days=30), r.reference[1])  # 1,440 stretches of half an hour, 1,950 are needed for the level
+    assert "does not mean that nothing happened" in rp.explanation(r) and "Check a, b, c first" in rp.explanation(r)
+    r.reference = (AT - pd.Timedelta(days=50), r.reference[1])
     assert "Nothing stands out" in rp.explanation(r)
 
 
