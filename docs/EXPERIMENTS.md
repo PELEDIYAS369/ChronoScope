@@ -11,6 +11,75 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-051: Which part failed? Real failures that built up over days or weeks on wind turbines
+
+**Date:** 2026-12-23
+**Status:** COMPLETE: FAIL. The failed part was among the first three channels for 11 of 24 failures; 12 were needed, and allowing for the load was no better than leaving it (12). Both are well above chance. `pilot rank` as it is
+got 1 of 24, because it looks at the first day of a long event only. Plan and code were pushed (cfdeb73) before the run; run once.
+
+**Why:** the load allowed for (EXP-047) passed on one ship engine, with faults made on purpose, in windows of half an hour. The scoreboard asks for another machine with real wear, and events longer than 2 hours are not covered at all.
+
+**Data:** CARE to Compare (zenodo 15846963, CC BY-SA 4.0): real wind turbines, about a year of history each, one average every 10 minutes. Each failure has a stretch of days or weeks before it that the authors call the event, and
+a short description of what failed.
+- *Practice:* farm A, 12 failures, 47 ranked channels.
+- **Test, once:** farms B and C. All 6 failures of B (53 ranked channels) and the 18 of 27 in C whose description names a part that has sensors of its own (223 ranked channels). Left out in C: missing covers, communication faults,
+  a safety check, an unknown cause.
+**These farms are not new:** the alerts of EXP-037 and EXP-038 ran on them. Which channel comes first was never looked at. PRONTO (zenodo 1341583) was considered first and dropped before its fault data were looked at: 7 staged faults
+and about 6 hours of history.
+
+**Read so far of the test farms for this question:** failure descriptions, dates and sensor lists. The sensors of each part are written in `PARTS` in `spacecraft/turbine_parts.py`.
+
+**Score under test, load allowed for:** wind speed, power and outside temperature are the operating condition and are not ranked. Each other channel is predicted from them by a quadratic fit on the normal past. The score is the mean of
+what is left over in the event, in standard deviations of the same mean over equally long stretches of the past. Only averages are used, no angles or counters, and only samples in normal operation (the turbine's own status); if fewer
+than a day of the event is normal, all its samples count.
+
+**Compared with:** the same without the fit; `pilot rank` as it is, which looks at the first day of a long event; the largest z-score.
+
+**Right:** one of the first three channels belongs to the part that failed.
+
+**Pass, all four:**
+1. right for at least 12 of 24;
+2. that many by a random order with a probability below 1%;
+3. that many with a probability below 1% if the same parts came first as often as they do on the 40 healthy recordings of these farms;
+4. at least 3 more than each of the three other scores.
+
+**Practice, farm A** (about 40 variants were looked at: windows of a day, three days or the whole event, a memory for slow warming, two ways to scale; none was clearly better than this one):
+
+| Score | Right, of 12 | expected from healthy recordings |
+|---|---|---|
+| Load allowed for | 3 | 1.4 |
+| Without the fit | 1 | 0.5 |
+| As shipped | 1 | 1.4 |
+| Largest z-score | 0 | 0 |
+
+It found the transformer and both generator bearings, none of the 6 hydraulic and 3 gearbox failures. Farm A has one or two temperatures for those.
+
+**Said in advance:** after this practice a pass is unlikely. The test is run anyway, because farms B and C have more sensors on the failed parts, and because users need to know whether the ranking can be used for slow wear. Some of the
+failures in C are broken electronics or cables, which may give no sign days before. The lists of parts are our reading of short descriptions.
+
+**What follows:** if it passes, `channels.operating` works for events longer than 2 hours too. If not, the product keeps its limit, and the guide says that slow wear over weeks is not covered.
+
+**Result, farms B and C, run once:**
+
+| Score | Right, of 24 | First channel | that many by a random order | Expected from the healthy recordings | as many, if it were like them |
+|---|---|---|---|---|---|
+| **Load allowed for** | **11** | 8 | 0.6% | 4.9 | 0.3% |
+| Without the fit | 12 | 9 | 0.1% | 5.0 | under 0.1% |
+| As shipped, first day of the event | 1 | 1 | 99.8% | 3.9 | 98.9% |
+| Largest z-score | 10 | 6 | 1.9% | 5.0 | 0.8% |
+
+Marks 2 and 3 are met, 1 and 4 are not: FAIL. Right for the converter, the main bearing (2 of 3), a hydraulic pump, the pitch axis and its encoder, a cooling water valve, both battery faults and the current measurement. Wrong for both
+gear oil faults with a named pump or valve, two of three hot transformer cells, a motor fan and a slip ring.
+
+**What it means:** over whole weeks the weather evens out, so the fit on the load adds nothing here, unlike in the half hour windows of EXP-047. The simple mean of the whole event was as good.
+
+**Checked afterwards (later looks on opened data, not the test):** the shipped score on the *last* day of the event is right for 10 of 24, the mean of that day alone for 12, the mean of the first day for 5. So the shipped score is not
+broken; it looks at a day on which little had happened yet. The report now warns when an event is longer than a day, and the guide says to mark the last day.
+
+**For the next plan:** the mean of the whole event as the order for events longer than a day, on failures not used yet. It has to be right for at least half, and at least 3 more than the shipped score on the last day.
+
+---
+
 ## EXP-050: Several channels together, two samples in a row, on 11 years of ESA Mission 1
 
 **Date:** 2026-12-23

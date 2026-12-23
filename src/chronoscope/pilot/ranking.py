@@ -35,6 +35,8 @@ from src.chronoscope.spacecraft.status_channels import indicators
 FLAG = 3.29  # EXP-012's frozen flag threshold
 TOO_SHORT = ("No score reaches the 3.29 flag level. The history is short for an event of this length, so only a change far beyond anything seen "
              "before could reach it: this does not mean that nothing happened. The order is then the best hint there is.")
+FIRST_DAY = ("This event is longer than a day, and only its first 24 hours were looked at. If the trouble grew slowly, mark the last day instead: "
+             "on real wind turbine failures that built up over days or weeks, the first day pointed at the failed part in 1 of 24, the last day in 10.")
 GUARD = 24  # bins around a known event kept out of the reference, as in EXP-012
 MIN_WINDOWS = 100
 MAX_STATES = 50
@@ -192,6 +194,8 @@ def rank(store: Store, start, end=None, *, baseline_days: float | None = None, c
     starts = {w: rc.null_starts(nominal, w, warmup)}
 
     res = RankResult(start, end, (a, b), (t0, a))
+    if end - start > rc.CAP:
+        res.warnings.append(FIRST_DAY)
     spans = []  # first and last bin and window end of every past event
     if compare:
         for x, y in sorted({(utc(x), utc(y)) for x, y in store.meta["known_events"]})[-MAX_PAST:]:

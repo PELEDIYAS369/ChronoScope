@@ -9,7 +9,7 @@ Format: most recent decisions at the top.
 ## DEC-051: Repair the single-channel live alert; no alarm for several channels together
 
 **Date:** 2026-12-23
-**Status:** Proposed
+**Status:** Accepted (merged, PR #99)
 
 **Decision:** the optional unusual-change alert (`channels.unusual`) keeps its rule from DEC-043 with two repairs (`src/chronoscope/spacecraft/change_alert.py`): a change smaller than one step of the sensor is ignored, and a channel
 that only rises, such as a packet counter, is watched by how fast it rises. A restart of a counter is told, a full counter that starts again is not. The alert stays off by default and marked unvalidated.
