@@ -143,6 +143,15 @@ commands: {path: commands.csv, time_column: time, name_column: command}
 
 It is a hint, not the cause (EXP-017 in docs/EXPERIMENTS.md says how far to trust it).
 
+For events of up to two hours the hints can also name a late step, for channels with two to six states (on/off, open/closed, modes):
+
+```
+Late step: switch should have turned to 1 after valve turned to 1. In normal operation it came within 10 s (1999 times seen); this time it had not come after 5 minutes.
+```
+
+Nothing has to be set up: the pairs are learned from your own history, and a step must have been seen at least 20 times. No such line means that nothing was at least twice as late as usual. It was tested on one station with a real
+control and simulated sensors and valves (EXP-057). It does not say why: a machine that stops for another reason misses steps too.
+
 **Past problems with their cause and fix (optional):** write down what you found last time, and a report on a new
 anomaly shows the past events that looked most like it, with your own notes.
 

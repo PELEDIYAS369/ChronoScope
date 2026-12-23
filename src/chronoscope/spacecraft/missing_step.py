@@ -56,48 +56,70 @@ def stateful(v: np.ndarray) -> list[int]:
     return [c for c in range(v.shape[1]) if 2 <= len(np.unique(v[:, c])) <= MOST_VALUES]
 
 
-def rules(v: np.ndarray, ends: np.ndarray | None = None) -> dict[tuple[Change, Change], np.ndarray]:
+def learn(seen: dict[Change, np.ndarray], ends: np.ndarray, since: dict[Change, float] | None = None,
+          least: int = LEAST) -> dict[tuple[Change, Change], np.ndarray]:
     """(call, answer) -> how long every answer took, for each pair where the answer practically always came before the next
-    call. ``ends``: one past the last sample of every recording in v. A call that is cut off by an end says nothing."""
-    ends = np.array([len(v)]) if ends is None else np.asarray(ends)
-    seen = changes(v, stateful(v), ends[:-1])
-    out, never = {}, np.iinfo(np.int64).max
+    call. ``seen``: the sorted times of every change. ``ends``: where the recordings end; a call cut off by one says nothing.
+    ``since``: from when on the times of a change are complete, where that is not from the beginning."""
+    out, ends = {}, np.asarray(ends)
     for call, a in seen.items():
-        again, stop = np.r_[a[1:], never], ends[np.searchsorted(ends, a, "right")]
+        again, stop = np.r_[a[1:], np.inf], ends[np.searchsorted(ends, a, "right")]
         for answer, b in seen.items():
-            if answer == call:
+            # every answer serves one call, so too few answers cannot be enough
+            old = since.get(answer, -np.inf) if since else -np.inf
+            if answer == call or len(a) < least or len(b) < SHARE * (np.count_nonzero(a >= old) - len(ends)) or not len(b):
                 continue
-            i = np.searchsorted(b, a)
-            first = np.where(i < len(b), b[np.minimum(i, len(b) - 1)], never)
+            first = np.r_[b, np.inf][np.searchsorted(b, a)]
             came = (first <= again) & (first < stop)
-            whole = came | (again < stop)
-            if whole.sum() >= LEAST and came[whole].mean() >= SHARE:
+            came &= a >= old
+            whole = came | ((again < stop) & (a >= old))
+            if whole.sum() >= least and came[whole].mean() >= SHARE:
                 out[call, answer] = (first - a)[came].astype(float)
     return out
 
 
-def broken(v: np.ndarray, a: int, learned: dict[tuple[Change, Change], np.ndarray]) -> tuple[np.ndarray, list[dict]]:
-    """(score of every channel, the rules behind it) for the event v[a:]; v may begin some time before it."""
-    seen = changes(v, sorted({c for pair in learned for c, _ in pair}))
-    missing, unanswered, why = np.zeros(v.shape[1]), np.zeros(v.shape[1]), []
+def judge_waits(seen: dict[Change, np.ndarray], start: float, end: float, learned: dict[tuple[Change, Change], np.ndarray],
+                tick: dict[int, float] | None = None, late_from: float = -np.inf) -> tuple[dict[int, float], list[dict]]:
+    """(channel -> score, the waits longer than ever before) for the event from ``start`` to ``end``. Waits up to ``tick`` of
+    the two channels, one step of their clock, count as no wait. Waits that were longer than ever already at ``late_from`` belong to
+    something older and are left out. The test of EXP-057 had neither."""
+    missing, unanswered, why = {}, {}, []
     for (call, answer), past in learned.items():
         at = seen.get(call)
-        if at is None:
+        if at is None or not len(at):
             continue
-        b = seen.get(answer, np.array([], int))
-        i = np.searchsorted(b, at)
-        came = np.r_[b, len(v)][i]
-        until = np.minimum(came, np.r_[at[1:], len(v)])
-        inside = until > a
+        b = seen.get(answer, np.array([], float))
+        came = np.r_[b, end][np.searchsorted(b, at)]
+        until = np.minimum(came, np.r_[at[1:], end])
+        if tick:
+            past = np.maximum(past, max(tick[call[0]], tick[answer[0]]))
+        inside = (until > start) & (at + past.max() >= late_from)
         if not inside.any():
             continue
-        waited = float((until - at)[inside].max())
+        k = int(np.argmax(np.where(inside, until - at, -1)))
+        waited = float(until[k] - at[k])
         s = rarity(waited, past)
-        missing[answer[0]] = max(missing[answer[0]], s)
-        unanswered[call[0]] = max(unanswered[call[0]], s)
+        missing[answer[0]] = max(missing.get(answer[0], 0.0), s)
+        unanswered[call[0]] = max(unanswered.get(call[0], 0.0), s)
         if waited > past.max():
-            why.append({"call": call, "answer": answer, "waited": waited, "longest before": float(past.max()), "score": s})
-    return missing + unanswered, sorted(why, key=lambda w: -w["score"])
+            why.append({"call": call, "answer": answer, "waited": waited, "longest before": float(past.max()), "score": s,
+                        "came": bool(np.searchsorted(b, at[k]) < len(b) and came[k] <= until[k]), "times": len(past),
+                        "usual": float(np.quantile(past, 0.99, method="higher"))})
+    score = {c: missing.get(c, 0.0) + unanswered.get(c, 0.0) for c in sorted(missing.keys() | unanswered.keys())}
+    return score, sorted(why, key=lambda w: -w["score"])
+
+
+def rules(v: np.ndarray, ends: np.ndarray | None = None) -> dict[tuple[Change, Change], np.ndarray]:
+    """``learn`` from (samples, channels). ``ends``: one past the last sample of every recording in v."""
+    ends = np.array([len(v)]) if ends is None else np.asarray(ends)
+    return learn(changes(v, stateful(v), ends[:-1]), ends)
+
+
+def broken(v: np.ndarray, a: int, learned: dict[tuple[Change, Change], np.ndarray],
+           tick: dict[int, float] | None = None) -> tuple[np.ndarray, list[dict]]:
+    """(score of every channel, the rules behind it) for the event v[a:]; v may begin some time before it."""
+    score, why = judge_waits(changes(v, sorted({c for pair in learned for c, _ in pair})), a, len(v), learned, tick)
+    return np.array([score.get(c, 0.0) for c in range(v.shape[1])]), why
 
 
 # --- the station ----------------------------------------------------------------

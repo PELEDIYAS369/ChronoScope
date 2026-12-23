@@ -2,7 +2,7 @@
 
 One row per job that ChronoScope does. Every new version is compared with the best result here before it goes in. The numbers come from [EXPERIMENTS.md](EXPERIMENTS.md), failures included.
 
-**Last updated:** 2026-12-23, up to EXP-056 (EXP-048: first part).
+**Last updated:** 2026-12-23, up to EXP-057 (EXP-048: first part).
 
 | Job | Best so far | The simple method next to it | The next version has to beat |
 |---|---|---|---|
@@ -10,7 +10,8 @@ One row per job that ChronoScope does. Every new version is compared with the be
 | Which channels did a short fault affect? (sudden, up to 2 hours) | Right part in the first three for 54 of 58, EXP-042 | z-score: 23 of 58 | 54 of 58, and 41 of 51 on the newer attacks of EXP-046 |
 | The same with only minutes of history before the fault | **Partly passed.** The repaired score has the right service in the first three for 88% of 430 faults in two computer systems, the one before the repair 57%, EXP-054 | z-score: 93%. The published method BARO: 93% | 93% on computer systems not used yet, and at least 49 of 58 on the test plant with 20 minutes of history, where the z-score gets 41. Two attempts to hold back channels that never moved before failed (EXP-055, EXP-056). On 337 faults in two newer systems the shipped score is level with the simple methods: 82%, z-score 80%, BARO 77% |
 | The same with at least a day of history, computers | 78% of 388 faults in the first three, first for 67%, EXP-056 (measured, not a mark of its plan) | z-score: 66%, first 55%. BARO: 71%, first 48% | 78% and 67% on systems not used yet, written down as a mark before |
-| Which signal of a machine's control was changed, mostly on or off | 49 of 100 faults on a lathe in the first three, EXP-056 | z-score: 25 | 49, and some of the 34 faults where a signal does not fit the command, which no score finds today |
+| Which signal of a machine's control was changed, mostly on or off | 49 of 100 faults on a lathe in the first three, EXP-056 | z-score: 25 | 49 on another machine |
+| Which signal did not follow its command? (signals with a few states) | **Passed.** The wrong signal in the first three for 66% of 54 kinds of fault, first for 28%, EXP-057: a real control with simulated sensors and valves | shipped score 25%, z-score 33%, longest rest of a signal 40% | 66% on a machine with real sensors and valves, late sensors better than 43%, and not above 5% of normal stretches with a hint |
 | The same for a slow fault under a changing load | 13 of 13 with `channels.operating`, EXP-047 | z-score: 4 of 13; without the setting 6 of 13 | 13 of 13 on another machine, with real wear instead of faults made on purpose |
 | Which part failed, when it built up over days or weeks? | **No pass.** 11 of 24 real wind turbine failures with the load allowed for, 12 with the plain mean of the whole event, EXP-051 | z-score: 10 of 24. `pilot rank` on the first day: 1, on the last day: 10 | Right for at least half, and 3 more than `pilot rank` on the last day, on failures not used yet. Best sign, on these used data: 15 of 24 when each sensor is compared with what all the others say, EXP-052 |
 | Which part keeps failing, when the trouble comes back for minutes over days? | **No pass.** 9 of 31 problems on 9 real wind turbines (EXP-052); 8 of 19 in the two years after, when all the returns are compared (EXP-053) | `pilot rank` on the same problems: 9 of 31 and 8 of 19 | Right for at least half, and 3 more than `pilot rank`, with samples every minute or faster and the fault named by a repair report |
@@ -34,7 +35,8 @@ One row per job that ChronoScope does. Every new version is compared with the be
 | the history holds many stretches as long as the event | the history is hours or days | a rarity cannot be larger than the past allows: about 1,950 stretches are needed for the 3.29 level. The order can still be right, EXP-047 |
 | a channel has moved a little before | it never left its usual range in a short history | the size of a step was then divided by almost nothing, so the unit decided: bytes came before seconds. Repaired, EXP-054 |
 | the broken part itself moves | other parts report errors for the first time ever | a counter that was always zero looks extreme, but it shows where the fault is felt: Train Ticket, 47% in the first three against 100% for a z-score, EXP-055 |
-| the first move ever is the fault itself ("pump ok" turns off) | the state of a signal does not fit the command, but both of its states are usual | each signal is judged alone; only the machine's own alarm shows it: lathe, 0 of 34 faults, EXP-056 |
+| the first move ever is the fault itself ("pump ok" turns off) | the state of a signal does not fit the command, but both of its states are usual | each signal is judged alone; only the machine's own alarm shows it: lathe, 0 of 34 faults, EXP-056. The late-step hint has 20 to 25 of them (practice data), EXP-057 |
+| a step is missing or comes twice | it comes only a little later than usual | the wait has to stand out from the usual spread: one glitch 100%, a late sensor 43%, EXP-057 |
 | there is a sample every few seconds | there is one every 5 minutes | nothing can be seen in 2 minutes; the answer then takes as long as a few samples |
 | all channels arrive at about the same time | some arrive minutes later | the first report lacks them and is updated: a score just above the level can fall below it again, EXP-048 |
 | past stretches come from the same machine | they come from another machine | which sensors a machine has says almost as much as the fault, EXP-040 |
