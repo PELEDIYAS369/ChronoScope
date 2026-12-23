@@ -34,13 +34,14 @@ services:
 
   listen:                          # stops and is started again until the first import has made the store
     <<: *chronoscope
-    command: [pilot, listen, --store, /data/store, --host, 0.0.0.0, --config, "/config/${SATELLITE:-mysat}.yaml"]
+    command: [pilot, listen, --store, /data/store, --host, 0.0.0.0, --config, "/config/${SATELLITE:-mysat}.yaml", --backups, /backups]
     restart: unless-stopped
     depends_on: [watch]
     ports: ["${LISTEN_ON:-127.0.0.1:8787}:8787"]   # this computer only; for others see "Others on the network"
     volumes:
       - ${CONFIG_DIR:-./config}:/config:ro
       - ${DATA_DIR:-./data}:/data
+      - ${BACKUP_DIR:-./backups}:/backups:ro
       - ${CERT_DIR:-./certs}:/certs:ro
 
   backup:
