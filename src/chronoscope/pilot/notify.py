@@ -10,7 +10,8 @@ annotation, a Yamcs event. Set in the mapping file:
       - {type: grafana, url: https://grafana.example.org, token_env: GRAFANA_TOKEN}
       - {type: yamcs, url: https://yamcs.example.org, instance: myproject, token_env: YAMCS_TOKEN}
 
-``pilot watch`` sends a message when it writes (or rewrites) a report. A message that cannot be delivered,
+Each target gets what its ``send`` lists: ``answers`` (the default), ``limits``, ``unvalidated`` and ``problems``
+(``notices.py``). ``pilot watch`` sends an answer when it writes (or rewrites) a report. A message that cannot be delivered,
 whatever the reason, waits in STORE/notify_queue.json and is tried again every round, for up to a day;
 messages already delivered are never sent again because a later one failed. ``pilot try --send-test`` sends
 each target a test message first (webhook status "test", a Grafana annotation tagged "test", a Yamcs event
@@ -44,6 +45,9 @@ from src.chronoscope.pilot.store import Store
 GIVE_UP = pd.Timedelta(days=1)
 EARLY = "early"  # the status of an answer from the first minutes; the full one follows
 CAVEAT = "These are the channels that behaved unusually, not the cause."
+ALERT, PROBLEM, SOLVED = "alert", "problem", "solved"  # the statuses of the messages in notices.py
+SEND = ("answers", "limits", "unvalidated", "problems")
+MOST = 20  # alerts written out in one message
 LOCAL = ("localhost", "127.0.0.1", "::1")
 KEYS = {  # ca_file: the team's own certificate authority (pilot/tls.py)
     "slack": {"url_env"},
@@ -65,12 +69,17 @@ def check_config(targets) -> list[dict]:
         where = f"notify[{i}]"
         if not isinstance(t, dict) or t.get("type") not in KEYS:
             raise PilotError(f"{where}.type must be one of {', '.join(KEYS)}")
-        extra = set(t) - KEYS[t["type"]] - {"type", "name"}
+        extra = set(t) - KEYS[t["type"]] - {"type", "name", "send"}
         if extra:
             raise PilotError(f"unknown setting in {where}: {', '.join(sorted(extra))}")
         missing = NEEDED[t["type"]] - set(t)
         if missing:
             raise PilotError(f"{where} needs: {', '.join(sorted(missing))}")
+        if isinstance(t.get("send"), str):
+            t["send"] = [t["send"]]
+        send = t.get("send", ["answers"])
+        if not isinstance(send, list) or not send or any(x not in SEND for x in send):
+            raise PilotError(f"{where}.send must list one or more of {', '.join(SEND)}")
         if t["type"] == "webhook" and not ({"url", "url_env"} & set(t)):
             raise PilotError(f"{where} needs url or url_env")
         if t["type"] == "email":
@@ -82,6 +91,15 @@ def check_config(targets) -> list[dict]:
                                                                          "CRITICAL", "SEVERE"):
             raise PilotError(f"{where}.severity must be a Yamcs event severity, e.g. WARNING")
     return targets
+
+
+def wants(t: dict, kind: str) -> bool:
+    return kind in t.get("send", ["answers"])
+
+
+def wanted(targets: list[dict], kind: str) -> bool:
+    """Whether any target asks for messages of this kind."""
+    return any(wants(t, kind) for t in targets)
 
 
 # --------------------------------------------------------------------------- #
@@ -113,13 +131,27 @@ def test_answer(satellite: str) -> dict:
 def headline(a: dict) -> str:
     if a["status"] == "test":
         return f"ChronoScope test: answers about {a['satellite'] + ' ' if a['satellite'] else ''}anomalies will arrive here"
+    if a["status"] == ALERT:
+        names = list(dict.fromkeys(x["channel"] for x in a["alerts"]))
+        more = f" and {len(names) - 3} more" if len(names) > 3 else ""
+        kind = "limit alert" if all(x["own_limit"] for x in a["alerts"]) else "unvalidated alert"
+        return f"ChronoScope {kind}: {a['satellite']}: {', '.join(names[:3])}{more}"
+    if a["status"] in (PROBLEM, SOLVED):
+        return f"ChronoScope {a['status']}: {a['satellite']}: {a['summary'].split('. ')[0].rstrip('.')}"
     look = ", ".join(t["channel"] for t in a["top"][:3] if t["unusual"]) or "no channel stood out"
     upd = {"written": "", EARLY: " (early, may change)"}.get(a["status"], " (updated with late data)")
     return f"ChronoScope{upd}: {a['satellite']} anomaly at {a['anomaly_start']}. Look first at: {look}"
 
 
+def _alert_lines(a: dict) -> list[str]:
+    out = [f"{x['time']} {x['channel']}: {x['message']}" for x in a["alerts"][:MOST]]
+    return out + ([f"and {len(a['alerts']) - MOST} more, in alerts.log"] if len(a["alerts"]) > MOST else [])
+
+
 def text(a: dict) -> str:
-    if a["status"] == "test":
+    if a["status"] == ALERT:
+        return "\n".join([headline(a), "", a["summary"], "", *_alert_lines(a), "", a["caveat"]])
+    if a["status"] in ("test", PROBLEM, SOLVED):
         return f"{headline(a)}\n\n{a['summary']}"
     lines = [headline(a), "", a["summary"], ""]
     for t in a["top"][:3]:
@@ -171,9 +203,11 @@ def sign(secret: str, stamp: str, body: bytes) -> str:
 
 
 def send_slack(t: dict, a: dict, session) -> None:
-    if a["status"] == "test":
+    if a["status"] in ("test", ALERT, PROBLEM, SOLVED):
+        more = "\n" + "\n".join([*_alert_lines(a), f"_{a['caveat']}_"]) if a["status"] == ALERT else ""
+        said = f"*{headline(a)}*\n{a['summary']}{more}"
         body = {"text": headline(a), "blocks": [
-            {"type": "section", "text": {"type": "mrkdwn", "text": f"*{headline(a)}*\n{a['summary']}"}}]}
+            {"type": "section", "text": {"type": "mrkdwn", "text": said if len(said) <= 3000 else said[:2990] + " ..."}}]}  # Slack's limit
         return _post(t, session, _url(t), json.dumps(body).encode(), {})
     top = "\n".join(f"{x['rank']}. *{x['channel']}*{' (unusual)' if x['unusual'] else ''}: {x['detail']}"
                     for x in a["top"][:3])
@@ -200,7 +234,7 @@ def send_webhook(t: dict, a: dict, session) -> None:
 def send_grafana(t: dict, a: dict, session) -> None:
     ms = lambda s: int(pd.Timestamp(s).value // 1_000_000)  # noqa: E731
     body = {"time": ms(a["anomaly_start"]), "timeEnd": ms(a["anomaly_end"]),
-            "tags": list(t.get("tags", ["chronoscope", "anomaly"])) + (["test"] if a["status"] == "test" else []),
+            "tags": list(t.get("tags", ["chronoscope", "anomaly"])) + ([a["status"]] if a["status"] in ("test", ALERT, PROBLEM, SOLVED) else []),
             "text": text(a).replace("\n", "<br>")}
     if t.get("dashboard_uid"):
         body["dashboardUID"] = t["dashboard_uid"]
@@ -211,10 +245,13 @@ def send_grafana(t: dict, a: dict, session) -> None:
 def send_yamcs(t: dict, a: dict, session) -> None:
     base = _url(t).rstrip("/")
     test = a["status"] == "test"  # a test must not look like an alarm on the operators' console
+    extra = {"test": "no anomaly"} if test else {"top": ", ".join(x["channel"] for x in a["top"][:3]), "report": a["report"],
+                                                 "caveat": a["caveat"]}
+    if a["status"] in (ALERT, PROBLEM, SOLVED):
+        extra = {"summary": a["summary"], "alerts": "\n".join(_alert_lines(a)) if a["status"] == ALERT else "", "caveat": a["caveat"]}
     body = {"message": headline(a), "type": "ChronoScope", "source": "ChronoScope",
-            "severity": "INFO" if test else t.get("severity", "WARNING"), "time": a["anomaly_start"],
-            "extra": {"test": "no anomaly"} if test else
-                     {"top": ", ".join(x["channel"] for x in a["top"][:3]), "report": a["report"], "caveat": a["caveat"]}}
+            "severity": "INFO" if test or a["status"] == SOLVED else t.get("severity", "WARNING"), "time": a["anomaly_start"],
+            "extra": extra}
     token = _env(t, "token_env")
     user = _env(t, "user_env")
     headers = {"Authorization": f"Bearer {token}"} if token else {}
@@ -298,10 +335,12 @@ def _save(store: Store, q: list[dict]) -> None:
     write_json(_queue_path(store), q)
 
 
-def enqueue(store: Store, targets: list[dict], a: dict, log=print) -> None:
+def enqueue(store: Store, targets: list[dict], a: dict, log=print, kind: str = "answers") -> None:
+    """Queue the message for the targets that want this kind."""
     q = _load(store, log)
     for i, t in enumerate(targets):
-        q.append({"target": i, "type": t["type"], "answer": a, "queued": a["sent_at"], "tries": 0})
+        if wants(t, kind):
+            q.append({"target": i, "type": t["type"], "answer": a, "queued": a["sent_at"], "tries": 0})
     _save(store, q)
 
 

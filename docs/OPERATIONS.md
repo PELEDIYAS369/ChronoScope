@@ -93,6 +93,8 @@ page, its token and the log are.
 
 - `chronoscope pilot status --store STORE --max-data-age 3h` exits with 0 only when live mode runs and data are fresh;
   `GET /health?max_data_age=3h` (with a token) answers 200 or 503. Point your monitoring at one of them.
+- `send: [problems]` on a `notify` target tells the team when the data cannot be read or stop arriving
+  ([quickstart](PILOT_QUICKSTART.md)). It needs a running watch, so it does not replace the monitor above.
 - All three setups restart a process that **ended**. One that hangs is not restarted: it shows as late, or as unhealthy
   in Docker, after an hour in one round.
 - Watch the free disk space. The store grows for as long as it runs, unless `keep_data` in the mapping file says how long

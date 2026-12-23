@@ -131,6 +131,7 @@ source:
 | `channels.groups` | `{volt: power, gyro_x: attitude}`, to count unusual channels per subsystem |
 | `commands` | a CSV log of telecommands: `path`, `time_column`, `name_column` (see below) |
 | `known_events` | past problems (`start`, `end`), so that they do not count as normal; with `name`, `cause` and `fix`, reports show them again (see below) |
+| `notify`, `expect_data` | where reports, alerts and problems are sent, and how often data should arrive (section 5) |
 | `keep_data` | delete samples older than this, such as `800D` (at least `90D`); without it everything is kept. Counted back from the newest sample. Files are deleted whole, so somewhat more may stay, and each channel keeps its last file. Reports, answers and packages are never deleted. Live alerts compare with the past year and "Seen before?" needs the samples of the old events, so keep more than a year if you can |
 
 **Command log (optional):** with at least 30 days of sent commands, reports say whether an unusual
@@ -558,6 +559,27 @@ notify:
   - {type: yamcs, url: https://yamcs.example.org, instance: myproject, token_env: YAMCS_TOKEN, severity: WARNING}
 ```
 
+**Alerts and problems too.** By default a target gets only reports. `send` lists what else it should get:
+
+```yaml
+notify:
+  - {type: slack, url_env: SLACK_WEBHOOK_URL, send: [answers, limits, unvalidated, problems]}
+  - {type: email, host: smtp.example.org, from: chronoscope@example.org, to: [on-call@example.org], send: [limits, problems]}
+expect_data: 3h
+```
+
+| `send` | A message when |
+|---|---|
+| `answers` | a report is written (the default) |
+| `limits` | a sample is outside `channels.limits`, or a channel keeps one value for longer than `channels.unchanged` |
+| `unvalidated` | another live alert is raised: outside the past range, a new state, an unusual change. These can be false alarms: run `pilot rehearse` before you let the unusual-change alert wake anyone |
+| `problems` | `pilot watch` has failed to read the data for 10 minutes, or nothing new has arrived for `expect_data`; and once more when it is over |
+
+The alerts of one round go in one message. A channel is told once, then again only after it was back to normal (at most every
+30 minutes) or when it has stayed out for a day. `alerts.log` and the web page still have every alert. Choose `expect_data` longer than your
+longest gap between contacts. **A watch that is not running can send nothing**: let a monitor on another computer ask `GET /health`
+([OPERATIONS.md](OPERATIONS.md)). ChronoScope does not replace the alarms of your control system.
+
 - **Webhook** messages are JSON (`satellite`, `anomaly_start`, `top` with channel, score and detail, `summary`,
   `caveat`). With `secret_env`, the header `X-ChronoScope-Signature: sha256=...` is the HMAC-SHA256 of
   `X-ChronoScope-Timestamp + "." + body`; check it, and refuse old timestamps.
@@ -569,7 +591,7 @@ notify:
   email target (see "Encrypted connections" above).
 - **Before the first anomaly**, `pilot try --config mysat.yaml --send-test` sends every target a test message and
   says which ones failed and why. The test is marked as one: webhook `status` is `"test"` (otherwise `"early"`
-  for an early answer, `"written"`, or `"updated with data that arrived late"`), the Grafana annotation is tagged `test`, and the Yamcs event has
+  for an early answer, `"written"`, or `"updated with data that arrived late"`; `"alert"`, with a list `alerts`, `"problem"` and `"solved"` for the messages above), the Grafana annotation is tagged `test`, and the Yamcs event has
   severity INFO.
   Tested on real Grafana, Yamcs and SMTP (Mailpit, STARTTLS with a login) servers; Slack with a stand-in only.
 
