@@ -103,6 +103,11 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--max-data-age", help="Also count it as not OK when the newest sample is older than this, "
                                           "e.g. 3h, 90min or 2d.")
     s.add_argument("--json", action="store_true", help="Print the status as JSON.")
+    s = add("backup", "Copy the whole store into one checked zip file. 'pilot watch' may keep running.")
+    s.add_argument("--out", required=True, type=Path, help="Folder for the backups, outside the store, best on another disk.")
+    s.add_argument("--keep", type=int, help="Then delete this store's older backups there, so that this many are left.")
+    s = add("restore", "Unpack a backup into a new store folder, checking every file.")
+    s.add_argument("backup", type=Path, help="The zip file from 'pilot backup'.")
     text = ("Try a mapping file before the first import: read a sample of the data, compare its channels with the "
             "mapping file, and check the alert targets. Nothing is stored.")
     s = sub.add_parser("try", help=text, description=text)
@@ -295,6 +300,23 @@ def _run(args: argparse.Namespace) -> int | None:
         code = verify_main([str(args.package)] + (["--expect-key", args.expect_key] if args.expect_key else []))
         if code:
             raise PilotError("the package did not pass the check" if code == 1 else "the package could not be read")
+        return
+    if args.cmd == "backup":
+        from src.chronoscope.pilot.backup import backup
+
+        got = backup(args.store, args.out, args.keep)
+        print(f"saved {got['path']} ({got['files']} files, {got['bytes'] / 1e6:,.1f} MB, read back and checked)")
+        for p in got["deleted"]:
+            print(f"deleted older backup {p.name}")
+        return
+    if args.cmd == "restore":
+        from src.chronoscope.pilot.backup import restore
+
+        got = restore(args.backup, args.store)
+        print(f"restored {got['store']}: {got['channels']} channels, newest sample {got['newest_sample']} UTC, "
+              f"backup made {got['made']}")
+        print("Files and databases: the next 'pilot watch' reads what came after by itself. Kafka: first set the group "
+              "back to the time of the backup; MQTT: what came after is lost (docs/OPERATIONS.md).")
         return
     if args.cmd == "score":
         from src.chronoscope.pilot.blind import FORM, summary, write_score

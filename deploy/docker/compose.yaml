@@ -1,0 +1,50 @@
+# Live mode, the web page and backups for one satellite. Setup: docs/OPERATIONS.md
+#   docker compose up -d --build                      start, and start again after a crash or a reboot
+#   docker compose ps                                 "healthy" = pilot status is OK
+#   docker compose run --rm backup                    one backup, for a nightly cron job
+name: chronoscope-${SATELLITE:-mysat}
+
+x-chronoscope: &chronoscope
+  image: chronoscope:${CHRONOSCOPE_IMAGE_TAG:-local}
+  user: "${RUN_AS:-1000:1000}"     # must be able to write DATA_DIR and BACKUP_DIR
+  env_file: [secrets.env]          # tokens and passwords that the mapping file names
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging: {driver: json-file, options: {max-size: 10m, max-file: "5"}}
+
+services:
+  watch:
+    <<: *chronoscope
+    build: ../..
+    command: [pilot, watch, --store, /data/store, --config, "/config/${SATELLITE:-mysat}.yaml", --interval, "${INTERVAL:-60}"]
+    restart: unless-stopped
+    stop_grace_period: 60s         # let a round finish its writes
+    volumes:
+      - ${CONFIG_DIR:-./config}:/config:ro
+      - ${DATA_DIR:-./data}:/data
+    healthcheck:
+      test: [CMD, chronoscope, pilot, status, --store, /data/store]
+      interval: 60s
+      timeout: 30s
+      start_period: 120s
+      start_interval: 5s
+      retries: 3
+
+  listen:                          # stops and is started again until the first import has made the store
+    <<: *chronoscope
+    command: [pilot, listen, --store, /data/store, --host, 0.0.0.0]
+    restart: unless-stopped
+    depends_on: [watch]
+    ports: ["${LISTEN_ON:-127.0.0.1:8787}:8787"]   # this computer only; others through an https proxy
+    volumes:
+      - ${DATA_DIR:-./data}:/data
+
+  backup:
+    <<: *chronoscope
+    profiles: [tools]
+    command: [pilot, backup, --store, /data/store, --out, /backups, --keep, "${KEEP_BACKUPS:-14}"]
+    volumes:
+      - ${DATA_DIR:-./data}:/data:ro
+      - ${BACKUP_DIR:-./backups}:/backups

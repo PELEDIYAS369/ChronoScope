@@ -37,6 +37,9 @@ With Git installed, `pip install "git+https://github.com/PELEDIYAS369/ChronoScop
 `chronoscope pilot --help`. ChronoScope is not on PyPI: a plain `pip install chronoscope` gets an unrelated
 package with the same name, so always install from the GitHub address as above.
 
+**Updating later:** run the same `pip install` line, then once more with `--force-reinstall --no-deps` after `install`.
+Without the second one, pip keeps the ChronoScope you have and says nothing.
+
 The default install has no GPL or AGPL packages. Two extras add them: `satnogs` (AGPL, for `type: satnogs`)
 and `causal` (GPL, not needed here). For example:
 `pip install "chronoscope[satnogs] @ git+https://github.com/PELEDIYAS369/ChronoScope"`.
@@ -449,6 +452,8 @@ turbine data (EXP-038) false alarms fell from 20 to 8 of 50 healthy recordings, 
 - **When its own files go wrong.** If a crash or a full disk leaves a cut-off line in `anomalies.jsonl` or
   `answers.jsonl`, that line is skipped and named once, and the rest still count. A state file that cannot be read
   at all (`reports.json`, `notify_queue.json`) is moved aside as `NAME.bad-<time>` and started afresh.
+- **Running it day and night.** [OPERATIONS.md](OPERATIONS.md) has ready setups for Docker and Linux services that start
+  again after a crash or a reboot, and says how to back up, restore and upgrade.
 - **Is it still running?** `chronoscope pilot status --store mysat_store` says whether the watch is running, late,
   failing or stopped, when its last round ended and how old the newest sample is. It exits with 0 only when all is
   well, so a scheduled task or a monitoring script can use it; add `--max-data-age 3h` to also count a feed that has

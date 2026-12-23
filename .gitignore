@@ -43,3 +43,9 @@ chronoscope_demo_report.*
 # pilot demo (python -m src.chronoscope.cli pilot demo)
 /demo_store/
 /demo_store_feed/
+
+# deploy/docker: a team's own settings and data
+/deploy/docker/secrets.env
+/deploy/docker/config/
+/deploy/docker/data/
+/deploy/docker/backups/

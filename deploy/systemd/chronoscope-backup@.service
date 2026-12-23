@@ -1,0 +1,25 @@
+# One backup, normally started by the timer: systemctl enable --now chronoscope-backup@mysat.timer
+[Unit]
+Description=ChronoScope backup (%i)
+RequiresMountsFor=/var/backups/chronoscope
+
+[Service]
+Type=oneshot
+User=chronoscope
+Group=chronoscope
+Environment=CHRONOSCOPE_KEEP_BACKUPS=14
+EnvironmentFile=-/etc/chronoscope/%i.env
+ExecStart=/opt/chronoscope/bin/chronoscope pilot backup --store /var/lib/chronoscope/%i --out /var/backups/chronoscope --keep ${CHRONOSCOPE_KEEP_BACKUPS}
+ReadWritePaths=/var/backups/chronoscope
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=yes
+UMask=0027
