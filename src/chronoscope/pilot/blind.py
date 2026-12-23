@@ -25,11 +25,12 @@ import numpy as np
 import pandas as pd
 
 from src.chronoscope.pilot.config import PilotError, utc
-from src.chronoscope.pilot.incident import _sha256, _version, input_fingerprints
+from src.chronoscope.pilot.incident import _sha256, input_fingerprints
 from src.chronoscope.pilot.ranking import DEFAULT_LENGTH, RankResult, rank
 from src.chronoscope.pilot.store import Store
 from src.chronoscope.spacecraft.root_channel import chance_hit, paired_bootstrap, poisson_binomial_tail
 from src.chronoscope.spacecraft.status_channels import SD_FLOOR, indicators
+from src.chronoscope.version import describe
 
 FORMAT = "chronoscope-blind-1"
 TOP = 3
@@ -140,7 +141,7 @@ def answer(store: Store, events_file: str | Path, out: str | Path, log=print) ->
     finally:
         store.meta["known_events"] = known
     record = {"format": FORMAT, "name": store.meta["name"], "made": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-              "software": _version(), "rule": f"a hit is at least one affected channel in the top {TOP}; one run, default settings",
+              "software": describe(), "rule": f"a hit is at least one affected channel in the top {TOP}; one run, default settings",
               "channels_named_in_the_list": named, "channels": sorted(store.channels), "inputs": input_fingerprints(store),
               "answers": answers}
     record["seal"] = _seal(record)

@@ -19,10 +19,12 @@ from pathlib import Path
 
 from src.chronoscope.pilot.config import PilotError, load_config
 from src.chronoscope.pilot.store import Store
+from src.chronoscope.version import Version
 
 
 def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="chronoscope pilot", description="Plug a satellite's telemetry into ChronoScope.")
+    p.add_argument("--version", action=Version)
     sub = p.add_subparsers(dest="cmd", required=True)
 
     def add(name, text, *, config=False, when=False):

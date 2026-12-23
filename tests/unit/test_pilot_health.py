@@ -58,6 +58,7 @@ def _status(st, clock, after, **kw):
 
 def test_each_round_is_noted_and_a_stop_too(sat):
     st, _ = _watch(sat)
+    assert h.status(st.root)["software"] == h.software() and h.software() in h.describe(h.status(st.root))
     note = json.loads((st.root / h.STATUS_FILE).read_text(encoding="utf-8"))
     assert note["rounds"] == 2 and note["interval_seconds"] == 30 and not note["in_round"]
     assert note["newest_sample"] == "2026-02-01T16:35:00Z" and note["new_samples"] == 0  # the first round had 200
