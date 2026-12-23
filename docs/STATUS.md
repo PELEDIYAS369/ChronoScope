@@ -38,7 +38,8 @@ Read this first in every session. Update it at the end. The detailed record is i
   product. This question now waits for data with a sample every minute or faster and real repair reports.
 - **Only minutes of history (EXP-054), one pass and one fail:** 430 faults put into two running computer systems, a value every second. A defect was found: in a short history the short-event score could depend on a channel's unit. The
   repaired score has the right service among the first three for 88% instead of 57% and is now used (DEC-052); older tests keep their results. But a plain z-score gets 93%, so `pilot rank` still asks for about four days of history.
-  A second repair, for channels that never moved before (EXP-055), failed narrowly on 90 other faults and is not used.
+  A second repair, for channels that never moved before (EXP-055), failed narrowly on 90 other faults and is not used. A stricter form of it failed too (EXP-056: no gain on 337 computer faults, fewer hits on a lathe).
+  On those newer computer systems, with a day of history, the shipped score has the right service in the first three for 78%, a z-score for 66% and BARO for 71%.
 - **Real data as they arrive (EXP-048), delay passed:** two NOAA satellites followed live for 40 minutes, 114 channels. Samples were 2 to 5 minutes old on arrival (5-minute channels up to 9), reports followed their
   data after 9 to 12 seconds, no sample was lost. Whether the ranking finds real solar flares is counted until 2026-12-30. Late data no longer repeat a message (DEC-050).
 - **"Seen before?" (EXP-036, DEC-044), passed on one satellite's own past events:** the most similar one had the same main cause for 47 of 52 (Mission 1) and

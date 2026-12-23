@@ -14,7 +14,7 @@ Format: most recent experiments at the top. Number them sequentially
 ## EXP-056: The first move ever counts as rare, and nothing more
 
 **Date:** 2026-12-23
-**Status:** PLANNED. Plan and code are pushed before any measurement of a fault is opened.
+**Status:** COMPLETE: FAIL. The rule gains nothing on 337 computer faults and loses 7 of 49 hits on a lathe, so it is not used. Plan and code were pushed (1c4cffc) before any measurement of a fault was opened; run once.
 
 **Why:** EXP-055 held a channel that had never moved before at ten times beyond its past, and that was still too high: the first errors a system has ever had show up where the fault is felt. A later look on the same faults favoured a stricter
 rule. It needs faults that were not used yet.
@@ -56,6 +56,36 @@ is says nothing, because there is no usual size to compare it with. Nothing chan
 - Faults made on purpose in a computer are not faults of a spacecraft.
 
 **FREEZE RECORD, 2026-12-23:** `src/chronoscope/spacecraft/first_moves.py`, `still` in `short_faults.plant_score`.
+
+**Result, run once** (code of 1c4cffc). 337 faults with the short past, 388 with the long one, 100 lathe faults. A random order has the right service among the first three for 33%.
+
+| Score | Computers, 15 minutes of past: first | first three | at least a day of past: first | first three | Lathe, 100 faults: first | first three |
+|---|---|---|---|---|---|---|
+| New | 62% | 82% | 67% | 78% | 8 | 42 |
+| **Shipped** | 61% | **82%** | **67%** | **78%** | **22** | **49** |
+| Largest z-score | 61% | 80% | 55% | 66% | 4 | 25 |
+| BARO | 55% | 77% | 48% | 71% | not computed | not computed |
+
+- **Question 1: FAIL.** Among the first three exactly as often as the shipped score (95% interval -0.9 to 0.9 points). The two differ for 17 of 337 faults at all.
+- **Question 2: PASS.** 82%, and neither the z-score nor BARO is ahead.
+- **Question 3: FAIL.** With a long past nothing changes, but on the lathe 42 hits instead of 49.
+
+By the rule written down before, nothing changes in the product.
+
+**Why, looked at afterwards:**
+- *Computers:* a first move is rare here. Only one fault in ten has any channel that moves for the first time after 15 still minutes. The error counters that spoiled RE3 are a matter of that system, not of computers in general.
+- *Lathe:* a signal such as "pump ok" that turns off for the first time ever *is* the fault. The new rule puts it level with signals that are merely at the edge of their usual range. So a first move can be the cause (lathe) or the
+  effect (RE3), and its size cannot tell which. This idea is closed. Telling them apart needs to know what depends on what.
+- *Lathe, 34 of the 100 faults:* the position signal of the probe arm does not fit what the arm was told to do. Both of its states are usual, so no score here finds it. In all 34 the arm's own alarm, which had never come before, is held
+  up by the shipped score and shows the right part, but it does not count as the changed signal.
+- *Lathe, the other 66:* the shipped score has 49 hits. The broken signal usually ties with the alarms it sets off.
+- *Computers, disk faults:* 29 to 36% in the first three with the shipped score. It is the weakest kind, for the other methods too.
+
+**What it does show about the shipped score** (its lead was not a mark of this plan, so it is a good sign and not a pass): on 388 new faults with at least a day of past it has the right service in the first three 12 points more often than
+the z-score (95% interval 5 to 20), and 7 points more often than BARO (-1 to 16). It comes first 12 points more often than the z-score (5 to 19) and 19 points more often than BARO (10 to 29).
+With 15 minutes of past the three are level.
+
+**Next idea:** signals whose states do not fit each other (told to move, but not arrived in the usual time), learned from normal operation. It needs other data than this lathe.
 
 ## EXP-055: A channel that never moved before the fault
 
