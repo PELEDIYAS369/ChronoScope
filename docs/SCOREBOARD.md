@@ -2,12 +2,13 @@
 
 One row per job that ChronoScope does. Every new version is compared with the best result here before it goes in. The numbers come from [EXPERIMENTS.md](EXPERIMENTS.md), failures included.
 
-**Last updated:** 2026-12-23, up to EXP-053 (EXP-048: first part).
+**Last updated:** 2026-12-23, up to EXP-054 (EXP-048: first part).
 
 | Job | Best so far | The simple method next to it | The next version has to beat |
 |---|---|---|---|
 | Which channels did a long anomaly affect? (spacecraft) | Affected channel in the first three for 51 of 55 (ESA Mission 1) and 5 of 6 (Mission 2), EXP-012, EXP-013 | GlobalSTD: 32 of 55, 1 of 6 | 51 of 55 without losing any on Mission 2, then the same on a mission not used yet |
 | Which channels did a short fault affect? (sudden, up to 2 hours) | Right part in the first three for 54 of 58, EXP-042 | z-score: 23 of 58 | 54 of 58, and 41 of 51 on the newer attacks of EXP-046 |
+| The same with only minutes of history before the fault | **Partly passed.** The repaired score has the right service in the first three for 88% of 430 faults in two computer systems, the one before the repair 57%, EXP-054 | z-score: 93%. The published method BARO: 93% | 93% on those systems, and at least 49 of 58 on the test plant with 20 minutes of history, where the z-score gets 41, then the same on systems not used yet |
 | The same for a slow fault under a changing load | 13 of 13 with `channels.operating`, EXP-047 | z-score: 4 of 13; without the setting 6 of 13 | 13 of 13 on another machine, with real wear instead of faults made on purpose |
 | Which part failed, when it built up over days or weeks? | **No pass.** 11 of 24 real wind turbine failures with the load allowed for, 12 with the plain mean of the whole event, EXP-051 | z-score: 10 of 24. `pilot rank` on the first day: 1, on the last day: 10 | Right for at least half, and 3 more than `pilot rank` on the last day, on failures not used yet. Best sign, on these used data: 15 of 24 when each sensor is compared with what all the others say, EXP-052 |
 | Which part keeps failing, when the trouble comes back for minutes over days? | **No pass.** 9 of 31 problems on 9 real wind turbines (EXP-052); 8 of 19 in the two years after, when all the returns are compared (EXP-053) | `pilot rank` on the same problems: 9 of 31 and 8 of 19 | Right for at least half, and 3 more than `pilot rank`, with samples every minute or faster and the fault named by a repair report |
@@ -29,6 +30,7 @@ One row per job that ChronoScope does. Every new version is compared with the be
 | a trouble grows and stays | it comes back for minutes and is gone in between | averages of 10 minutes or of days hide it: before no stop at all did the named part look unusual in 19 of 31 problems, EXP-052 |
 | the load is allowed for within hours | the event lasts weeks | wind and weather even out over weeks, so taking them out changes little: 11 against 12 of 24, EXP-051 |
 | the history holds many stretches as long as the event | the history is hours or days | a rarity cannot be larger than the past allows: about 1,950 stretches are needed for the 3.29 level. The order can still be right, EXP-047 |
+| a channel has moved a little before | it never left its usual range in a short history | the size of a step was then divided by almost nothing, so the unit decided: bytes came before seconds. Repaired, EXP-054 |
 | there is a sample every few seconds | there is one every 5 minutes | nothing can be seen in 2 minutes; the answer then takes as long as a few samples |
 | all channels arrive at about the same time | some arrive minutes later | the first report lacks them and is updated: a score just above the level can fall below it again, EXP-048 |
 | past stretches come from the same machine | they come from another machine | which sensors a machine has says almost as much as the fault, EXP-040 |
