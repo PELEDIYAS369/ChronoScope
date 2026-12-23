@@ -14,7 +14,8 @@ Format: most recent experiments at the top. Number them sequentially
 ## EXP-058: Troubles of a real plant that nobody put there
 
 **Date:** 2026-12-23
-**Status:** PLANNED. Plan and code are pushed before any recording with trouble is opened.
+**Status:** COMPLETE: FAIL, both questions. The place that the plant's experts named is among the first three for 23%, 60% were needed; the largest z-score has 47%. Nothing changes in the product. Plan and code were pushed (0b76963) before any
+recording with trouble was opened; run once.
 
 **Why:** the short-event score was tested on staged attacks (HAI) and on faults put in on purpose. A customer has troubles that happen by themselves, and people who know where they were. This is the first set found with real sensors, natural
 troubles of minutes to hours, and the place written down for each by the plant's own experts.
@@ -51,6 +52,42 @@ troubles at 23 places; the same place in the same recording counts once. The pas
 - The past is put together from recordings with other settings. A side count uses only the same recording where it is long enough. It has no mark.
 
 **FREEZE RECORD, 2026-12-23:** `src/chronoscope/spacecraft/plant_troubles.py`.
+
+### Result, run once
+
+26 troubles at 22 places. One more than planned was left out, because only four hours came before it.
+
+| 22 places | First | First three | Lead of the shipped score (95%) |
+|---|---|---|---|
+| **Shipped** | 14% | **23%** | |
+| z-score of the mean | 11% | 39% | -17 points (-42 to 9) |
+| Largest z-score | 15% | 47% | -24 (-50 to 0) |
+| BARO | 15% | 23% | 0 (-23 to 23) |
+| Shipped, at ordinary moments | 11% | 25% | |
+| Random order | | 8% | |
+
+- **Question 1: FAIL.** 23% is no better than at moments without any trouble.
+- **Question 2: FAIL.** No simple method is beaten.
+
+| First three, by kind | Troubles | Shipped | z of the mean | Largest z | BARO |
+|---|---|---|---|---|---|
+| Unstable level in a reboiler | 12 | 8% | 50% | 33% | 42% |
+| Noisy or unstable sensor | 10 | 40% | 40% | 50% | 10% |
+| Flow in a pipe or the mass balance | 4 | 0% | 0% | 50% | 25% |
+
+**Side count, only the same recording as the past (16 troubles):** shipped 27% instead of 6%, z of the mean 38%, largest z 19%, BARO 6%.
+
+### Looked at afterwards (not a test)
+
+- **A third of the channels in the shipped score's first three are heaters, valves and set points.** The control and the operators react to a trouble, and that looks more unusual than the trouble. With sensors only, the shipped score has 41%, the largest
+  z-score 52%, the z-score of the mean 39%, BARO 23%; chance is 18%. That is part of the reason, not all of it, and still below the mark.
+- **Little history:** 21 of the 26 have 10 to 15 hours of past, put together from recordings with other settings, and one has 3 hours. `pilot rank` asks for about four days and would not have answered there. But on the 4 with more than ten days it had none
+  right.
+- **Practice was too easy:** the made-up troubles stood out from the plant's usual changes (71% and 60%), the real ones often do not. The best score for the named channel was below 1 for 11 of the 26: such a value is common in normal operation.
+
+**What it means:** staged faults and attacks are clearer than troubles that grow by themselves. The good results on staged faults must not be read as "finds the place of any trouble in a plant".
+
+**What to beat:** 47% (largest z-score) on natural troubles. Ideas for data not used yet: show settings and heaters in a list of their own, as "what the control did"; compare only with past stretches at the same settings (EXP-047 does so for slow faults).
 
 ## EXP-057: The step that should have come and did not
 

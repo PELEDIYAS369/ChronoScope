@@ -41,6 +41,8 @@ Read this first in every session. Update it at the end. The detailed record is i
   A second repair, for channels that never moved before (EXP-055), failed narrowly on 90 other faults and is not used. A stricter form of it failed too (EXP-056: no gain on 337 computer faults, fewer hits on a lathe).
   Signals that do not follow their command (EXP-057), passed: on a part-marking station with a real control and simulated sensors and valves, the wrong signal is among the first three for 66% of 54 kinds of fault; the shipped score has 25%,
   simple rules 33% and 40%. It is now a hint next to the ranking, with the reason in words (DEC-053). Not shown yet on real sensors and valves or on a spacecraft.
+  **Natural troubles in a real plant (EXP-058), failed:** on 26 troubles of a distillation plant that mostly happened by themselves, the place named by its experts is among the first three for 23%; 60% were needed and a simple largest z-score has
+  47%. The good results so far come mostly from faults that were put there. Heaters and valves that react crowd the list; that explains part of it.
   On those newer computer systems, with a day of history, the shipped score has the right service in the first three for 78%, a z-score for 66% and BARO for 71%.
 - **Real data as they arrive (EXP-048), delay passed:** two NOAA satellites followed live for 40 minutes, 114 channels. Samples were 2 to 5 minutes old on arrival (5-minute channels up to 9), reports followed their
   data after 9 to 12 seconds, no sample was lost. Whether the ranking finds real solar flares is counted until 2026-12-30. Late data no longer repeat a message (DEC-050).
