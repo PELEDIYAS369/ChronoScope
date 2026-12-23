@@ -37,9 +37,10 @@ services:
     command: [pilot, listen, --store, /data/store, --host, 0.0.0.0]
     restart: unless-stopped
     depends_on: [watch]
-    ports: ["${LISTEN_ON:-127.0.0.1:8787}:8787"]   # this computer only; others through an https proxy
+    ports: ["${LISTEN_ON:-127.0.0.1:8787}:8787"]   # this computer only; for others see "Others on the network"
     volumes:
       - ${DATA_DIR:-./data}:/data
+      - ${CERT_DIR:-./certs}:/certs:ro
 
   backup:
     <<: *chronoscope

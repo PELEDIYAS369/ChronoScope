@@ -548,8 +548,15 @@ In Grafana: Alerting, Contact points, Add, type **Webhook**, URL `http://localho
 optional settings, Authorization header scheme `Bearer`, credentials your secret. Press Test: it marks a time.
 Then choose this contact point in your alert rules or notification policy.
 
-If Grafana runs on another computer, add `--host 0.0.0.0` and use this computer's address. The secret then
-crosses the network unencrypted, so do this only inside a trusted network or behind an https proxy.
+If Grafana runs on another computer, add `--host 0.0.0.0` and use this computer's address. Give the listener your
+certificate as well, or the secret crosses the network unencrypted:
+
+```
+chronoscope pilot listen --store mysat_store --host 0.0.0.0 --tls-cert chronoscope.pem --tls-key chronoscope.key
+```
+
+The page and the address for Grafana then start with `https://`. A renewed certificate is taken over without a restart
+([details](OPERATIONS.md#others-on-the-network)). An https proxy in front works as well.
 
 **Any other system** (a mission control system, a script, an operator's button): the same listener takes
 

@@ -19,7 +19,7 @@ from the plugin's GitHub releases on a connected computer and unzip it into Graf
    `grafana/provisioning/dashboards/chronoscope.yaml` to `provisioning/dashboards/`.
 2. Put `grafana/dashboards/chronoscope.json` in `/var/lib/grafana/dashboards/chronoscope/` (or change the
    path in the dashboards provider file). You can also import the JSON by hand.
-3. Start Grafana with `CHRONOSCOPE_URL` (e.g. `http://chronoscope.ops.local:8787`) and
+3. Start Grafana with `CHRONOSCOPE_URL` (e.g. `https://chronoscope.ops.local:8787`, with [a certificate](../docs/OPERATIONS.md#others-on-the-network)) and
    `CHRONOSCOPE_READ_TOKEN` set to the read-only token. The file holds no secret.
 
 The dashboard "ChronoScope: affected channels" has the latest answers, the fleet table (satellites that stand
