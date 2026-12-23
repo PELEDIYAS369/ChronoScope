@@ -7,6 +7,10 @@ on complete data: a channel (or one of its two errors) without any reference is 
 a channel without samples in the window is not ranked.
 
 Validated on years of dense history only; ``warnings`` says when the data fall short of that.
+
+Events of at most SHORT are put in order by EXP-041's score instead, which looks at every sample from the given start to
+the given end (EXP-042: the tampered loop was among the first three more often). The 5-minute score stays in ``score``:
+the comparison with past events is calibrated on it.
 """
 
 from __future__ import annotations
@@ -22,6 +26,7 @@ from src.chronoscope.pilot.store import Store
 from src.chronoscope.spacecraft import root_channel as rc
 from src.chronoscope.spacecraft.esa_adb import AnomalyEvent
 from src.chronoscope.spacecraft.seen_before import direction
+from src.chronoscope.spacecraft.short_faults import plant_score
 from src.chronoscope.spacecraft.status_channels import indicators
 
 FLAG = 3.29  # EXP-012's frozen flag threshold
@@ -31,6 +36,8 @@ MAX_STATES = 50
 MAX_PAST = 200  # the latest known events that a report compares with
 DAY = pd.Timedelta(days=1)
 DEFAULT_LENGTH = pd.Timedelta(minutes=30)
+MAX_MOVES = 1_000_000  # samples before a short event that its description looks at
+SHORT = pd.Timedelta(hours=2)  # events up to this long are ordered by the finer score
 
 
 @dataclass
@@ -43,10 +50,16 @@ class ChannelResult:
     detail: str = ""
     onset_late: pd.Timestamp | None = None  # first bin beyond everything in the reference sample
     up: float = 1.0  # -1 if it went down; status channels always 1
+    short: float | None = None  # the finer score; only in events of at most SHORT
+
+    @property
+    def shown(self) -> float:
+        """The score that the order goes by."""
+        return self.score if self.short is None else self.short
 
     @property
     def flagged(self) -> bool:
-        return self.score >= FLAG
+        return self.shown >= FLAG
 
 
 @dataclass
@@ -60,6 +73,11 @@ class RankResult:
     warnings: list[str] = field(default_factory=list)
     past: list[tuple[pd.Timestamp, pd.Timestamp]] = field(default_factory=list)  # known events that ended before
     past_scores: dict[str, np.ndarray] = field(default_factory=dict)  # channel -> its score in each of them (negative: it went down), or NaN
+
+    @property
+    def finer(self) -> bool:
+        """Ordered by the finer score for short events."""
+        return bool(self.ranked) and self.ranked[0].short is not None
 
 
 def _describe(kind: str, s: pd.Series, a: pd.Timestamp, b: pd.Timestamp) -> str:
@@ -81,8 +99,30 @@ def _null(err: rc.ChannelErrors, n_dev: int, w: int, starts: np.ndarray) -> np.n
     return np.sort(roll[:, starts], axis=1)
 
 
-def rank(store: Store, start, end=None, *, baseline_days: float | None = None, compare: bool = True) -> RankResult:
-    """``compare``: also score the known events that ended before ``start``, for pilot/seen.py."""
+def _short_score(series: list[pd.Series], start: pd.Timestamp, end: pd.Timestamp, known: list, kind: str) -> tuple[float, str]:
+    """(EXP-041's score of a channel for the samples from ``start`` to ``end``, what it did then). Without samples: 0."""
+    best, text = 0.0, "no data between the start and the end"
+    for q in series:
+        i, j = q.index.searchsorted(start), q.index.searchsorted(end, "right")
+        if j > i:
+            busy = np.zeros(j, dtype=bool)
+            for x, y in known:
+                busy[q.index.searchsorted(x):q.index.searchsorted(y, "right")] = True
+            v, n = q.to_numpy(float)[:j], j - i
+            best = max(best, plant_score(v, i, j, busy))
+            text = f"went between {v[i:].min():.4g} and {v[i:].max():.4g} during the event"
+            blocks = min(i, MAX_MOVES) // n
+            past = v[i - blocks * n:i].reshape(blocks, n)[~busy[i - blocks * n:i].reshape(blocks, n).any(axis=1)]
+            if n > 1 and len(past) >= MIN_WINDOWS:
+                text += (f", a move of {np.ptp(v[i:]):.4g}; in 95% of equally long times before it moved "
+                         f"{np.quantile(np.ptp(past, axis=1), 0.95):.4g} or less")
+    return best, "" if kind == "status" else text  # a status channel's states say more than its 0/1 series
+
+
+def rank(store: Store, start, end=None, *, baseline_days: float | None = None, compare: bool = True,
+         finer: bool = True) -> RankResult:
+    """``compare``: also score the known events that ended before ``start``, for pilot/seen.py.
+    ``finer``: order events of at most SHORT by the finer score; off where no fault time is given (pilot/fleet.py)."""
     start = utc(start)
     end = utc(end) if end is not None else start + DEFAULT_LENGTH
     if end < start:
@@ -130,6 +170,8 @@ def rank(store: Store, start, end=None, *, baseline_days: float | None = None, c
                 if len(starts[v]) >= MIN_WINDOWS:
                     res.past.append((x, y))
                     spans.append((ja, jb, v, c, d))
+    finer = finer and end - start <= SHORT
+    known = [(utc(x), utc(y)) for x, y in store.meta["known_events"]]
     found = []
     for c, (kind, full) in loaded.items():
         s = full.loc[t0:]
@@ -176,12 +218,15 @@ def rank(store: Store, start, end=None, *, baseline_days: float | None = None, c
             continue
         res.past_scores[c] = before
         seen = np.unique(((s.loc[:a - pd.Timedelta(1)].index - t0) // rc.BIN).to_numpy())
-        found.append(ChannelResult(c, kind, float(best), len(seen) / n_dev, onset, _describe(kind, full, a, b), late, up))
+        short, detail = _short_score(series, start, end, known, kind) if finer else (None, "")
+        found.append(ChannelResult(c, kind, float(best), len(seen) / n_dev, onset, detail or _describe(kind, full, a, b), late, up,
+                                   short))
     if not found:
         raise PilotError(f"no channel has both data between {a} and {b} UTC and history before it")
-    score = np.array([f.score for f in found])
-    order = rc.ranking(score, np.ones(len(found), dtype=bool), np.random.default_rng(rc.SEED))
+    order = rc.ranking(np.array([f.score for f in found]), np.ones(len(found), dtype=bool), np.random.default_rng(rc.SEED))
     res.ranked = [found[i] for i in order]
+    if finer:
+        res.ranked.sort(key=lambda f: -f.shown)  # equal ones stay in the order of the 5-minute score
 
     days = n_dev / 288
     if days < 90:
@@ -192,7 +237,7 @@ def rank(store: Store, start, end=None, *, baseline_days: float | None = None, c
                             "steps), so gaps can look like normal behaviour and scores run high. Not validated on such data.")
     if len(found) <= 3:
         res.warnings.append("Three channels or fewer: a top-3 ranking says nothing.")
-    if not res.ranked[0].flagged:
+    if not any(f.flagged for f in found):
         res.warnings.append("No channel stands out: all scores are below the 3.29 flag level.")
     return res
 

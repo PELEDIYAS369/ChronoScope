@@ -92,7 +92,7 @@ def answer(store: Store, res, page: Path, why: str = "written") -> dict:
     """What every message is made from; plain data, so it can wait in the queue."""
     from src.chronoscope.pilot.report import summary
 
-    top = [{"rank": i + 1, "channel": x.channel, "score": round(float(x.score), 3), "unusual": bool(x.flagged),
+    top = [{"rank": i + 1, "channel": x.channel, "score": round(float(x.shown), 3), "unusual": bool(x.flagged),
             "detail": x.detail, "unit": store.meta.get("units", {}).get(x.channel, "")}
            for i, x in enumerate(res.ranked[:5])]
     return {"satellite": store.meta.get("name", ""), "anomaly_start": f"{res.start:%Y-%m-%dT%H:%M:%S}Z",
