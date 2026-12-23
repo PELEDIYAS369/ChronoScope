@@ -45,6 +45,10 @@ nothing is added.
 **Said in advance:** ESA's labels say that something was wrong, not that the channel froze. An incident without a label can still be a real freeze. Most labels on Mission 2 are expected
 operations. The freezes of rule 4 are invented; only rules 1 to 3 rest on real events.
 
+**FREEZE RECORD, 2026-12-23 (before any file of Mission 2 or MetroPT2 was opened):** `src/chronoscope/spacecraft/frozen.py` (the rule) and `frozen_test.py` (the test). The rule is the one
+above, but the Mission 1 numbers above came from a quick draft that left runs of up to 10 equal samples out of the past. With the rule as written, Mission 1 gives 46 alerts in 28
+incidents, 26 of them right (chance 1%), so one incident in 7 years without a label; 77% of the invented one-day freezes are announced. The pass marks stay as they were.
+
 ---
 
 ## EXP-042: Is the tampered loop among the first three channels? The same score on newer attacks (HAI 22.04), run once
