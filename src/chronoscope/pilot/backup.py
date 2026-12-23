@@ -19,6 +19,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import shutil
 import tempfile
 import zipfile
@@ -200,8 +201,11 @@ def restore(path: str | Path, root: str | Path) -> dict:
         for name in note["files"]:
             if not _safe(name):
                 raise PilotError(f"refused: the backup names a file outside the store ({name!r})")
-        with tempfile.TemporaryDirectory(prefix=f".{root.name}-", dir=root.parent) as t:
-            new = Path(t) / "store"
+        # a plain folder: on Windows, Python makes temporary ones that only their maker may open, and they stay so
+        # after the rename, so a service under another account could not use the restored store
+        new = root.parent / f".{root.name}-{secrets.token_hex(4)}"
+        new.mkdir()
+        try:
             for name, want in note["files"].items():
                 to = new / name
                 to.parent.mkdir(parents=True, exist_ok=True)
@@ -215,4 +219,6 @@ def restore(path: str | Path, root: str | Path) -> dict:
             if root.exists():
                 root.rmdir()  # it is empty (checked above); Windows cannot rename onto a folder
             os.replace(new, root)
+        finally:
+            shutil.rmtree(new, ignore_errors=True)  # gone already if all went well
     return {"store": root, "made": note["made"], "channels": channels, "newest_sample": last}
