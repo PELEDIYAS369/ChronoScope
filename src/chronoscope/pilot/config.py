@@ -112,6 +112,7 @@ class PilotConfig:
     event_notes: dict[str, dict[str, str]] = field(default_factory=dict)  # "start|end" -> name, cause, fix (pilot/seen.py)
     commands: dict | None = None
     notify: list[dict] = field(default_factory=list)
+    expect_data: str | None = None  # new data should arrive at least this often (notices.py)
     keep_data: str | None = None  # delete samples older than this (Store.prune); None keeps everything
 
     def wants(self, channel: str) -> bool:
@@ -136,7 +137,7 @@ def load_config(path: str | Path) -> PilotConfig:
             raw = YAML(typ="safe").load(text)
     except Exception as e:
         raise PilotError(f"{path} is not valid: {e}") from e
-    _only(raw, {"name", "source", "channels", "known_events", "commands", "notify", "keep_data"}, str(path))
+    _only(raw, {"name", "source", "channels", "known_events", "commands", "notify", "keep_data", "expect_data"}, str(path))
     from src.chronoscope.pilot.notify import check_config as check_notify
 
     notify = check_notify(raw.get("notify"))
@@ -214,6 +215,16 @@ def load_config(path: str | Path) -> PilotConfig:
             ok = False
         if not ok:
             raise PilotError(f"keep_data must be a time in days of at least {MIN_KEEP.days}D, such as 800D, not {keep!r}")
+    expect = raw.get("expect_data")
+    if expect is not None:
+        try:
+            ok = isinstance(expect, str) and pd.Timedelta(expect) >= pd.Timedelta("1min")
+        except ValueError:
+            ok = False
+        if not ok:
+            raise PilotError(f"expect_data must be a time with its unit, at least 1min, such as 3h or 2D, not {expect!r}")
+        if not any("problems" in t.get("send", ()) for t in notify):
+            raise PilotError("expect_data says when to send a message, so one of notify needs send: [answers, problems]")
     known, notes = [], {}
     for e in raw.get("known_events") or []:
         known.append([str(utc(e["start"])), str(utc(e["end"]))])
@@ -221,5 +232,5 @@ def load_config(path: str | Path) -> PilotConfig:
         if said:
             notes["|".join(known[-1])] = said
     return PilotConfig(name=str(raw.get("name") or path.stem), source=dict(src), base=base,
-                       known_events=known, event_notes=notes, commands=cmd, notify=notify, keep_data=keep,
+                       known_events=known, event_notes=notes, commands=cmd, notify=notify, keep_data=keep, expect_data=expect,
                        **{k: v for k, v in ch.items() if v is not None})
