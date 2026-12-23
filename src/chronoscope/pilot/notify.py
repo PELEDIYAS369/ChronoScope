@@ -323,32 +323,31 @@ def ready(t: dict) -> None:
 # --------------------------------------------------------------------------- #
 
 
-def _queue_path(store: Store) -> Path:
-    return store.root / "notify_queue.json"
+QUEUE = "notify_queue.json"  # the watch's; the listener has its own (guard.py), as two processes must not write one file
 
 
-def _load(store: Store, log=print) -> list[dict]:
-    return read_json(_queue_path(store), [], log)
+def _load(store: Store, log=print, queue: str = QUEUE) -> list[dict]:
+    return read_json(store.root / queue, [], log)
 
 
-def _save(store: Store, q: list[dict]) -> None:
-    write_json(_queue_path(store), q)
+def _save(store: Store, q: list[dict], queue: str = QUEUE) -> None:
+    write_json(store.root / queue, q)
 
 
-def enqueue(store: Store, targets: list[dict], a: dict, log=print, kind: str = "answers") -> None:
+def enqueue(store: Store, targets: list[dict], a: dict, log=print, kind: str = "answers", queue: str = QUEUE) -> None:
     """Queue the message for the targets that want this kind."""
-    q = _load(store, log)
+    q = _load(store, log, queue)
     for i, t in enumerate(targets):
         if wants(t, kind):
             q.append({"target": i, "type": t["type"], "answer": a, "queued": a["sent_at"], "tries": 0})
-    _save(store, q)
+    _save(store, q, queue)
 
 
 def _age(job: dict) -> pd.Timedelta:
     return pd.Timestamp.now("UTC").tz_localize(None) - pd.Timestamp(job["queued"]).tz_localize(None)
 
 
-def deliver(store: Store, targets: list[dict], session=None, log=print) -> int:
+def deliver(store: Store, targets: list[dict], session=None, log=print, queue: str = QUEUE) -> int:
     """
     Try everything waiting; returns how many were delivered.
 
@@ -356,7 +355,7 @@ def deliver(store: Store, targets: list[dict], session=None, log=print) -> int:
     it is tried again next round and given up after a day. What was delivered leaves the queue at once,
     even if the round is interrupted, so that nobody gets the same message every minute.
     """
-    pending = _load(store, log)
+    pending = _load(store, log, queue)
     if not pending:
         return 0
     if session is None:
@@ -400,5 +399,5 @@ def deliver(store: Store, targets: list[dict], session=None, log=print) -> int:
                                               "queued_seconds": round(_age(job).total_seconds(), 1)}))
             log(f"notify: sent to {name}")
     finally:
-        _save(store, keep + pending)
+        _save(store, keep + pending, queue)
     return sent

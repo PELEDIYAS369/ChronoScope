@@ -15,7 +15,7 @@ function Write-Log([string] $text) {
 }
 $jobArgs = switch ($Job) {
     'watch'  { 'watch', '--store', $store, '--config', "$root\config\$Name.yaml", '--interval', $Interval }
-    'listen' { 'listen', '--store', $store, '--port', $Port }
+    'listen' { 'listen', '--store', $store, '--config', "$root\config\$Name.yaml", '--port', $Port }
     'backup' { 'backup', '--store', $store, '--out', $BackupDir, '--keep', $Keep }
 }
 Write-Log "$(Get-Date -Format s) $Job starts"

@@ -15,6 +15,7 @@ page() { curl -fsS --noproxy '*' -H "Authorization: Bearer 0123456789abcdef-test
 
 docker compose up -d ${COMPOSE_BUILD---build}
 until_ok page; echo "web page: watch is running"
+until_ok sh -c "docker compose logs listen | grep -q 'told when live mode stops'"; echo "the web page reads the mapping file"
 docker compose exec -T watch python -c "import pg8000, kafka, paho.mqtt.client"; echo "database and stream readers are in the image"
 
 old=$(docker inspect -f '{{.State.StartedAt}}' "$(docker compose ps -q watch)")

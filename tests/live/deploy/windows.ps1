@@ -26,6 +26,7 @@ try {
     Install '-Config', "$repo\examples\pilot\demosat.yaml"
     $token = ((Get-Content "$root\config\demosat.env") -match '^CHRONOSCOPE_HOOK_TOKEN=')[0].Split('=')[1]
     Wait-Until 'the web page says live mode runs' { Test-Page }
+    Wait-Until 'the web page reads the mapping file' { Select-String -Path "$root\logs\demosat-listen.log" -Pattern 'told when live mode stops' -Quiet }
     $p = (Get-Job watch)[0]
     Assert 'it runs as LOCAL SERVICE' ((Invoke-CimMethod $p -MethodName GetOwnerSid).Sid -eq 'S-1-5-19')
     $sids = (Get-Acl "$root\config\demosat.env").GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]).IdentityReference.Value

@@ -157,7 +157,7 @@ def test_the_command_takes_the_address_and_the_certificate(tmp_path, files, monk
     from src.chronoscope.cli import main
 
     calls = []
-    monkeypatch.setattr(al, "listen", lambda store, host, port, fleet, origins, tls: calls.append((host, tls)))
+    monkeypatch.setattr(al, "listen", lambda store, host, port, fleet, origins, tls, **_: calls.append((host, tls)))
     base = ["pilot", "listen", "--store", str(tmp_path / "store")]
     Store(tmp_path / "store", create=True).save()
     main(base)

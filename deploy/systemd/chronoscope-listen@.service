@@ -13,7 +13,7 @@ StateDirectory=chronoscope
 StateDirectoryMode=0750
 Environment=PYTHONUNBUFFERED=1 CHRONOSCOPE_PORT=8787
 EnvironmentFile=-/etc/chronoscope/%i.env
-ExecStart=/opt/chronoscope/bin/chronoscope pilot listen --store /var/lib/chronoscope/%i --port ${CHRONOSCOPE_PORT}
+ExecStart=/opt/chronoscope/bin/chronoscope pilot listen --store /var/lib/chronoscope/%i --config /etc/chronoscope/%i.yaml --port ${CHRONOSCOPE_PORT}
 Restart=always
 RestartSec=10
 NoNewPrivileges=yes
