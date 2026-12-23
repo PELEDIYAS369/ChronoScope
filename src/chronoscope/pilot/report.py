@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 
 from src.chronoscope.pilot.hints import NOTE, hints
-from src.chronoscope.pilot.ranking import FLAG, RankResult
+from src.chronoscope.pilot.ranking import FLAG, TOO_SHORT, RankResult
 from src.chronoscope.pilot.seen import NOTE as SEEN_NOTE
 from src.chronoscope.pilot.seen import lines as seen_before
 from src.chronoscope.pilot.store import Store
@@ -26,6 +26,8 @@ LIMITS = [
     "anomalies it was never tuned on. On a third mission with status channels it got 4 of 4, but so did a much simpler method.",
     "Events of at most 2 hours are ordered by a finer score. On a real test plant the tampered control loop was among its first 3 for 54 of 58 "
     "staged attacks, but first for only 30 of 50 in an earlier test. On ESA's spacecraft it was checked only on data used before.",
+    ("Allowing for the load (channels.operating) was tested on one ship engine with slow faults: the faulty part was among the first 3 in 13 of 13 "
+     "runs, and in 6 of 13 without it (EXP-047)."),
     "Not validated on your satellite, on sparse data, or on short histories.",
     "Live automatic detection is not validated: our test on continuous recorded data failed (EXP-015). A test on pre-cut segments passed (EXP-018).",
     "Onset times are indicative only. The order in which channels react has not worked as a guide to the cause (EXP-010).",
@@ -42,6 +44,8 @@ def _t(t: pd.Timestamp) -> str:
 def explanation(r: RankResult) -> str:
     """Plain-English summary."""
     top = r.ranked[0]
+    if not any(x.flagged for x in r.ranked) and r.few_stretches:
+        return (f"{TOO_SHORT} Check {', '.join(x.channel for x in r.ranked[:3])} first ({top.channel} {top.detail}).")
     if not any(x.flagged for x in r.ranked):
         return (f"Nothing stands out. Between {_t(r.window[0])} and {_t(r.window[1])} UTC every channel behaved about as it "
                 "normally does. The anomaly may not show in these channels, or the time may be off.")
@@ -70,6 +74,8 @@ def summary(r: RankResult) -> str:
         return f"{early_note(r)} {summary(replace(r, full=None))}"
     n = sum(x.flagged for x in r.ranked)
     when = f"Between {_t(r.window[0])} and {_t(r.window[1])} UTC"
+    if not n and r.few_stretches:
+        return f"{when}: {TOO_SHORT[0].lower()}{TOO_SHORT[1:]}"
     if not n:
         return f"{when}, no channel stood out. The problem may not show in these channels, or the time may be off."
     return f"{when}, {n} of {len(r.ranked)} channels behaved unusually compared with their own history."
@@ -202,7 +208,9 @@ def _context(r: RankResult) -> list[str]:
     return [f"Anomaly: {_t(r.start)} to {_t(r.end)} UTC. Window examined: {_t(r.window[0])} to {_t(r.window[1])} UTC.",
             f"Compared with each channel's own history, {_t(r.reference[0])} to {_t(r.reference[1])} UTC.",
             f"Scores of {FLAG} or more are marked unusual. {len(r.ranked)} channels ranked, {len(r.skipped)} not.",
-            *(["An event of at most 2 hours: channels are ordered by every sample between its start and end."] if r.finer else [])]
+            *(["An event of at most 2 hours: channels are ordered by every sample between its start and end."] if r.finer else []),
+            *([f"What follows {', '.join(r.operating)} was taken out of the numbers first; those channels are not ranked themselves."]
+              if r.operating else [])]
 
 
 def _md(text: str) -> str:

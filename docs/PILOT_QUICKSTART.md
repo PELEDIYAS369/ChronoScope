@@ -122,6 +122,7 @@ source:
 | `channels.units` | shown in reports |
 | `channels.status`, `numeric` | force a channel's kind, e.g. a mode stored as 0, 1, 2 is `status` |
 | `channels.limits` | `{volt: [6.5, 8.4]}`, for live alerts only; `null` for no limit on that side |
+| `channels.operating` | `[engine_speed, load]`, what the machine was asked to do; short events are ranked with its effect taken out |
 | `channels.unchanged` | `{batt_temp: 2h}`, the longest time a channel may keep one value, for live alerts only |
 | `channels.groups` | `{volt: power, gyro_x: attitude}`, to count unusual channels per subsystem |
 | `commands` | a CSV log of telecommands: `path`, `time_column`, `name_column` (see below) |
@@ -161,6 +162,11 @@ step 2 with your own file. `--end` is optional (default: 30 minutes after `--tim
 **Short events:** when the event lasts at most 2 hours, the channels are ordered by what they did between `--time` and `--end`,
 sample by sample, so give `--end` if you know it. Times that are 5 to 15 minutes too wide did little harm in our practice data; a start that is a few
 minutes too late did more. Check the first three channels: the very first is often next to the cause, not the cause itself (EXP-041, EXP-042).
+
+**A machine whose load changes:** every reading moves with the load, and that hides a small or slow fault. Name the channels that say what the machine was asked to do, at most six:
+`operating: [engine_speed, load]` under `channels:`, then run `pilot ingest` again. For events of at most 2 hours ChronoScope then takes out what follows them, and also looks for a slow shift since the half hour before.
+On a real ship engine the faulty part was among the first three channels in 13 of 13 runs, against 6 without the setting (EXP-047). Name only what is commanded or set, not a reading that a fault could change:
+the named channels are not ranked themselves. For a spacecraft this could be the heater duty cycle, the transmitter state as a number, or the sun angle; that was not tested.
 
 **Try the mapping file first:** `pilot try` reads a sample and stores nothing.
 

@@ -45,7 +45,8 @@ _SOURCE_KEYS = {
 _NEEDED = {"csv": {"path", "time_column"}, "parquet": {"path"}, "satnogs": {"decoder"},
            "influxdb": {"url", "measurements", "start"}, "yamcs": {"url", "instance", "parameters", "start"},
            "ccsds": {"path", "xtce", "time"}, **_STREAM_NEEDED}
-_CHANNEL_KEYS = {"include", "exclude", "units", "status", "numeric", "limits", "groups", "unusual", "unchanged"}
+MAX_OPERATING = 6
+_CHANNEL_KEYS = {"include", "exclude", "units", "status", "numeric", "limits", "groups", "unusual", "unchanged", "operating"}
 _COMMAND_KEYS = {"path", "time_column", "name_column", "time_format", "timezone", "delimiter"}
 
 
@@ -103,6 +104,7 @@ class PilotConfig:
     numeric: list[str] = field(default_factory=list)
     limits: dict[str, list] = field(default_factory=dict)
     groups: dict[str, str] = field(default_factory=dict)
+    operating: list[str] = field(default_factory=list)  # what the machine was asked to do, e.g. load and speed (ranking.py)
     unchanged: dict[str, str] = field(default_factory=dict)  # the longest time each may keep one value (pilot/unchanged.py)
     unusual: bool = False  # "beyond everything seen before" alerts in live mode (pilot/unusual.py)
     known_events: list[list[str]] = field(default_factory=list)
@@ -168,7 +170,7 @@ def load_config(path: str | Path) -> PilotConfig:
                   else "url" not in t or str(t["url"]).lower().startswith("https://"))
     ch = raw.get("channels") or {}
     _only(ch, _CHANNEL_KEYS, "channels")
-    for key in ("include", "exclude", "status", "numeric"):
+    for key in ("include", "exclude", "operating", "status", "numeric"):
         if isinstance(ch.get(key), str):  # one name written without brackets
             ch[key] = [ch[key]]
         if ch.get(key) is not None and not isinstance(ch[key], list):
@@ -190,6 +192,8 @@ def load_config(path: str | Path) -> PilotConfig:
             ok = False
         if not ok:
             raise PilotError(f"channels.unchanged.{c} must be a time with its unit, such as 30min, 2h or 1D, not {longest!r}")
+    if len(ch.get("operating") or []) > MAX_OPERATING:
+        raise PilotError(f"channels.operating can name at most {MAX_OPERATING} channels: the few that say what the machine was asked to do")
     if not isinstance(ch.get("unusual", False), bool):
         raise PilotError("channels.unusual must be true or false")
     cmd = raw.get("commands")

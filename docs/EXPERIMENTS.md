@@ -11,6 +11,75 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-047: Slowly growing faults on a real ship engine, with and without allowing for its load
+
+**Date:** 2026-12-23
+**Status:** COMPLETE. Question 1: FAIL, the shipped score is right for 6 of 13 runs. Question 2: PASS, with the load allowed for it is right for 13 of 13. Plan pushed (6d68f6e) and code frozen (bedddf3) before
+the fault recordings were opened; run once. A team can now name its operating condition channels (DEC-049).
+
+**Why:** EXP-046 ended with slow, small faults as the weak spot, and all plant data so far came from one plant. A machine whose load changes adds a second problem: every channel moves with the load, so the
+past is full of large moves and a slow fault looks small beside them.
+
+**Data:** Marine Engine Fault Dataset (zenodo 19857425, CC BY 4.0): a real marine diesel on a test bench, about 70 channels, one sample every 2 seconds, faults made physically and growing gradually. 13 runs at
+fixed load have a normal part (28 to 111 minutes) and a labelled faulty part (66 to 129 minutes): air filter clogging (4), air cooler fouling (4), cooling-water pump cavitation (2), turbine degradation (3). The two
+nozzle recordings have no normal part and are left out. **Read so far:** the README, the file index, the channel list, the clock and label columns, and the normal reference recording (14 hours of changing load).
+
+**Scores.** The two channels that the authors file under "operating / load", Engine Speed and Water Brake Weight, are the operating condition and are not ranked.
+- **A, as shipped:** `short_faults.plant_score` on the channels as they are.
+- **B, load allowed for:** each channel is predicted from the operating condition by a quadratic least-squares fit on the past. On what is left over, B is the larger of `plant_score` and the *late shift*: the
+  mean of the second half of the window minus the mean of the 30 minutes before the start, as a rarity among equally long stretches of the past.
+- **Z:** largest z-score of the channel in the window. Also reported: the late shift alone, and A with the late shift added but without the load fit.
+
+**Past of a run:** the reference recording, the normal parts of the other 12 runs, then the run's own normal part. Stretches that touch the join between two recordings are left out. The dates of the runs are not
+published, so parts of this past may have been recorded after the fault. No sample after the end of the window is used from the run itself.
+
+**Window:** from the first sample labelled as faulty to 30 minutes later, what `pilot rank` does when no end is given. Also reported: 10 and 60 minutes.
+
+**Right:** one of the first three channels belongs to the faulty part. The lists were written from the README's description of how each fault was made:
+- *Air filter:* Compressor Filter Loss, Charge Air Press., Charge Air IC Air Temp. In.
+- *Air cooler:* Charge Air IC Air Temp. Out, Charge Air IC Cooling Water Temp. In and Out, Charge Air IC Cooling water flow, Loss in Charge Air IC.
+- *Cooling-water pump:* Fresh Cooling Water Press., Sea Cooling Water Press., and the four cooling water flows (Engine, LO, Charge Air IC, TCH LO).
+- *Turbine:* Turbine Back Pressure, Exh.Gas Temp. Turbine In and Out, TCH Power.
+
+**Question 1, the shipped score on another machine:** passes if A is right for at least 9 of 13 runs and chance gives that many with a probability below 1%.
+**Question 2, allowing for the load:** passes if B is right for at least 9 of 13 runs, with chance below 1%, and for at least 3 runs more than A.
+
+**Chosen on:** the reference recording with invented faults (a slow rise over 30 minutes in one channel, 720 per size). The channel was among the first three for A 10%, 26% and 44% at sizes of 2, 4 and 8 times
+the spread left after the fit; for B 52%, 84% and 100%. Invented faults touch one channel only and are easier than real ones. The late shift without the load fit did not help on HAI 21.03, 22.04 and 23.05,
+where faults are sudden, and is not proposed for general use.
+
+**What follows:** if question 2 passes, a team can name its operating condition channels in the mapping file and `pilot rank` allows for them. If not, nothing is added. Question 1 changes nothing in the product;
+its result is reported either way.
+
+**Said in advance:** 13 runs are few, and runs of one fault at several loads are not independent: there are four kinds of fault on one engine.
+
+**FREEZE RECORD, 2026-12-23 (before any fault recording was opened):** `src/chronoscope/spacecraft/operating.py` and `ship_engine.py`. They repeat the practice figures: A 10%, 26%, 44%; B 52%, 85%, 100%. The first
+250 samples after a join between two recordings are left out of the past, because the scores look back that far.
+
+**Result, 13 runs, run once. Runs with the faulty part among the first three channels:**
+
+| Score | 10 min | **30 min** | 60 min | First channel, 30 min |
+|---|---|---|---|---|
+| A, as shipped | 9 | **6** | 5 | 2 |
+| B, load allowed for | 12 | **13** | 11 | 9 |
+| Z, z-score | 6 | **4** | 3 | 1 |
+| Late shift alone, load allowed for | 12 | **13** | 13 | 12 |
+| A with the late shift, no load fit | 8 | **8** | 9 | 5 |
+
+Chance gives A's 6 with a probability of 1.8%, B's 13 with less than one in a billion. Question 1 needed 9: FAIL. Question 2 needed 9, and 3 more than A: PASS.
+
+**Checked afterwards (later looks, not the test):**
+- Equal scores are put in random order. Over 2,000 orders B is right for 12 or 13 runs (12.3 on average) and A always for 6. The run that depends on it is the turbine at 40% load.
+- With only the reference and the run's own normal part as the past, so nothing from other fault days: B 11, A 3 to 6 depending on the order of equal scores (4.8 on average), the late shift alone 13.
+- No score reached the 3.29 level in any run, with or without the load, because the past holds only about 27 hours. So there was no early answer either, and none at 100 ordinary moments of the reference
+  recording. The report used to say "Nothing stands out" in such a case, which would have been wrong here. It now says that the history is short and that the order still counts.
+- `pilot rank` gives the same scores as the experiment on three of the runs. It needs about 4 days of history, more than this set holds, so the reference was repeated to fill the store.
+
+**What this does not show:** the faults were made on purpose, on one engine, at a steady load during the fault. The lists of faulty parts are our reading of the README. The late shift alone did better than B here, but
+B was the planned score and also covers sudden faults.
+
+---
+
 ## EXP-046: How soon after a fault starts is the ranking right? Tested once on newer attacks at the test plant (HAI 23.05)
 
 (EXP-044 and EXP-045 are the numbers of a separate research study that is not in this file yet.)

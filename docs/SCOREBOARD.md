@@ -1,0 +1,42 @@
+# Scoreboard: the best result for each job, and what the next version has to beat
+
+One row per job that ChronoScope does. Every new version is compared with the best result here before it goes in. The numbers come from [EXPERIMENTS.md](EXPERIMENTS.md), failures included.
+
+**Last updated:** 2026-12-23, up to EXP-047.
+
+| Job | Best so far | The simple method next to it | The next version has to beat |
+|---|---|---|---|
+| Which channels did a long anomaly affect? (spacecraft) | Affected channel in the first three for 51 of 55 (ESA Mission 1) and 5 of 6 (Mission 2), EXP-012, EXP-013 | GlobalSTD: 32 of 55, 1 of 6 | 51 of 55 without losing any on Mission 2, then the same on a mission not used yet |
+| Which channels did a short fault affect? (sudden, up to 2 hours) | Right part in the first three for 54 of 58, EXP-042 | z-score: 23 of 58 | 54 of 58, and 41 of 51 on the newer attacks of EXP-046 |
+| The same for a slow fault under a changing load | 13 of 13 with `channels.operating`, EXP-047 | z-score: 4 of 13; without the setting 6 of 13 | 13 of 13 on another machine, with real wear instead of faults made on purpose |
+| How soon is that answer right? | After 2 minutes for 31 of 51 attacks, 1 wrong early answer, EXP-046 | z-score at 2 minutes: 23 of 51, and it does not say when to trust it | More than 31 of 51 within 10 minutes, with at least 97% right and at most 3 of 100 ordinary moments |
+| What was it last time? (one satellite's own past events) | Same main cause for 47 of 52 and 226 of 261, EXP-036 | Most common cause: 12 of 52 | The same between machines: 50 of 64 was not enough, EXP-040 |
+| Alert by itself, live | **No pass on real machines.** Best on heating stations: 10 of 26 faults with alerts in 4% of ordinary weeks, about 7 by chance, EXP-039 | Tuned threshold: ahead on most sets, EXP-031, EXP-034 | A tuned threshold on real, unused data, and clearly more than chance |
+| Alert on a frozen sensor by itself | **No pass.** 4 of 13 incidents, EXP-043 | A limit set by the team, now in the product | Half of the incidents right, at most 4 unlabelled a year |
+| Name the cause of a new kind of fault | **Not possible today.** | - | - |
+
+## When it works, when it does not, and why
+
+| It works when | It fails when | Why |
+|---|---|---|
+| the start time is known within about a minute (short faults) | the marked start is minutes late | the change is then partly in the past that the event is compared with: 3 minutes late cost 5 of 38 in practice, EXP-041 |
+| the fault is sudden | it grows slowly while the load changes | the load moves every channel more than the fault does; naming the load channels fixes it on one engine, EXP-047 |
+| the history holds many stretches as long as the event | the history is hours or days | a rarity cannot be larger than the past allows: about 1,950 stretches are needed for the 3.29 level. The order can still be right, EXP-047 |
+| there is a sample every few seconds | there is one every 5 minutes | nothing can be seen in 2 minutes; the answer then takes as long as a few samples |
+| past stretches come from the same machine | they come from another machine | which sensors a machine has says almost as much as the fault, EXP-040 |
+| somebody marks the time | it has to notice by itself | healthy machines change too, and most missed faults stay inside the usual range, EXP-034, EXP-037 |
+
+## Rules for a new version
+
+1. Write the pass mark first, from the last column above, and push it before the data are opened.
+2. Test on data that no earlier version has seen. Used sets are for practice only: practice figures often come out too high.
+3. Use as the past only what was recorded before the event. If a set makes that impossible, say so and repeat the test with the earlier recordings alone.
+4. Run once. Compare with the best result here, with the simple method and with chance, on the same events.
+5. A tie or a loss changes nothing in the product. Record it, with the reason if it is known.
+6. Update this page in the same pull request.
+
+## Not covered yet
+
+- Any team's own data, and faults that nobody made on purpose, in short events.
+- Real data as it arrives: delay, gaps and late samples have been tested with replayed files and real servers, not with a real fault.
+- Load allowed for in events longer than 2 hours.

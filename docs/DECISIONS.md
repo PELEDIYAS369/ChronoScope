@@ -6,10 +6,33 @@ Format: most recent decisions at the top.
 
 ---
 
-## DEC-048: Live mode gives a first answer within minutes when a channel already stands out
+## DEC-049: A team can name the channels that say what its machine was asked to do
 
 **Date:** 2026-12-23
 **Status:** Proposed
+
+**Decision:** `channels.operating: [engine_speed, load]` in the mapping file names up to six channels. For events of at most 2 hours, `pilot rank`, reports, alerts and `pilot blind` take the part of each numeric
+channel that follows them out first, with a quadratic fit on past samples, and a slow shift from the half hour before the event counts as unusual too (`src/chronoscope/spacecraft/operating.py`). The named channels
+are not ranked. Without the setting nothing changes.
+
+When no score reaches the 3.29 level and the history holds fewer than about 1,950 stretches of the event's length, the report says that the history is short and that the order is the best hint, not "Nothing stands
+out".
+
+**Why:** on a ship engine with slowly growing faults the shipped score was right for 6 of 13 runs, with the load allowed for 13 of 13 (EXP-047).
+
+**Rejected:**
+- *Choose the operating channels automatically:* a channel picked from the data can be the faulty one, and its fault would then be explained away. The team knows what it commands.
+- *Add the slow shift for everyone:* without the load fit it did not help on the test plant, where faults are sudden.
+- *Use it for events longer than 2 hours:* not tested.
+
+**Limits:** a fault in a named channel itself is not ranked. Tested on one engine at a steady load. A channel that follows the load with a long delay is only partly corrected.
+
+---
+
+## DEC-048: Live mode gives a first answer within minutes when a channel already stands out
+
+**Date:** 2026-12-23
+**Status:** Accepted (merged, PR #90)
 
 **Decision:** after a time is marked, `pilot watch` ranks the channels with the data from its first 2, then 5, then 10 minutes, as those arrive. The first time a channel is over the 3.29 level it writes and
 sends an early answer, `anomaly_..._early.html`, with `status` `"early"`. The answer says that it may change. The full report comes as before, once data up to the end (30 minutes if none was given) are in.
