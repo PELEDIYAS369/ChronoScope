@@ -24,6 +24,7 @@ that test was set up so it could fail, what else was tested, and what did fail.
 | The live alert as shipped, on 58 real heating stations (EXP-039) | Found 10 of 26 faults, but about 7 would be expected by chance with such short histories | Not proven: passed its written rule, failed a fairer comparison |
 | Does the most similar fault on *another* machine have the same kind? Real oil wells (EXP-040) | 81% right, against 65% for a guess from which sensors a well has | Fail, narrowly |
 | Ranking channels in faults lasting minutes, outside spacecraft: a simulated system (EXP-032) and servers (EXP-033) | Worse than a plain z-score on both | Fail |
+| The same with a finer score, on a real test plant with staged attacks: first channel (EXP-041), then first three (EXP-042) | 30 of 50, then 54 of 58; z-score 23 and 23 | Fail, pass |
 | Do geomagnetic storms make CubeSats reset more? 8 CubeSats (EXP-011) | Rate ratio 0.96 (95% CI 0.83 to 1.11) | No detectable effect |
 | Which channel moved first, as a guide to the affected one (EXP-008, EXP-010) | No better than chance | Fail |
 
