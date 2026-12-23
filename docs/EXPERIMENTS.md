@@ -11,6 +11,154 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-053: A trouble that keeps coming back: what is unusual just before every return?
+
+**Date:** 2026-12-23
+**Status:** COMPLETE: FAIL. The named part was among the first three channels for 8 of 19 problems; 10 were needed. `pilot rank` as it is also gets 8. In practice it was 47 of 70 against 20. Plan and code were pushed (02f80ec) before the
+measurements of the test years were opened; run once. Nothing changes in the product.
+
+**Why:** EXP-052 failed because most returning troubles last for minutes and are gone in between. A team often knows the times of all the returns: the same alarm, again and again. `pilot rank` can use only one of them.
+
+**Data:** the two wind farms of EXP-052 (CC BY 4.0, Cubico Sustainable Investments), 10-minute averages.
+- *Practice, used before:* Kelmarsh and Penmanshiel, problems that began before 2023.
+- **Test, once:** Penmanshiel in 2023 and 2024, published later as a record of its own (zenodo 16807304). 29 problems on 11 turbines in the stop log (20 gear, 5 pitch, 4 wind sensor).
+
+**Same farm, new years.** The turbines, their sensors and their controller are the ones of the practice, so a pass says that it works again there, not that it works on another machine. January 2023 is missing for ten of the turbines, and
+2024 for nine.
+
+**A problem:** forced stops of a turbine for the same part, at most 7 days apart, at least two of them half an hour apart. Stops closer than that count as one. The history is the year before the first stop. Only samples with more than
+20 kW count. Left out, and reported: problems with less than 60 days of such samples before, or fewer than two returns with such a sample in the last half hour.
+
+**Read so far of the test years:** the stop logs. The measurements are downloaded, not opened. For problems at the start of 2023 the history is in 2022, which was used.
+
+**Score under test, every return:**
+1. each channel is predicted from all the others by a ridge regression on the history (ridge 0.01);
+2. for each return, the largest error in the half hour that ends with the stop is compared with all half hours of the history: its rarity is -log10 of the share that reaches it;
+3. a channel's score is the mean rarity over the half of the returns in which it was rarest, because a trouble does not show every time.
+
+**Compared with:** the same for the last return alone; `pilot rank` as it is, with the half hour before the last return marked as a short event; the first score without the other channels.
+
+**Right:** one of the first three of 47 channels belongs to the part named in the stop log (channels per part as in EXP-052).
+
+**Pass, all five:**
+1. right for at least half of the problems;
+2. at least 3 more than `pilot rank`;
+3. that many by a random order with a probability below 1%;
+4. that many with a probability below 1% if the same parts came first as often as at the same pattern of times on healthy stretches (up to 3 per problem);
+5. that many with a probability below 1% if they came first as often as at the stops for *another* part. A stop moves many channels by itself, so this is the hardest control.
+
+With fewer than 10 usable problems the result is called inconclusive, whatever it is.
+
+**Practice, 70 usable of 121 problems** (about 45 variants were looked at: five to eight strengths of the ridge, 10, 30 and 60 minutes, four ways to combine the returns; every ridge from 0.0001 to 0.03 gave nearly the same):
+
+| Score | Right, of 70 | On healthy stretches | At stops for another part |
+|---|---|---|---|
+| **Every return** | **47** | 17.9 | 8.6 |
+| The last return alone | 37 | 16.1 | 7.6 |
+| `pilot rank`, last return | 20 | 14.8 | 11.5 |
+| Every return, each sensor alone | 30 | 13.0 | 9.4 |
+
+**Said in advance:**
+- The variant was chosen on these practice years, so expect less than 47 of 70.
+- The stop messages come from the turbine's controller, which reads some of the same sensors. Right means that the ranking points at the part that the controller named, from 10-minute averages. It does not prove the cause.
+- Problems of one turbine are not independent, so the probabilities are too small by an unknown amount.
+
+**What follows:** if it passes, `pilot rank` gets a way to name several times of the same trouble: a new option, so today's results stay as they are. If not, nothing changes.
+
+**Result, Penmanshiel 2023 and 2024, run once.** 19 of the 29 problems were usable (13 gear, 3 pitch, 3 wind sensor), on 9 turbines, with 57 healthy patterns:
+
+| Score | Right, of 19 | First channel | that many by a random order | On healthy stretches | as many, if it were like them | At stops for another part |
+|---|---|---|---|---|---|---|
+| **Every return** | **8** | 5 | 15% | 5.3 | 13% | 1.9 |
+| The last return alone | 9 | 7 | 6% | 5.4 | 6% | 1.8 |
+| `pilot rank`, last return | 8 | 6 | 15% | 3.9 | 3% | 1.4 |
+| Every return, each sensor alone | 10 | 7 | 2% | 6.0 | 3% | 3.4 |
+
+Only mark 5 is met: FAIL. By part, every return: gear 5 of 13, pitch 3 of 3, wind sensor 0 of 3. In 7 of the 11 misses the part came fourth to sixth.
+
+**Checked afterwards (later looks on opened data, not the test):** 17 of the 47 right answers in practice came from two turbines (11 of 13 and 6 of 7), where the same fault returned for years. The practice counted one fault many times,
+and one variant of about 45 was chosen on it. With more than four returns the practice gave 16 of 22, against 3 for `pilot rank`; the test has 8 such problems, 2 right.
+
+**What it means:** comparing all the returns is not shown to help. The gap between practice and test is the reason for the rule that only unused data count. Three attempts with 10-minute averages (EXP-051 to 053) did not reach half, and
+the last two were no better than what is there. More variants on such averages are not worth the time.
+
+**Next to try:** the same question with a sample every second or minute and a repair report instead of the controller's message, and one problem per turbine and part in the count.
+
+**Code:** `src/chronoscope/spacecraft/returning.py`.
+
+---
+
+## EXP-052: Problems that came back over days, seen as a whole: what should each sensor read, given all the others?
+
+**Date:** 2026-12-23
+**Status:** COMPLETE: FAIL. The named part was among the first three channels for 9 of 31 problems; 16 were needed. `pilot rank` on the last day also gets 9, and about 6 come up on healthy stretches. Plan and code were pushed (f1b03ba)
+before the measurements of the test farm were opened; run once. Nothing changes in the product.
+
+**Why:** `pilot rank` looks at the first day of a long event only, and that pointed at the failed part in 1 of 24 slow failures (EXP-051). The scoreboard asks for an order that is right for at least half, and for at least 3 more than
+`pilot rank` on the last day, on failures not used yet.
+
+**Data:** two wind farms with 10-minute averages and the log of every stop, CC BY 4.0, Cubico Sustainable Investments.
+- *Practice:* Kelmarsh (zenodo 16807551), 6 turbines, 2016 to 2024: 14 problems.
+- **Test, once:** Penmanshiel (zenodo 8253010), 14 turbines, 2016 to 2022: 41 problems (17 wind sensor, 15 gear, 8 pitch, 1 generator bearing), half of them shorter than 3 days.
+
+**A problem:** at least two forced stops of a turbine for the same part, at most 3 days apart, a day or more from the first to the last. The stop message names the part; the event is the time from the first stop to the last. The history is
+the year before it. Only samples with more than 20 kW count, before and during the event. A problem with less than 60 days of such samples before it, or less than 6 hours during it, is left out; the number is reported.
+
+**Read so far of the test farm:** the stop logs and the sensor list. Its measurements are downloaded, not opened.
+
+**Score under test, given the others:** each channel is predicted from all the other channels by a ridge regression on the history (ridge 0.1 on standardised channels). The score is the root mean square of what is left over in the whole
+event, in standard deviations of the same in the history. It needs no setting. A sensor that scatters without a shift of its average counts too.
+
+**Compared with:** the mean of the whole event as in EXP-051, with and without the load (power, outside temperature) allowed for; `pilot rank` on the first day and on the last day of the event; the largest z-score. All see the same samples.
+
+**Right:** one of the first three of 47 channels belongs to the part that was named (gear oil: 5 channels, pitch: 9, or 3 if the log names one axis, wind sensor: 3, generator bearing: 2).
+
+**Pass, all four:**
+1. right for at least half of the problems;
+2. at least 3 more than `pilot rank` on the last day;
+3. that many by a random order with a probability below 1%;
+4. that many with a probability below 1% if the same parts came first as often as on healthy stretches: up to 3 per problem, equally long, from the same turbine before it, at least a week from every stop for a part.
+
+**If it passes:** before it goes into `pilot rank`, the same order is compared with today's on the ESA events longer than a day (used data). It must not lose any there.
+
+**Practice** (about 50 variants were looked at: the mean or the scatter, the whole event, its last half or last day, three strengths of the ridge, with and without the load; the differences between the better ones are small):
+
+| Score | Kelmarsh, 11 usable | EXP-051's farms B and C, 24 | EXP-051's farm A, 12 |
+|---|---|---|---|
+| Given the others | 3 | 15 | 1 |
+| Mean of the whole event | 2 | 12 | 1 |
+| `pilot rank`, last day | 0 | 10 | - |
+
+**Said in advance:**
+- A pass is unlikely. On Kelmarsh, the farm with the same kind of turbine, it is right for 3 of 11. Most problems there are wind sensors that fail for minutes, which 10-minute averages hide.
+- The stop messages come from the turbine's own controller. It reads some of the same sensors, so this is not an independent finding of the cause, and a message can name the part that noticed and not the part that broke.
+- The 41 problems are 21 pairs of a turbine and a part: several are the same fault that came back later, so they are not independent, and the two probabilities are too small by an unknown amount.
+
+**Result, Penmanshiel, run once.** 31 of the 41 problems, on 9 turbines, had enough samples (17 wind sensor, 8 gear, 6 pitch), 93 healthy stretches:
+
+| Score | Right, of 31 | First channel | that many by a random order | Expected from healthy stretches | as many, if it were like them |
+|---|---|---|---|---|---|
+| **Given the others** | **9** | 5 | 41% | 6.4 | 16% |
+| Mean of the whole event | 2 | 2 | 99.9% | 4.0 | 93% |
+| The same, load allowed for | 3 | 0 | 99.5% | 5.9 | 95% |
+| `pilot rank`, first day | 3 | 1 | 99.5% | 5.7 | 95% |
+| `pilot rank`, last day | 9 | 5 | 41% | 6.4 | 16% |
+| Largest z-score | 2 | 1 | 99.9% | 8.5 | 99.9% |
+
+None of the four marks is met: FAIL. By part, given the others: gear 3 of 8, pitch 2 of 6, wind sensor 4 of 17. No score is better than chance here.
+
+**Checked afterwards (a later look on opened data, not the test):** do the sensors of the named part show anything in the last running hour before a stop? 254 of the 443 stops have such an hour. In 110 of them one of these sensors was
+further from what the others say than in 99% of ordinary hours. In 19 of the 31 problems this was so before no stop at all. In the 12 others the named part still came first three only 3 times, so the order is weak there too.
+
+**What it means:** most of these troubles last for minutes (half of the stops are over within 2) and the turbine runs normally in between. An average of 10 minutes hides them, and an average of days hides them more. The 15 of 24 on the farms of EXP-051 were for failures that
+grow; they are used data and stay a sign, not a result. The two kinds of long trouble need different answers: growing ones a comparison of the whole time, returning ones a comparison of the moments of trouble with the time between them.
+
+**Next to try, on data not used yet:** put the channels in order by what is unusual at *every* return of a problem and not between the returns (done in EXP-053). The years used here are now for practice only.
+
+**Code:** `src/chronoscope/spacecraft/long_events.py`.
+
+---
+
 ## EXP-051: Which part failed? Real failures that built up over days or weeks on wind turbines
 
 **Date:** 2026-12-23

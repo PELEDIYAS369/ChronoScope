@@ -28,6 +28,8 @@ that test was set up so it could fail, what else was tested, and what did fail.
 | How soon that answer is right, newer attacks on the same plant (EXP-046) | 32 of 51 answered after 2 minutes, 31 of them right; first answers 41 of 51, 42 after 30 minutes | Pass |
 | Slow faults on a real ship engine, as shipped, then with the load allowed for (EXP-047) | 6 of 13, then 13 of 13; z-score 4 | Fail, pass |
 | Which part failed, over days or weeks, on 24 real wind turbine failures (EXP-051) | 11 with the load allowed for, 12 with a plain mean; the shipped ranking 1 on the first day, 10 on the last | Fail, narrowly |
+| Which part kept failing, over days, in 31 problems on 9 real wind turbines (EXP-052) | 9 when each sensor is compared with all the others, 9 with the shipped ranking on the last day; about 6 expected on healthy stretches | Fail |
+| The same with all the returns compared, 19 problems in the two years after (EXP-053) | 8, the shipped ranking 8; it was 47 of 70 against 20 in practice | Fail |
 | Delay on two real satellites followed live for 40 minutes, 114 channels (EXP-048, first part) | Samples 2 to 5 minutes old on arrival, reports 9 to 12 s after their data, none of 442,151 samples lost | Pass |
 | A live alarm when several channels jump together: EIRSAT-1 (EXP-049), then 11 years of ESA Mission 1 (EXP-050) | 5 of 7 real faults, but 3.7 alarms a week in flight; then 3 false alarms in 11 years, but 12 of 79 anomalies | Fail, fail |
 | Automatic alert for a frozen channel: ESA Mission 2, then a metro compressor (EXP-043) | 4 of 13 incidents matched an ESA label, half were needed; 41% of invented freezes announced | Fail, fail |

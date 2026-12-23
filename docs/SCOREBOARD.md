@@ -2,14 +2,15 @@
 
 One row per job that ChronoScope does. Every new version is compared with the best result here before it goes in. The numbers come from [EXPERIMENTS.md](EXPERIMENTS.md), failures included.
 
-**Last updated:** 2026-12-23, up to EXP-051 (EXP-048: first part).
+**Last updated:** 2026-12-23, up to EXP-053 (EXP-048: first part).
 
 | Job | Best so far | The simple method next to it | The next version has to beat |
 |---|---|---|---|
 | Which channels did a long anomaly affect? (spacecraft) | Affected channel in the first three for 51 of 55 (ESA Mission 1) and 5 of 6 (Mission 2), EXP-012, EXP-013 | GlobalSTD: 32 of 55, 1 of 6 | 51 of 55 without losing any on Mission 2, then the same on a mission not used yet |
 | Which channels did a short fault affect? (sudden, up to 2 hours) | Right part in the first three for 54 of 58, EXP-042 | z-score: 23 of 58 | 54 of 58, and 41 of 51 on the newer attacks of EXP-046 |
 | The same for a slow fault under a changing load | 13 of 13 with `channels.operating`, EXP-047 | z-score: 4 of 13; without the setting 6 of 13 | 13 of 13 on another machine, with real wear instead of faults made on purpose |
-| Which part failed, when it built up over days or weeks? | **No pass.** 11 of 24 real wind turbine failures with the load allowed for, 12 with the plain mean of the whole event, EXP-051 | z-score: 10 of 24. `pilot rank` on the first day: 1, on the last day: 10 | Right for at least half, and 3 more than `pilot rank` on the last day, on failures not used yet |
+| Which part failed, when it built up over days or weeks? | **No pass.** 11 of 24 real wind turbine failures with the load allowed for, 12 with the plain mean of the whole event, EXP-051 | z-score: 10 of 24. `pilot rank` on the first day: 1, on the last day: 10 | Right for at least half, and 3 more than `pilot rank` on the last day, on failures not used yet. Best sign, on these used data: 15 of 24 when each sensor is compared with what all the others say, EXP-052 |
+| Which part keeps failing, when the trouble comes back for minutes over days? | **No pass.** 9 of 31 problems on 9 real wind turbines (EXP-052); 8 of 19 in the two years after, when all the returns are compared (EXP-053) | `pilot rank` on the same problems: 9 of 31 and 8 of 19 | Right for at least half, and 3 more than `pilot rank`, with samples every minute or faster and the fault named by a repair report |
 | How soon is that answer right? | After 2 minutes for 31 of 51 attacks, 1 wrong early answer, EXP-046 | z-score at 2 minutes: 23 of 51, and it does not say when to trust it | More than 31 of 51 within 10 minutes, with at least 97% right and at most 3 of 100 ordinary moments |
 | How long does live data take to become a report? | Samples 2 to 5 minutes old on arrival, then 9 to 12 s to the report, 0 of 442,151 samples lost, EXP-048 (two satellites, 40 minutes) | - | The same without a loss over a week, and on a source with a delay of seconds |
 | What was it last time? (one satellite's own past events) | Same main cause for 47 of 52 and 226 of 261, EXP-036 | Most common cause: 12 of 52 | The same between machines: 50 of 64 was not enough, EXP-040 |
@@ -25,6 +26,7 @@ One row per job that ChronoScope does. Every new version is compared with the be
 | the start time is known within about a minute (short faults) | the marked start is minutes late | the change is then partly in the past that the event is compared with: 3 minutes late cost 5 of 38 in practice, EXP-041 |
 | the fault is sudden | it grows slowly while the load changes | the load moves every channel more than the fault does; naming the load channels fixes it on one engine, EXP-047 |
 | a slow build-up is marked where it shows, at its end | the first day of it is marked | nothing much has happened yet on the first day: 1 of 24 right against 10 on the last day, EXP-051 |
+| a trouble grows and stays | it comes back for minutes and is gone in between | averages of 10 minutes or of days hide it: before no stop at all did the named part look unusual in 19 of 31 problems, EXP-052 |
 | the load is allowed for within hours | the event lasts weeks | wind and weather even out over weeks, so taking them out changes little: 11 against 12 of 24, EXP-051 |
 | the history holds many stretches as long as the event | the history is hours or days | a rarity cannot be larger than the past allows: about 1,950 stretches are needed for the 3.29 level. The order can still be right, EXP-047 |
 | there is a sample every few seconds | there is one every 5 minutes | nothing can be seen in 2 minutes; the answer then takes as long as a few samples |
@@ -37,7 +39,7 @@ One row per job that ChronoScope does. Every new version is compared with the be
 ## Rules for a new version
 
 1. Write the pass mark first, from the last column above, and push it before the data are opened.
-2. Test on data that no earlier version has seen. Used sets are for practice only: practice figures often come out too high.
+2. Test on data that no earlier version has seen. Used sets are for practice only: practice figures often come out too high (EXP-053: 47 of 70 in practice, 8 of 19 in the test).
 3. Use as the past only what was recorded before the event. If a set makes that impossible, say so and repeat the test with the earlier recordings alone.
 4. Run once. Compare with the best result here, with the simple method and with chance, on the same events.
 5. A tie or a loss changes nothing in the product. Record it, with the reason if it is known.
@@ -47,4 +49,4 @@ One row per job that ChronoScope does. Every new version is compared with the be
 
 - Any team's own data, and faults that nobody made on purpose, in short events.
 - Real data as it arrives, with a real event: the delay is measured (EXP-048), the solar flares of 23 to 30 December are being counted. No real fault yet.
-- A better order for events longer than a day: today only the first day is looked at, and the report says so.
+- A better order for events longer than a day: today only the first day is looked at, and the report says so. Three attempts failed (EXP-051 to EXP-053).
