@@ -50,6 +50,9 @@ files and is left out, so 51 count. Eight attacks change values inside the contr
 **Said in advance:** the same plant a fourth time, so this tests new faults, not a new machine. T is the true start; a person marks later, which the late mark only partly covers. The delay counted is from the
 fault to the data being enough; the time until the data arrive comes on top.
 
+**FREEZE RECORD, 2026-12-23 (before any recording of HAI 23.05 was downloaded):** `src/chronoscope/spacecraft/early_answer.py`. Its scores equal `short_faults.plant_score` (unit test). On HAI 21.03 it gives 49 early
+answers, 48 right, and 14 early answers at 250 ordinary moments. At 30 minutes it finds 47 right, not 46: the draft behind the table above compared with stretches on a fixed grid.
+
 ---
 
 ## EXP-043: An alert for a frozen channel, tested once on ESA Mission 2 and on a metro train's compressor (MetroPT2)
