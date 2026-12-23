@@ -44,7 +44,7 @@ Nightly backup, in `crontab -e`:
 ```bash
 sudo useradd --system --home-dir /var/lib/chronoscope --shell /usr/sbin/nologin chronoscope
 sudo python3 -m venv /opt/chronoscope
-sudo /opt/chronoscope/bin/pip install "chronoscope[postgres,kafka,mqtt] @ https://github.com/PELEDIYAS369/ChronoScope/archive/refs/tags/v0.2.0.zip"
+sudo /opt/chronoscope/bin/pip install "chronoscope[postgres,kafka,mqtt] @ https://github.com/PELEDIYAS369/ChronoScope/archive/1034fb923b1ecba53923e44591af1b519285dd11.zip"
 sudo install -d -m 750 -o root -g chronoscope /etc/chronoscope
 sudo install -d -m 750 -o chronoscope -g chronoscope /var/backups/chronoscope
 sudo install -m 640 -o root -g chronoscope mysat.yaml /etc/chronoscope/

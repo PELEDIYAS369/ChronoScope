@@ -93,7 +93,7 @@ CubeSat team's own data. On the 23 Mission 1 anomalies that touched few channels
 always guessing the usual suspects did about as well (21 vs our 19).
 
 ```bash
-pip install https://github.com/PELEDIYAS369/ChronoScope/archive/refs/tags/v0.2.0.zip
+pip install https://github.com/PELEDIYAS369/ChronoScope/archive/1034fb923b1ecba53923e44591af1b519285dd11.zip
 chronoscope pilot --help
 ```
 
