@@ -57,10 +57,10 @@ space-weather step reads a Kp file the operator provides.
 
 - No code signing of the bundle or the Docker image.
 - The store and reports are not encrypted at rest.
-- No role-based access: anyone who can run the command or read the folder sees everything.
+- Tokens for the web page are full or read-only, nothing finer. On the computer itself, anyone who can run the command or read the folder sees everything.
 - The research API server's `/dashboard`, `/map` and `/globe` pages and data endpoints are **not** behind the
   API key; run it only on a trusted network, or not at all in operations. The pilot kit does not need it.
-- TLS/SASL logins to PostgreSQL, Kafka and MQTT are tested only with made-up settings, not on a real server.
+- TLS and SASL logins to PostgreSQL, Kafka and MQTT are tested on real servers with throwaway certificates, not on a team's own.
 - No penetration test or outside review.
 
 ## Research API server (not needed for pilots)
