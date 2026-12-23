@@ -444,7 +444,7 @@ would have gone off (with under 3 months, 3 to 12 months and over a year of hist
 and how many of your `known_events` it would have announced, next to how many luck alone would give. Nothing is written to the store. If
 it finds no more of your faults than luck does, leave it off and use `channels.limits`.
 
-**Was an alert harmless?** Press **Harmless** next to it on the web page (needs the full token), or run:
+**Was an alert harmless?** Press **Harmless** next to it on the web page (a read-only token cannot), or run:
 
 ```
 chronoscope pilot harmless --store mysat_store --time "2026-03-01 12:00:00" --channel bus_voltage
@@ -520,11 +520,25 @@ example satellite live, with a two-minute fault after about a minute, runs `pilo
 and opens the web page already signed in. Watch a channel turn red and the report appear; click a channel
 for its chart.
 
-**Web page:** while the listener runs, open `http://localhost:8787/` and type the secret (or the read-only
-`CHRONOSCOPE_READ_TOKEN`). It shows whether `pilot watch` is running, the latest reports (click one for its
+**Web page:** while the listener runs, open `http://localhost:8787/` and type your own token (below), the secret, or the
+read-only `CHRONOSCOPE_READ_TOKEN`. It shows whether `pilot watch` is running, the latest reports (click one for its
 ranked channels and the full report), and every channel's newest value, age and limits, with channels outside
 their limits listed first. Click a channel for its chart (limits and report times shown); **Mark a problem**
-asks for a report, and each report has **Download evidence package**: the same sealed zip as `pilot package` (both need the full token). `pilot listen --open` opens the page in your browser. It refreshes every 10 seconds and loads nothing from the internet.
+asks for a report, and each report has **Download evidence package**: the same sealed zip as `pilot package` (a read-only token can do neither). `pilot listen --open` opens the page in your browser. It refreshes every 10 seconds and loads nothing from the internet.
+
+**A token for each person:** instead of sharing the secret, give everybody their own:
+
+```
+chronoscope pilot people --store mysat_store --add "Asha"
+chronoscope pilot people --store mysat_store --add-read-only "Control room screen"
+chronoscope pilot people --store mysat_store --remove "Asha"
+chronoscope pilot people --store mysat_store
+```
+
+A token is shown once, when it is made; the store keeps only its hash. Removing a person works at once, without a restart,
+and the others keep theirs. The page shows who marked a problem, answered an alert or made a package (`GET /activity`, kept in
+`activity.jsonl`). What is done with the secret appears as "shared token", so keep it for Grafana and other systems.
+Marks made with commands on the ChronoScope computer are not in this list.
 
 In Grafana: Alerting, Contact points, Add, type **Webhook**, URL `http://localhost:8787/grafana`. Under the
 optional settings, Authorization header scheme `Bearer`, credentials your secret. Press Test: it marks a time.
