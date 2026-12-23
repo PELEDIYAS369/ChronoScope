@@ -131,6 +131,7 @@ source:
 | `channels.groups` | `{volt: power, gyro_x: attitude}`, to count unusual channels per subsystem |
 | `commands` | a CSV log of telecommands: `path`, `time_column`, `name_column` (see below) |
 | `known_events` | past problems (`start`, `end`), so that they do not count as normal; with `name`, `cause` and `fix`, reports show them again (see below) |
+| `keep_data` | delete samples older than this, such as `800D` (at least `90D`); without it everything is kept. Counted back from the newest sample. Files are deleted whole, so somewhat more may stay, and each channel keeps its last file. Reports, answers and packages are never deleted. Live alerts compare with the past year and "Seen before?" needs the samples of the old events, so keep more than a year if you can |
 
 **Command log (optional):** with at least 30 days of sent commands, reports say whether an unusual
 command came just before the anomaly. List past problems in `known_events` too: the hint relies on them.
