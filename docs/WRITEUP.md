@@ -27,6 +27,7 @@ that test was set up so it could fail, what else was tested, and what did fail.
 | The same with a finer score, on a real test plant with staged attacks: first channel (EXP-041), then first three (EXP-042) | 30 of 50, then 54 of 58; z-score 23 and 23 | Fail, pass |
 | How soon that answer is right, newer attacks on the same plant (EXP-046) | 32 of 51 answered after 2 minutes, 31 of them right; first answers 41 of 51, 42 after 30 minutes | Pass |
 | Slow faults on a real ship engine, as shipped, then with the load allowed for (EXP-047) | 6 of 13, then 13 of 13; z-score 4 | Fail, pass |
+| Delay on two real satellites followed live for 40 minutes, 114 channels (EXP-048, first part) | Samples 2 to 5 minutes old on arrival, reports 9 to 12 s after their data, none of 442,151 samples lost | Pass |
 | Automatic alert for a frozen channel: ESA Mission 2, then a metro compressor (EXP-043) | 4 of 13 incidents matched an ESA label, half were needed; 41% of invented freezes announced | Fail, fail |
 | Do geomagnetic storms make CubeSats reset more? 8 CubeSats (EXP-011) | Rate ratio 0.96 (95% CI 0.83 to 1.11) | No detectable effect |
 | Which channel moved first, as a guide to the affected one (EXP-008, EXP-010) | No better than chance | Fail |

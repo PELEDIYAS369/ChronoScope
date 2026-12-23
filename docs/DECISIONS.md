@@ -6,10 +6,28 @@ Format: most recent decisions at the top.
 
 ---
 
-## DEC-049: A team can name the channels that say what its machine was asked to do
+## DEC-050: Late data send a new message only when they change the answer
 
 **Date:** 2026-12-23
 **Status:** Proposed
+
+**Decision:** in live mode a report is still updated whenever samples of the marked time arrive late, and the API answer with it. A new message to the notify targets is sent only when the first channel is another
+one, or when other channels among the first three stand out than before.
+
+**Why:** on two real satellites followed live, whose channels arrive minutes apart, three marked times would have sent 18 messages; with the rule it is 5 (EXP-048). People stop reading messages that repeat themselves.
+
+**Rejected:**
+- *Wait until every channel has arrived:* one slow or dead channel would hold up every report.
+- *Never send an update:* late data can change which channel to look at, or show that nothing stands out after all.
+
+**Limits:** a change in second or third place that does not stand out is only in the report.
+
+---
+
+## DEC-049: A team can name the channels that say what its machine was asked to do
+
+**Date:** 2026-12-23
+**Status:** Accepted (merged, PR #92)
 
 **Decision:** `channels.operating: [engine_speed, load]` in the mapping file names up to six channels. For events of at most 2 hours, `pilot rank`, reports, alerts and `pilot blind` take the part of each numeric
 channel that follows them out first, with a quadratic fit on past samples, and a slow shift from the half hour before the event counts as unusual too (`src/chronoscope/spacecraft/operating.py`). The named channels

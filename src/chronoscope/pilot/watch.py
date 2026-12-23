@@ -254,7 +254,8 @@ def cycle(cfg: PilotConfig, store: Store, out: Path, *, baseline_days: float = 3
             res = rank(store, start, end, baseline_days=baseline_days)
             _, page = write_report(store, res, out)
             a, b = res.window
-            look = sorted(x.channel for x in res.ranked[:3] if x.flagged)
+            # late data send a new message only when they change the first channel or which of the three stand out
+            look = [x.channel for x in res.ranked[:1]] + sorted(x.channel for x in res.ranked[:3] if x.flagged)
             same = why != "written" and written[key].get("look") == look
             written[key] = {"window": [str(a), str(b)], "counts": _window_counts(store, a, b), "look": look}
             _save_written(store, written)

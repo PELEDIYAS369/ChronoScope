@@ -72,6 +72,7 @@ check them.
 | The tampered loop among the first three channels, 58 newer attacks on the same plant (EXP-042) | 54 of 58, vs 35 and 23 (chance 14). **PASS**, one plant and staged faults; now used for events of at most 2 hours |
 | How soon the answer is right, 51 attacks on the same plant never opened before (EXP-046) | After 2 minutes 32 had an answer, 31 of them right; the first answer was right for 41 of 51, vs 42 after 30 minutes. **PASS**, one plant and staged faults; live mode now gives this early answer |
 | Slowly growing faults on a real ship engine, 13 runs (EXP-047) | As shipped: faulty part in the first three for 6 of 13, 9 were needed. **FAIL**. With the load allowed for: 13 of 13. **PASS**, one engine; now a setting that a team can use |
+| Following two real satellites live, NOAA's GOES-18 and GOES-19, 114 channels for 40 minutes (EXP-048, first part) | 95% of the 1-minute samples arrived within 4 min 5 s; reports 9 to 12 s after their data; 0 of 442,151 samples lost. **PASS** for the delay. Whether it finds real solar flares is being counted until 30 December 2026 |
 | An automatic alert for a frozen channel, ESA Mission 2 and a metro compressor (EXP-043) | 4 of 13 incidents matched an ESA label on the same channel, half were needed; on the metro 41% of invented freezes announced. **FAIL**. A team can set its own limit per channel instead |
 | Do geomagnetic storms make CubeSats reset more? 8 CubeSats, public SatNOGS data (EXP-009, EXP-011) | No detectable effect: rate ratio 0.96 (95% CI 0.83 to 1.11) |
 | Which channel moved first, as a guide to the labelled channel (EXP-008, EXP-010) | No better than chance. **FAIL** |
@@ -320,6 +321,7 @@ yourself: `docs/CHECK_IT_YOURSELF.md`.
 | 3W 2.0.0 (Petrobras, [github.com/petrobras/3W](https://github.com/petrobras/3W), CC BY 4.0) | Real faults at 39 offshore oil wells, labelled by kind | ✅ EXP-040 |
 | HAI 20.07, 21.03, 22.04, 23.05 ([github.com/icsdataset/hai](https://github.com/icsdataset/hai), CC BY-SA 4.0) | A real boiler, turbine and water treatment test plant with 198 staged attacks, the tampered control loop named for each | ✅ EXP-041, EXP-042, EXP-046 |
 | Marine Engine Fault Dataset ([zenodo.org/records/19857425](https://zenodo.org/records/19857425), CC BY 4.0) | A real marine diesel on a test bench, about 70 channels, faults made physically at several loads | ✅ EXP-047 |
+| NOAA GOES-18 and GOES-19 ([services.swpc.noaa.gov/json/goes](https://services.swpc.noaa.gov/json/goes/), public) | 114 live channels of two weather satellites: X-rays, extreme ultraviolet, magnetic field, particles | ✅ EXP-048, first part; `scripts/goes_feed.py` |
 | NASA ISS Live (public feed) | About 300 live International Space Station channels, recorded around the clock; no anomaly labels | 🟡 Recorder in place ([DEC-037](docs/DECISIONS.md), [notes](docs/ISS_LIVE_DATA.md)); no data yet: the feed has sent nothing since recording began (EXP-028). An older 11-day recording by others (August 2025) reads in the pilot kit (EXP-030) |
 
 ### Citing the spacecraft datasets

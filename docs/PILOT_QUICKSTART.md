@@ -382,7 +382,8 @@ appending to is read from where the last round stopped, once its earlier part is
 to a file, and any change to a Parquet or packet file, means reading that file again whole, so for those a new
 file per pass or per day works best. When something goes
 wrong, tell it in a second terminal, and it writes the report once the data have arrived. If more data
-for that time arrive later (another file, or stored telemetry from a later pass), it writes the report again:
+for that time arrive later (another file, stored telemetry from a later pass, or a slower channel), it writes the report again.
+It sends a second message only when the first channel, or which of the first three stand out, has changed:
 
 ```
 chronoscope pilot mark --store mysat_store --time 2026-03-01T12:00:00Z
@@ -481,8 +482,8 @@ It first writes the last 7 days, then adds every new sample. In a second termina
 chronoscope pilot watch --store goes_store --config examples/pilot/goes_live.yaml --interval 15
 ```
 
-Mark any time with `chronoscope pilot mark --store goes_store --time ...`, and see the web page below with `pilot listen --store goes_store`. These channels measure the Sun and space around the satellites, not the
-satellites' own health. EXP-048 in docs/EXPERIMENTS.md has the measured delay.
+Mark any time with `chronoscope pilot mark --store goes_store --time ...`, and see the web page below with `pilot listen --store goes_store`. These channels measure the Sun and space around the satellites, not the satellites' own health.
+Measured on a 40-minute run (EXP-048): samples were 2 to 5 minutes old when they arrived, up to 9 minutes on the 5-minute channels, and a report followed its data after 9 to 12 seconds.
 
 ### Let your own alarms start the report
 
