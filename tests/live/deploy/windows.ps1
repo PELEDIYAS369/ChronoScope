@@ -15,7 +15,7 @@ function Get-Job([string] $job) {  # this job's own processes: the launcher and 
     @(Get-CimInstance Win32_Process | Where-Object { $_.Name -in 'python.exe', 'chronoscope.exe' -and $_.CommandLine -match "pilot $job " })
 }
 function Test-Page { (Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:18787/health" -Headers @{Authorization = "Bearer $token"}).StatusCode -eq 200 }
-function Install([hashtable] $more = @{}) {
+function Install([string[]] $more = @()) {
     & powershell -NoProfile -ExecutionPolicy Bypass -File "$repo\deploy\windows\install.ps1" -Name demosat -Port 18787 -Interval 5 -Python $python @more
     if ($LASTEXITCODE -ne 0) { throw 'install.ps1 failed' }
 }
@@ -23,7 +23,7 @@ function Install([hashtable] $more = @{}) {
 try {
     New-Item -ItemType Directory -Force "$root\config" | Out-Null   # the example's data lie beside its mapping file
     Copy-Item "$repo\examples\pilot\demosat.csv" "$root\config\"
-    Install @{ '-Config' = "$repo\examples\pilot\demosat.yaml" }
+    Install '-Config', "$repo\examples\pilot\demosat.yaml"
     $token = ((Get-Content "$root\config\demosat.env") -match '^CHRONOSCOPE_HOOK_TOKEN=')[0].Split('=')[1]
     Wait-Until 'the web page says live mode runs' { Test-Page }
     $p = (Get-Job watch)[0]
