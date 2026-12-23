@@ -52,6 +52,9 @@ its result is reported either way.
 
 **Said in advance:** 13 runs are few, and runs of one fault at several loads are not independent: there are four kinds of fault on one engine.
 
+**FREEZE RECORD, 2026-12-23 (before any fault recording was opened):** `src/chronoscope/spacecraft/operating.py` and `ship_engine.py`. They repeat the practice figures: A 10%, 26%, 44%; B 52%, 85%, 100%. The first
+250 samples after a join between two recordings are left out of the past, because the scores look back that far.
+
 ---
 
 ## EXP-046: How soon after a fault starts is the ranking right? Tested once on newer attacks at the test plant (HAI 23.05)
