@@ -100,6 +100,12 @@ page, its token and the log are.
 - A backup that failed: `systemctl --failed`, or the last lines of `backup.log`
   (Windows: `logs\mysat-backup.log`).
 
+## People come and go
+
+Give each person their own token with `chronoscope pilot people --store STORE --add "NAME"`, and take it back with
+`--remove "NAME"`; the running listener follows at once. Run it as the account that owns the store (`sudo -u chronoscope`
+with systemd, `docker compose exec` with Docker). If someone who knew the secret in `CHRONOSCOPE_HOOK_TOKEN` leaves, change that too.
+
 ## Back up
 
 ```bash
@@ -111,8 +117,9 @@ marked anomalies, answers, alerts, and the reports and packages kept in the stor
 before older ones are deleted, and `--keep` deletes only backups of that same store folder. When there is no
 room, nothing is made and nothing is deleted.
 
-**Not in it:** the mapping file and the passwords (keep a copy of `config/` or `/etc/chronoscope`), and reports
-written elsewhere with `--out`. **It is not encrypted**: it holds your telemetry, so protect the folder and delete
+**Not in it:** the mapping file and the passwords (keep a copy of `config/` or `/etc/chronoscope`), reports
+written elsewhere with `--out`, and the tokens of people: an old backup would let someone back in who was removed
+since, so give new ones after a restore. **It is not encrypted**: it holds your telemetry, so protect the folder and delete
 the backups when you delete the data. Copy backups to another computer; one on the same disk is lost with it.
 
 ## Restore

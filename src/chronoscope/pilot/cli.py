@@ -79,6 +79,12 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--open", action="store_true", help="Open the web page in this computer's browser.")
     s.add_argument("--allow-origin", action="append", default=[],
                    help="Address of a browser console (e.g. OpenMCT) allowed to read the answers. Repeatable.")
+    s = add("people", "Give each person their own token for the web page of 'pilot listen', or take one back. Without an option: "
+                      "list them.")
+    s = s.add_mutually_exclusive_group()
+    s.add_argument("--add", metavar="NAME", help="Make a token for this person. It is shown once.")
+    s.add_argument("--add-read-only", metavar="NAME", help="The same, but it can only look: no marking, no packages.")
+    s.add_argument("--remove", metavar="NAME", help="Take the person's token back. Works at once.")
     s = add("rehearse", "Run the unusual-change alert over your own history: how often would it have gone off, and on which known events?")
     s.add_argument("--json", type=Path, help="Also write the figures to this file.")
     s = add("blind", "Fair test, step 1: rank a list of past anomalies once and seal the answers.")
@@ -318,6 +324,7 @@ def _run(args: argparse.Namespace) -> int | None:
         got = restore(args.backup, args.store)
         print(f"restored {got['store']}: {got['channels']} channels, newest sample {got['newest_sample']} UTC, "
               f"backup made {got['made']}")
+        print("People's own tokens are not in backups: give them new ones with 'pilot people'.")
         print("Files and databases: the next 'pilot watch' reads what came after by itself. Kafka: first set the group "
               "back to the time of the backup; MQTT: what came after is lost (docs/OPERATIONS.md).")
         return
@@ -387,13 +394,27 @@ def _run(args: argparse.Namespace) -> int | None:
     elif args.cmd == "listen":
         from src.chronoscope.pilot.alarms import listen
 
-        print(f"Web page: http://{args.host}:{args.port}/  (sign in with your CHRONOSCOPE_HOOK_TOKEN)\n"
+        print(f"Web page: http://{args.host}:{args.port}/  (sign in with your own token from 'pilot people', or CHRONOSCOPE_HOOK_TOKEN)\n"
               f"Grafana webhook: http://{args.host}:{args.port}/grafana. Ctrl-C stops.")
         if args.open:
             import webbrowser
 
             threading.Timer(1.5, webbrowser.open, [f"http://127.0.0.1:{args.port}/"]).start()
         listen(store, args.host, args.port, args.fleet, args.allow_origin)
+    elif args.cmd == "people":
+        from src.chronoscope.pilot import people as pp
+
+        name = args.add or args.add_read_only
+        if name is not None:
+            token = pp.add(store.root, name, read_only=args.add is None)
+            print(f"token for {' '.join(name.split())}: {token}\nIt is not shown again. Hand it over privately; it is typed into the "
+                  "web page of 'pilot listen'.")
+        elif args.remove is not None:
+            print(f"{pp.remove(store.root, args.remove)} can no longer sign in. The other tokens are unchanged.")
+        else:
+            for p in pp.people(store.root):
+                print(f"{p.name:<30} {'read-only' if p.read_only else 'full':<10} since {p.added[:10]}")
+            print("The tokens in CHRONOSCOPE_HOOK_TOKEN and CHRONOSCOPE_READ_TOKEN also work.")
     elif args.cmd == "storm":
         from src.chronoscope.pilot.storm import storm_check
         from src.chronoscope.spacecraft.satnogs import load_kp
