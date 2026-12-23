@@ -51,13 +51,13 @@ from the team's own authority and takes over a renewed one without a restart.
 **Status:** Accepted (merged, PR #91, #93, #94, #97 and #103)
 
 **Decision:** `pilot backup` copies a store into one zip without stopping live mode. Chunk files never change once written (DEC-038), so it copies the chunks one `meta.json` lists, and reads that file again if some were replaced meanwhile. A backup
-counts only after it was read back and checked; older ones are deleted after that. `pilot restore` checks every file and writes only into an empty folder. Ready setups start live mode, the web page and a nightly backup: Docker Compose, systemd
+counts only after it was read back and checked; with `--keep`, older ones are deleted after that. `pilot restore` checks every file and writes only into an empty folder. Ready setups start live mode, the web page and a nightly backup: Docker Compose, systemd
 units, and Windows scheduled tasks. `keep_data` deletes samples older than the time a team sets, at least 90 days; it is off by default. `--version`, `pilot status` and sealed answers name the version, the commit and a hash of the code.
 
 **Why:** a team cannot depend on a program that ends with the login session, or on a store it cannot get back. CI kills the process, backs up while it runs, loses the store and restores it, with all three setups on fresh machines.
 
 **Rejected:**
-- *Stop live mode for the backup:* messages from MQTT that arrive meanwhile are lost.
+- *Stop live mode for the backup:* nobody would be watching meanwhile, every night.
 - *Tell teams to copy the folder:* a copy taken while live mode writes can mix two states.
 - *Delete old samples by default:* the ranking needs history, and what is deleted does not come back.
 
