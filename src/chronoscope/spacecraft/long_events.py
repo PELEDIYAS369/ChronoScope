@@ -18,9 +18,11 @@ import io
 import json
 import re
 import time
+import urllib.parse
 import urllib.request
 import zipfile
 import zlib
+from collections.abc import Iterator
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from math import comb
 from pathlib import Path
@@ -108,8 +110,8 @@ def _plain(column: str) -> str:
 def read(folder: Path, turbine: str, start: pd.Timestamp, end: pd.Timestamp) -> pd.DataFrame:
     """10-minute averages from HISTORY before ``start`` to ``end``, on a complete time grid."""
     lo = (start - HISTORY).ceil(STEP)
-    have = [folder / f"{turbine}_{y}.pkl" for y in range(lo.year, end.year + 1)]
-    d = pd.concat([pd.read_pickle(f).dropna(how="all").rename(columns=_plain) for f in have if f.exists()])  # units are written differently over the years
+    have = [f for y in range(lo.year, end.year + 1) for f in sorted(folder.glob(f"{turbine}_{y}*.pkl"))]
+    d = pd.concat([pd.read_pickle(f).dropna(how="all").rename(columns=_plain) for f in have])  # units are written differently over the years
     d = d.loc[~d.index.duplicated(), [c for c in (*CONDITION, *RANKED) if c in d]]
     return d.reindex(pd.date_range(max(lo, d.index.min()), end.floor(STEP), freq=STEP)).astype(float)
 
@@ -252,25 +254,27 @@ class _Remote(io.RawIOBase):
         return len(d)
 
 
-def _member(url: str, at: int, size: int) -> bytes:
-    """One deflated member of an archive, with a single request."""
+def _lines(url: str, at: int, size: int) -> Iterator[bytes]:
+    """The lines of one deflated member of an archive, got with a single request. From 2023 on most lines hold no value at all
+    (gigabytes of them): those are left out while unpacking."""
     raw = _get(url, at, at + size + 4096)[0]
     skip = 30 + int.from_bytes(raw[26:28], "little") + int.from_bytes(raw[28:30], "little")
-    return zlib.decompress(raw[skip:skip + size], -15)
+    unpack, rest = zlib.decompressobj(-15), b""
+    for k in range(skip, skip + size, 1 << 18):
+        *lines, rest = (rest + unpack.decompress(raw[k:min(k + (1 << 18), skip + size)])).split(b"\n")
+        yield from (q + b"\n" for q in lines if q.count(b"NaN") < max(q.count(b",") - 12, 1))
+    if rest:
+        yield rest
 
 
 def _table(job: tuple[tuple[str, int, int], Path]) -> str:
     where, to = job
     if not to.exists():
-        raw = io.BytesIO(_member(*where))
-        for _ in range(20):
-            at, line = raw.tell(), raw.readline().decode()
-            if line.count(",") > 50:
-                break
-        head = next(csv.reader([line]))
-        raw.seek(at)
+        lines = _lines(*where)
+        first = next(q for q in lines if q.count(b",") > 50)
+        head = next(csv.reader([first.decode()]))
         want = {_plain(c): c for c in head}
-        d = pd.read_csv(raw, usecols=[head[0], *(want[c] for c in (*CONDITION, *RANKED) if c in want)])
+        d = pd.read_csv(io.BytesIO(first + b"".join(lines)), usecols=[head[0], *(want[c] for c in (*CONDITION, *RANKED) if c in want)])
         d.index = pd.to_datetime(d.pop(head[0]))
         part = to.with_suffix(".part")
         d.astype("float32").dropna(how="all").to_pickle(part)
@@ -278,26 +282,28 @@ def _table(job: tuple[tuple[str, int, int], Path]) -> str:
     return to.name
 
 
-def fetch(farm: str, out: Path) -> None:
-    """The stop logs first; then the averages of the turbines and years that the problems in them need."""
+def fetch(record: str, farm: str, out: Path, find=problems) -> None:
+    """The stop logs first; then the averages of the turbines and years that the problems in them (``find``) need."""
     out.mkdir(parents=True, exist_ok=True)
-    with urllib.request.urlopen(RECORD[farm].replace("/records/", "/api/records/")) as r:
-        urls = [f"{RECORD[farm]}/files/{f['key']}" for f in json.load(r)["files"] if "_SCADA_" in f["key"]]
-    where = {}
+    with urllib.request.urlopen(record.replace("/records/", "/api/records/")) as r:
+        urls = [f"{record}/files/{urllib.parse.quote(f['key'])}" for f in json.load(r)["files"] if "_SCADA_" in f["key"]]
+    where: dict[tuple[str, int], list] = {}
     with ThreadPoolExecutor(6) as ex:
         lists = list(ex.map(lambda u: zipfile.ZipFile(_Remote(u)).infolist(), urls))
     for u, members in zip(urls, lists, strict=True):
         for i in members:
-            m = re.fullmatch(r"(Status|Turbine_Data)_\w+?_(\d+)_(\d{4})-[\w-]+\.csv", i.filename)
+            m = re.fullmatch(r"(Status|Turbine_Data)_\w+?_(\d+)_((\d{4})-\d\d-\d\d)_[\w-]+\.csv", i.filename)
             if m and m[1] == "Status":
                 if not (out / i.filename).exists():
-                    (out / i.filename).write_bytes(_member(u, i.header_offset, i.compress_size))
+                    (out / i.filename).write_bytes(b"".join(_lines(u, i.header_offset, i.compress_size)))
             elif m:
-                where[f"{farm}{int(m[2]):02d}", int(m[3])] = u, i.header_offset, i.compress_size
-    need = {(e["turbine"], y) for e in problems(stops(sorted(out.glob(f"Status_{'Kel' if farm == 'K' else 'Pen'}*.csv"))))
-            for y in range((e["start"] - HISTORY).year, e["end"].year + 1)}
+                where.setdefault((f"{farm}{int(m[2]):02d}", int(m[4])), []).append((m[3], (u, i.header_offset, i.compress_size)))
+    need = {(e["turbine"], y) for e in find(stops(sorted(out.glob(f"Status_{'Kel' if farm == 'K' else 'Pen'}*.csv"))))
+            for y in range(((e["start"] if "start" in e else e["at"][0]) - HISTORY).year, (e["end"] if "end" in e else e["at"][-1]).year + 1)}
+    jobs = [(member, out / f"{wt}_{y}{'' if len(where[wt, y]) == 1 else '_' + day}.pkl")  # some years come in parts
+            for wt, y in sorted(need) if (wt, y) in where for day, member in where[wt, y]]
     with ProcessPoolExecutor(4) as ex:
-        for done in ex.map(_table, [(where[k], out / f"{k[0]}_{k[1]}.pkl") for k in sorted(need) if k in where]):
+        for done in ex.map(_table, jobs):
             print(done, flush=True)
 
 
@@ -309,7 +315,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--json", type=Path)
     a = p.parse_args(argv)
     if a.do == "fetch":
-        return fetch(a.farm, a.data)
+        return fetch(RECORD[a.farm], a.farm, a.data)
     if a.json is None or a.json.exists():
         p.error("--json must name a new file: the test is run once")
     s = stops(sorted(a.data.glob(f"Status_{'Kel' if a.farm == 'K' else 'Pen'}*.csv")))

@@ -11,6 +11,63 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-053: A trouble that keeps coming back: what is unusual just before every return?
+
+**Date:** 2026-12-23
+**Status:** PLANNED. Plan and code are pushed before the measurements of the test years are opened.
+
+**Why:** EXP-052 failed because most returning troubles last for minutes and are gone in between. A team often knows the times of all the returns: the same alarm, again and again. `pilot rank` can use only one of them.
+
+**Data:** the two wind farms of EXP-052 (CC BY 4.0, Cubico Sustainable Investments), 10-minute averages.
+- *Practice, used before:* Kelmarsh and Penmanshiel, problems that began before 2023.
+- **Test, once:** Penmanshiel in 2023 and 2024, published later as a record of its own (zenodo 16807304). 29 problems on 11 turbines in the stop log (20 gear, 5 pitch, 4 wind sensor).
+
+**Same farm, new years.** The turbines, their sensors and their controller are the ones of the practice, so a pass says that it works again there, not that it works on another machine. January 2023 is missing for ten of the turbines, and
+2024 for nine.
+
+**A problem:** forced stops of a turbine for the same part, at most 7 days apart, at least two of them half an hour apart. Stops closer than that count as one. The history is the year before the first stop. Only samples with more than
+20 kW count. Left out, and reported: problems with less than 60 days of such samples before, or fewer than two returns with such a sample in the last half hour.
+
+**Read so far of the test years:** the stop logs. The measurements are downloaded, not opened. For problems at the start of 2023 the history is in 2022, which was used.
+
+**Score under test, every return:**
+1. each channel is predicted from all the others by a ridge regression on the history (ridge 0.01);
+2. for each return, the largest error in the half hour that ends with the stop is compared with all half hours of the history: its rarity is -log10 of the share that reaches it;
+3. a channel's score is the mean rarity over the half of the returns in which it was rarest, because a trouble does not show every time.
+
+**Compared with:** the same for the last return alone; `pilot rank` as it is, with the half hour before the last return marked as a short event; the first score without the other channels.
+
+**Right:** one of the first three of 47 channels belongs to the part named in the stop log (channels per part as in EXP-052).
+
+**Pass, all five:**
+1. right for at least half of the problems;
+2. at least 3 more than `pilot rank`;
+3. that many by a random order with a probability below 1%;
+4. that many with a probability below 1% if the same parts came first as often as at the same pattern of times on healthy stretches (up to 3 per problem);
+5. that many with a probability below 1% if they came first as often as at the stops for *another* part. A stop moves many channels by itself, so this is the hardest control.
+
+With fewer than 10 usable problems the result is called inconclusive, whatever it is.
+
+**Practice, 70 usable of 121 problems** (about 45 variants were looked at: five to eight strengths of the ridge, 10, 30 and 60 minutes, four ways to combine the returns; every ridge from 0.0001 to 0.03 gave nearly the same):
+
+| Score | Right, of 70 | On healthy stretches | At stops for another part |
+|---|---|---|---|
+| **Every return** | **47** | 17.9 | 8.6 |
+| The last return alone | 37 | 16.1 | 7.6 |
+| `pilot rank`, last return | 20 | 14.8 | 11.5 |
+| Every return, each sensor alone | 30 | 13.0 | 9.4 |
+
+**Said in advance:**
+- The variant was chosen on these practice years, so expect less than 47 of 70.
+- The stop messages come from the turbine's controller, which reads some of the same sensors. Right means that the ranking points at the part that the controller named, from 10-minute averages. It does not prove the cause.
+- Problems of one turbine are not independent, so the probabilities are too small by an unknown amount.
+
+**What follows:** if it passes, `pilot rank` gets a way to name several times of the same trouble: a new option, so today's results stay as they are. If not, nothing changes.
+
+**Code:** `src/chronoscope/spacecraft/returning.py`.
+
+---
+
 ## EXP-052: Problems that came back over days, seen as a whole: what should each sensor read, given all the others?
 
 **Date:** 2026-12-23
