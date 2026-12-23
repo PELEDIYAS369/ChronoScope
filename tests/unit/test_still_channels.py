@@ -16,16 +16,16 @@ def step(size, n=60, a=600):
 
 def test_a_channel_that_never_moved_gets_the_same_score_in_every_unit():
     old = [plant_score(step(x), 600, 660) for x in (1e-3, 1e6)]
-    new = [plant_score(step(x), 600, 660, still=True) for x in (1e-3, 1e6)]
+    new = [plant_score(step(x), 600, 660, still=STILL) for x in (1e-3, 1e6)]
     assert old[1] - old[0] == pytest.approx(9.0)
     assert new == [pytest.approx(np.log10(1 + 10) + STILL)] * 2
-    assert plant_score(np.zeros(660), 600, 660, still=True) == 0.0  # still quiet
+    assert plant_score(np.zeros(660), 600, 660, still=STILL) == 0.0  # still quiet
 
 
 def test_a_channel_that_moved_before_keeps_its_score():
     v = np.random.default_rng(1).normal(size=700)
     v[640:] += 500
-    assert plant_score(v, 640, 700, still=True) == plant_score(v, 640, 700) > np.log10(11) + STILL
+    assert plant_score(v, 640, 700, still=STILL) == plant_score(v, 640, 700) > np.log10(11) + STILL
 
 
 def test_the_published_method_has_its_own_preparation():

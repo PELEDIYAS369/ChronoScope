@@ -18,7 +18,7 @@ from pathlib import Path
 import numpy as np
 
 from src.chronoscope.spacecraft import short_history as sh
-from src.chronoscope.spacecraft.short_faults import plant_score
+from src.chronoscope.spacecraft.short_faults import STILL, plant_score
 
 SETS = {"practice": ["RE1-OB", "RE1-SS", "RE1-TT", "RE2-OB", "RE2-SS", "RE2-TT"], "test": ["RE3-OB", "RE3-SS", "RE3-TT"]}
 METHODS = ("new", "shipped", "z", "baro")
@@ -45,7 +45,7 @@ def one(job: tuple[str, str, str]) -> dict:
     b = a + sh.WINDOW
     mean, sd = v[:a].mean(0), v[:a].std(0)
     s = {
-        "new": np.array([plant_score(v[:, c], a, b, still=True) for c in range(v.shape[1])]),
+        "new": np.array([plant_score(v[:, c], a, b, still=STILL) for c in range(v.shape[1])]),
         "shipped": np.array([plant_score(v[:, c], a, b) for c in range(v.shape[1])]),
         "z": np.where(sd > 1e-9, np.abs(v[a:b] - mean).max(0) / np.maximum(sd, 1e-9), 0.0),
         "baro": baro(channels, v, a, b),
