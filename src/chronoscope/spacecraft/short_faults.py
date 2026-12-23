@@ -45,14 +45,14 @@ def score(v: np.ndarray, a: int, b: int) -> float:
 
 
 def plant_score(v: np.ndarray, a: int, b: int, known: np.ndarray | None = None, by_range: bool = True,
-                still: bool = False) -> float:
+                still: float | None = None) -> float:
     """EXP-041's score: ``score``'s two sizes and how far the channel moved (highest minus lowest value) in the fault.
 
     ``known`` marks samples of known faults: past stretches that touch one are left out.
     ``by_range`` (EXP-054): how far outside its envelope a channel went counts in widths of its past range. Without it (as
     in EXP-041 to EXP-053), a channel that never left its envelope before gets a score that depends on its unit.
-    ``still`` (EXP-055, not in use): a channel that never moved at all before has no size to compare a move with, so its
-    excess is held at STILL. Without it, the size in the channel's own unit decides.
+    ``still`` (tried in EXP-055 and EXP-056, both failed, not in use): a channel that never moved at all before has no size to compare a move with, so its
+    excess is held at this. Without it, the size in the channel's own unit decides.
     """
     lo, n = max(0, a - MAX_PAST), b - a
     v, a = np.asarray(v[lo:b], float), a - lo
@@ -67,6 +67,6 @@ def plant_score(v: np.ndarray, a: int, b: int, known: np.ndarray | None = None, 
     for e, least in ((jump_error(v, JUMP), 0.0), (envelope_error(v, ENVELOPE), width)):
         top = e[first:a].reshape(blocks, n)[ok].max(axis=1)
         best = max(best, rarity(float(e[a:].max()), top[top >= 0], least))
-    if still and past.size and np.ptp(past) == 0:
-        best = min(best, float(np.log10(1 + len(past))) + STILL)
+    if still is not None and past.size and np.ptp(past) == 0:
+        best = min(best, float(np.log10(1 + len(past))) + still)
     return best
