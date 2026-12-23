@@ -144,7 +144,7 @@ geomagnetic storms. You judge whether it found the right channels. It is free, w
 no obligation. Your data is used only for your report, kept private, and deleted on
 request or 90 days after the report.
 
-Setup guide: [docs/PILOT_QUICKSTART.md](docs/PILOT_QUICKSTART.md). Contact: chronoscope.ai@gmail.com
+Setup guide: [docs/PILOT_QUICKSTART.md](docs/PILOT_QUICKSTART.md). Running it day and night, with backups: [docs/OPERATIONS.md](docs/OPERATIONS.md). Contact: chronoscope.ai@gmail.com
 
 ---
 

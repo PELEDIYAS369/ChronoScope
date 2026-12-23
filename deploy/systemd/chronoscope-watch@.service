@@ -1,0 +1,34 @@
+# Live mode for one satellite: systemctl enable --now chronoscope-watch@mysat
+# Reads /etc/chronoscope/mysat.yaml and mysat.env, writes /var/lib/chronoscope/mysat. Setup: docs/OPERATIONS.md
+[Unit]
+Description=ChronoScope live mode (%i)
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=chronoscope
+Group=chronoscope
+StateDirectory=chronoscope
+StateDirectoryMode=0750
+Environment=PYTHONUNBUFFERED=1 CHRONOSCOPE_INTERVAL=60
+EnvironmentFile=-/etc/chronoscope/%i.env
+ExecStart=/opt/chronoscope/bin/chronoscope pilot watch --store /var/lib/chronoscope/%i --config /etc/chronoscope/%i.yaml --interval ${CHRONOSCOPE_INTERVAL}
+Restart=always
+RestartSec=10
+TimeoutStopSec=60
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=yes
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

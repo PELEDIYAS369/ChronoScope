@@ -44,6 +44,17 @@ jobs:
           docker run --rm -v /tmp/demo:/data chronoscope pilot ingest --store s --config demosat.yaml
           docker run --rm -v /tmp/demo:/data chronoscope pilot report --store s --time 2026-01-25T14:00:00Z
 
+  unattended:
+    # docs/OPERATIONS.md on real machines: start, restart after a kill, back up while running, lose the store, restore
+    strategy:
+      fail-fast: false
+      matrix:
+        how: [compose, systemd]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: tests/live/deploy/${{ matrix.how }}.sh
+
   live:
     strategy:
       fail-fast: false

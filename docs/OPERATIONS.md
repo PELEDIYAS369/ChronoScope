@@ -1,0 +1,128 @@
+# Running ChronoScope day and night
+
+For whoever keeps ChronoScope running for a team: start it so that it comes back by itself, watch it, back it up,
+bring it back after a failure, upgrade it. First get a mapping file that passes `pilot try`
+([PILOT_QUICKSTART.md](PILOT_QUICKSTART.md), steps 1 to 4).
+
+> **Tested:** every change runs both setups below on a fresh Linux machine: start, restart after the process is
+> killed, back up while it runs, lose the store, restore, go on. That uses invented data, not a team's own servers.
+> There is no ready service setup for Windows or macOS; the commands themselves, `pilot backup` and
+> `pilot restore` included, are tested there.
+
+One satellite = one mapping file, one store, one `pilot watch`. ChronoScope only reads from your ground system, so
+stopping it never affects operations. Its alerts are not validated: keep your own alarms.
+
+## Docker
+
+From a copy of this repository:
+
+```bash
+cd deploy/docker
+mkdir -p config data backups               # as the user it will run as, see RUN_AS
+cp /path/to/mysat.yaml config/
+cp secrets.env.example secrets.env && chmod 600 secrets.env     # then fill it in
+echo "SATELLITE=mysat" > .env
+echo "RUN_AS=$(id -u):$(id -g)" >> .env
+docker compose up -d --build
+docker compose ps                          # "healthy" after the first round
+```
+
+The web page is at `http://127.0.0.1:8787/`, for this computer only. For others, put an https proxy in front of it.
+More settings for `.env`: `INTERVAL` (seconds, 60), `KEEP_BACKUPS` (14), `CONFIG_DIR`, `DATA_DIR`, `BACKUP_DIR` (put
+this one on another disk), `LISTEN_ON` (`127.0.0.1:8787`). Telemetry files that the mapping file reads must be under
+`config/`, or added as another volume.
+
+Nightly backup, in `crontab -e`:
+
+```
+30 2 * * * cd /path/to/deploy/docker && docker compose run --rm -T backup >> backup.log 2>&1
+```
+
+## Linux service (systemd)
+
+```bash
+sudo useradd --system --home-dir /var/lib/chronoscope --shell /usr/sbin/nologin chronoscope
+sudo python3 -m venv /opt/chronoscope
+sudo /opt/chronoscope/bin/pip install "chronoscope[postgres,kafka,mqtt] @ https://github.com/PELEDIYAS369/ChronoScope/archive/COMMIT.zip"
+sudo install -d -m 750 -o root -g chronoscope /etc/chronoscope
+sudo install -d -m 750 -o chronoscope -g chronoscope /var/backups/chronoscope
+sudo install -m 640 -o root -g chronoscope mysat.yaml /etc/chronoscope/
+sudo install -m 600 deploy/docker/secrets.env.example /etc/chronoscope/mysat.env     # then fill it in
+sudo cp deploy/systemd/chronoscope-* /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now chronoscope-watch@mysat chronoscope-listen@mysat chronoscope-backup@mysat.timer
+```
+
+Replace `COMMIT` with the commit you tested, not `main`, so that a reinstall gives the same program. The store is
+`/var/lib/chronoscope/mysat`, the log is `journalctl -u chronoscope-watch@mysat`. `mysat.env` may also set
+`CHRONOSCOPE_INTERVAL`, `CHRONOSCOPE_KEEP_BACKUPS` and, with several satellites, a `CHRONOSCOPE_PORT` for each.
+The services can read files under `/home` only where the `chronoscope` user may.
+
+## Watch the watcher
+
+- `chronoscope pilot status --store STORE --max-data-age 3h` exits with 0 only when live mode runs and data are fresh;
+  `GET /health?max_data_age=3h` (with a token) answers 200 or 503. Point your monitoring at one of them.
+- Both setups restart a process that **ended**. One that hangs is not restarted: it shows as late, or as unhealthy
+  in Docker, after an hour in one round.
+- Watch the free disk space. The store grows for as long as it runs; nothing is deleted from it automatically.
+- A backup that failed: `systemctl --failed`, or the last lines of `backup.log`.
+
+## Back up
+
+```bash
+chronoscope pilot backup --store STORE --out /other/disk/backups --keep 14
+```
+
+Live mode keeps running. The result is one zip per backup, which holds one consistent state of the store: samples,
+marked anomalies, answers, alerts, and the reports and packages kept in the store. It is read back and checked
+before older ones are deleted, and `--keep` deletes only backups of that same store folder. When there is no
+room, nothing is made and nothing is deleted.
+
+**Not in it:** the mapping file and the passwords (keep a copy of `config/` or `/etc/chronoscope`), and reports
+written elsewhere with `--out`. **It is not encrypted**: it holds your telemetry, so protect the folder and delete
+the backups when you delete the data. Copy backups to another computer; one on the same disk is lost with it.
+
+## Restore
+
+Stop live mode, move the broken store away (do not delete it yet), restore, start again:
+
+```bash
+sudo systemctl stop chronoscope-watch@mysat chronoscope-listen@mysat
+sudo mv /var/lib/chronoscope/mysat /var/lib/chronoscope/mysat.broken
+sudo -u chronoscope /opt/chronoscope/bin/chronoscope pilot restore /var/backups/chronoscope/mysat-TIME.zip --store /var/lib/chronoscope/mysat
+sudo systemctl start chronoscope-watch@mysat chronoscope-listen@mysat
+```
+
+With Docker:
+
+```bash
+docker compose stop
+mv data/store data/store.broken
+docker compose run --rm --no-deps -v "$PWD/backups:/backups:ro" watch pilot restore /backups/store-TIME.zip --store /data/store
+docker compose up -d
+```
+
+`pilot restore` checks every file and never writes into a folder that is not empty. What arrived after the backup:
+
+| Source | After a restore |
+|---|---|
+| Files, InfluxDB, PostgreSQL, Yamcs | Read again by the next round, if the source still has it |
+| Kafka | Kafka remembers a later place than the restored store. Before starting, set the group back to the backup's time: `kafka-consumer-groups.sh --bootstrap-server HOST:9092 --group chronoscope --topic TOPIC --reset-offsets --to-datetime 2026-03-01T02:00:00.000 --execute`. Messages read twice do no harm |
+| MQTT | Lost; the broker does not keep messages that were already delivered |
+
+Marks and alerts made after the backup are gone; mark those times again. A message to Slack or e-mail that was
+still waiting when the backup was made can be sent a second time.
+
+**Practise it once** before you depend on it: restore into another folder and run `pilot check --store` on it.
+
+## Upgrade
+
+1. `pilot backup`. A newer version may change the store's format, and an older one then refuses to read it.
+2. Try the new version beside the old one: restore that backup into another folder, and run `pilot check` and a
+   `pilot report` on it.
+3. Install it. With systemd, run the `pip install` line above with the new `COMMIT`, then the same line again with
+   `--force-reinstall --no-deps` after `install`: the first brings new dependencies, the second ChronoScope itself, which
+   pip otherwise leaves as it was, without an error. `/opt/chronoscope/bin/pip freeze | grep chronoscope` shows the
+   installed commit. Then `sudo systemctl restart chronoscope-watch@mysat chronoscope-listen@mysat`. With Docker, check out
+   the new commit and run `docker compose up -d --build`.
+4. To go back: install the old commit the same way and restore the backup from step 1.

@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# deploy/systemd on a real systemd, following docs/OPERATIONS.md: start, survive a kill, back up, restore, go on.
+# Changes the computer (user, /opt, /etc, units): for throwaway machines only.
+set -euo pipefail
+repo=$(cd "$(dirname "$0")/../../.." && pwd); s=/var/lib/chronoscope/demosat
+trap 'c=$?; [ $c = 0 ] || sudo journalctl -u "chronoscope-*" --no-pager | tail -60; exit $c' EXIT
+until_ok() { for _ in $(seq 60); do if "$@" >/dev/null 2>&1; then return 0; fi; sleep 2; done; echo "never succeeded: $*"; return 1; }
+cs() { sudo -u chronoscope /opt/chronoscope/bin/chronoscope pilot "$@"; }
+page() { curl -fsS -H "Authorization: Bearer 0123456789abcdef-test" "http://127.0.0.1:18787/health"; }
+
+sudo useradd --system --home-dir /var/lib/chronoscope --shell /usr/sbin/nologin chronoscope
+sudo python3 -m venv /opt/chronoscope
+sudo /opt/chronoscope/bin/pip install -q "$repo"
+sudo install -d -m 750 -o root -g chronoscope /etc/chronoscope
+sudo install -d -m 750 -o chronoscope -g chronoscope /var/backups/chronoscope
+sudo install -m 640 -o root -g chronoscope "$repo"/examples/pilot/demosat.{yaml,csv} /etc/chronoscope/
+printf 'CHRONOSCOPE_HOOK_TOKEN=0123456789abcdef-test\nCHRONOSCOPE_PORT=18787\nCHRONOSCOPE_INTERVAL=5\n' | sudo tee /etc/chronoscope/demosat.env >/dev/null
+sudo chmod 600 /etc/chronoscope/demosat.env
+sudo cp "$repo"/deploy/systemd/chronoscope-* /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now chronoscope-watch@demosat chronoscope-listen@demosat chronoscope-backup@demosat.timer
+until_ok page; echo "web page: watch is running"
+
+sudo systemctl kill -s KILL chronoscope-watch@demosat
+until_ok sh -c '[ "$(systemctl show -p NRestarts --value chronoscope-watch@demosat)" -ge 1 ]'
+until_ok page; echo "started again after a kill"
+
+sudo systemctl start chronoscope-backup@demosat
+before=$(cs check --store $s | head -1)
+sudo systemctl stop chronoscope-watch@demosat chronoscope-listen@demosat
+if cs status --store $s; then echo "status should say stopped"; exit 1; fi
+sudo mv $s $s.lost
+cs restore "$(sudo sh -c 'ls /var/backups/chronoscope/*.zip')" --store $s
+sudo systemctl start chronoscope-watch@demosat chronoscope-listen@demosat
+until_ok page
+[ "$(cs check --store $s | head -1)" = "$before" ]
+echo "restored and running: $before"

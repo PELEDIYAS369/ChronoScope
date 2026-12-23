@@ -1,0 +1,32 @@
+# Web page and alarm receiver: systemctl enable --now chronoscope-listen@mysat
+# mysat.env must set CHRONOSCOPE_HOOK_TOKEN; with several satellites, also a CHRONOSCOPE_PORT for each.
+[Unit]
+Description=ChronoScope web page (%i)
+After=chronoscope-watch@%i.service
+StartLimitIntervalSec=0
+
+[Service]
+User=chronoscope
+Group=chronoscope
+StateDirectory=chronoscope
+StateDirectoryMode=0750
+Environment=PYTHONUNBUFFERED=1 CHRONOSCOPE_PORT=8787
+EnvironmentFile=-/etc/chronoscope/%i.env
+ExecStart=/opt/chronoscope/bin/chronoscope pilot listen --store /var/lib/chronoscope/%i --port ${CHRONOSCOPE_PORT}
+Restart=always
+RestartSec=10
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=yes
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target
