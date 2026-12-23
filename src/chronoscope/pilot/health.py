@@ -11,14 +11,13 @@ word, so the watch then shows as late.
 from __future__ import annotations
 
 import json
-import time
 from pathlib import Path
 
 import pandas as pd
 
 from src.chronoscope.pilot.config import PilotError
 from src.chronoscope.pilot.sources import now
-from src.chronoscope.pilot.state import write_json
+from src.chronoscope.pilot.state import when_free, write_json
 from src.chronoscope.version import describe as software
 
 STATUS_FILE = "watch.json"
@@ -94,21 +93,13 @@ class Heartbeat:
         self._write()
 
     def _write(self) -> None:
-        error = None
-        for _ in range(3):
-            try:
-                write_json(self.path, self.note)
-                self.cannot_write = False
-                return
-            except PermissionError as e:  # Windows, while a reader (pilot status, GET /health) has it open
-                error = e
-                time.sleep(0.05)
-            except OSError as e:  # a full disk must not stop the watching
-                error = e
-                break
-        if not self.cannot_write:  # said once, until a write works again
-            self.log(f"cannot write {self.path.name}, which 'pilot status' and GET /health read: {error}")
-        self.cannot_write = True
+        try:
+            write_json(self.path, self.note)
+            self.cannot_write = False
+        except OSError as e:  # a full disk must not stop the watching
+            if not self.cannot_write:  # said once, until a write works again
+                self.log(f"cannot write {self.path.name}, which 'pilot status' and GET /health read: {e}")
+            self.cannot_write = True
 
 
 def status(root: str | Path, max_data_age: pd.Timedelta | None = None, clock=None) -> dict:
@@ -118,7 +109,7 @@ def status(root: str | Path, max_data_age: pd.Timedelta | None = None, clock=Non
     """
     path = Path(root) / STATUS_FILE
     try:
-        note = json.loads(path.read_text(encoding="utf-8"))
+        note = json.loads(when_free(lambda: path.read_text(encoding="utf-8")))
         if not isinstance(note, dict):
             raise ValueError(f"a {type(note).__name__}, not an object")
         every = pd.Timedelta(seconds=float(note["interval_seconds"]))
