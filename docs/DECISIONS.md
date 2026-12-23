@@ -6,6 +6,27 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-047: A team can set how long a channel may keep the same value
+
+**Date:** 2026-12-23
+**Status:** Proposed
+
+**Decision:** `channels.unchanged` in the mapping file holds a time per channel, such as `{batt_temp: 2h}`. Live mode alerts once when the channel has sent the same value for longer
+(`src/chronoscope/pilot/unchanged.py`). A gap longer than the limit starts the count again. `pilot rehearse` says how often each limit would have alerted on the team's own history, and names limits that
+would have stayed quiet.
+
+**Why:** the live alert cannot see a sensor that freezes inside its usual range. A rule that finds the limit by itself failed its test (EXP-043), so it is not offered. The same
+experiment showed that how long is normal differs between channels, from minutes to months, and that one limit for all is useless. The team knows its sensors, as it does for `channels.limits`.
+
+**Rejected:**
+- *Ship the automatic rule because the labels were incomplete:* that was found after the test, and the plan said that a fail adds nothing.
+- *One limit for every channel:* more than 600 incidents on ESA Mission 2, one of them right.
+- *Count through gaps:* between two contacts nobody knows what the channel did.
+
+**Limits:** the alert says that the value stands still, not why: equipment that is off, or a coarse sensor in a steady state, does the same. It is marked `UNVALIDATED ALERT` like the others.
+
+---
+
 ## DEC-046: Order events of at most 2 hours by a finer score, and point to the first three channels
 
 **Date:** 2026-12-22

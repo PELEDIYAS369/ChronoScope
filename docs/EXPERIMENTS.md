@@ -14,7 +14,8 @@ Format: most recent experiments at the top. Number them sequentially
 ## EXP-043: An alert for a frozen channel, tested once on ESA Mission 2 and on a metro train's compressor (MetroPT2)
 
 **Date:** 2026-12-23
-**Status:** PLAN, written before the code and before the test data were opened.
+**Status:** COMPLETE: FAIL on both tests. On ESA Mission 2 only 4 of 13 incidents matched an ESA label on the same channel, and half were needed. On the metro compressor there were few
+false alerts, but only 41% of the invented freezes were announced. The rule is not in live mode. Plan pushed (c8c344b) and code frozen (fd6d149) before the test data were opened; each test run once.
 
 **Why:** the live alert cannot see a fault that stays inside the usual range. The plainest such fault is a channel that keeps sending the same number. On a real spacecraft a working
 sensor almost never does that for long, because noise moves its last digit. How long is normal differs from channel to channel, so one time limit for all cannot work.
@@ -48,6 +49,31 @@ operations. The freezes of rule 4 are invented; only rules 1 to 3 rest on real e
 **FREEZE RECORD, 2026-12-23 (before any file of Mission 2 or MetroPT2 was opened):** `src/chronoscope/spacecraft/frozen.py` (the rule) and `frozen_test.py` (the test). The rule is the one
 above, but the Mission 1 numbers above came from a quick draft that left runs of up to 10 equal samples out of the past. With the rule as written, Mission 1 gives 46 alerts in 28
 incidents, 26 of them right (chance 1%), so one incident in 7 years without a label; 77% of the invented one-day freezes are announced. The pass marks stay as they were.
+
+**RESULTS (run once each, 2026-12-23; both files match their published checksums):**
+
+| Test A, ESA Mission 2 (3.5 years, 90 numeric channels, 69 with enough history) | Result | Needed | |
+|---|---|---|---|
+| 1. Incidents | 13 (44 alerts) | 5 | met |
+| 2. Right, against ESA's labels | **4 (31%)**; at random times 0.3% | half | **not met** |
+| 3. Not labelled, per year | 2.6 | at most 4 | met |
+| 4. Invented one-day freezes announced | 1,167 of 1,380 (85%) | half | met |
+
+One limit for all channels: 1,673 incidents with 1 right at 6 hours, 634 with 1 right at one day.
+
+| Test B, MetroPT2 (13 weeks, 20 channels, 17 with enough history) | Result | Needed | |
+|---|---|---|---|
+| Incidents | 2, both on the pressure switch | at most 1 a week | met |
+| Invented one-hour freezes announced | 140 of 340 (41%) | half | **not met** |
+
+On the metro train the seven analogue sensors (pressures, oil temperature, motor current) had every freeze announced, the flow meter, the switches and the GPS channels none: those hold one value for hours anyway.
+
+**Afterwards (not part of the test):** ESA put no label on any of the 53 Mission 2 channels that it does not list as targets, and an incident there cannot count as right. The plan did not
+know this. Six of the nine incidents counted as wrong are on such channels. On target channels alone it is 4 of 7 on Mission 2 and 26 of 26 on Mission 1 (used data). The nine really are stretches of
+exactly equal values, 11 hours to 12 days long in eight cases, each over three times longer than anything on that channel before it except earlier alerts. Whether anyone would have wanted to know, the data do not say. This does not change the verdict, and
+seven incidents are too few to lean on.
+
+**What follows:** the rule stays out of live mode, as planned. A team can set its own longest time per channel instead (`channels.unchanged`, DEC-047); that is the team's rule, not a tested detector.
 
 ---
 

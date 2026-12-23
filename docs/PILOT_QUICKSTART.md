@@ -122,6 +122,7 @@ source:
 | `channels.units` | shown in reports |
 | `channels.status`, `numeric` | force a channel's kind, e.g. a mode stored as 0, 1, 2 is `status` |
 | `channels.limits` | `{volt: [6.5, 8.4]}`, for live alerts only; `null` for no limit on that side |
+| `channels.unchanged` | `{batt_temp: 2h}`, the longest time a channel may keep one value, for live alerts only |
 | `channels.groups` | `{volt: power, gyro_x: attitude}`, to count unusual channels per subsystem |
 | `commands` | a CSV log of telecommands: `path`, `time_column`, `name_column` (see below) |
 | `known_events` | past problems (`start`, `end`), so that they do not count as normal; with `name`, `cause` and `fix`, reports show them again (see below) |
@@ -391,13 +392,19 @@ that are checked only after their previous newest sample, and the log names thos
 A sample dated more than a day after the computer's clock is kept and named once in the log: after a wrong clock or
 time zone, a report could be written before its data are in.
 
+**A frozen sensor (optional).** A sensor that keeps sending the same number stays inside its usual range, so the checks above miss it. Set the longest time a
+channel may keep one value: `unchanged: {batt_temp: 2h, radio_mode: 3D}` under `channels:` (`30min`, `2h`, `3D`). It alerts once per stretch, also for status
+words. A gap in the data longer than the limit starts the count again, so choose a limit well above the usual time between samples. `pilot rehearse` (below) names
+limits that would have stayed quiet on your history. A value can also stand still because the equipment is off. ChronoScope does not choose the limits: a rule that did
+failed its test (EXP-043).
+
 **Unusual-change alerts (optional).** Add `unusual: true` under `channels:` for a stricter rule: the mean of the last 5
 samples is beyond everything the channel did before, by more than 20% of that range. For channels without limits it
 takes the place of the 10% check above, which also reacts to single-sample glitches. Each incident is told once.
 
 What to expect (EXP-034, three kinds of data it had never seen): it raised no false alert, but found only 101 of 228
 power-station faults, 5 of 72 server faults and 0 of 33 on a helicopter testbed. It is good at outages and values that go
-too high or too low. **It cannot see a fault that stays inside the usual range**, such as a frozen sensor, so silence does
+too high or too low. **It cannot see a fault that stays inside the usual range**, such as a frozen sensor (set `channels.unchanged` for that), so silence does
 not mean that all is well. Its lines are marked `UNVALIDATED ALERT` too.
 
 On real wind turbines (EXP-037) the same rule found 13 of 33 failures and raised a false alarm on 8 of 40 healthy recordings.

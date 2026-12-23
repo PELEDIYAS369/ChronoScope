@@ -68,6 +68,7 @@ check them.
 | Naming the kind of fault from the most similar one on *another* machine, 19 real oil wells (EXP-040) | Right for 50 of 64 faults; close matches right 47 of 57 times. **FAIL**, narrowly: 81% vs 65% for a guess from which sensors a well has, and the lead is not certain |
 | Pointing at the tampered control loop first, 50 staged attacks of minutes on a real test plant (EXP-041) | First channel right for 30 of 50, vs 25 for the ranking before and 23 for a z-score. **FAIL**, too close to call |
 | The tampered loop among the first three channels, 58 newer attacks on the same plant (EXP-042) | 54 of 58, vs 35 and 23 (chance 14). **PASS**, one plant and staged faults; now used for events of at most 2 hours |
+| An automatic alert for a frozen channel, ESA Mission 2 and a metro compressor (EXP-043) | 4 of 13 incidents matched an ESA label on the same channel, half were needed; on the metro 41% of invented freezes announced. **FAIL**. A team can set its own limit per channel instead |
 | Do geomagnetic storms make CubeSats reset more? 8 CubeSats, public SatNOGS data (EXP-009, EXP-011) | No detectable effect: rate ratio 0.96 (95% CI 0.83 to 1.11) |
 | Which channel moved first, as a guide to the labelled channel (EXP-008, EXP-010) | No better than chance. **FAIL** |
 

@@ -7,6 +7,9 @@ the rule had by then, because with a short one it goes off often by mistake (EXP
 
 A week is ordinary if no known event touches it. For known events it says how many would have been announced while they
 lasted, next to how many of them would have had a message by luck, given the rate in ordinary weeks with as much history.
+
+For ``channels.unchanged`` it says how often each limit set would have alerted, and for the other numeric channels the
+shortest limit, of a few round ones, that would have stayed quiet outside known events.
 """
 
 from __future__ import annotations
@@ -16,6 +19,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
+from src.chronoscope.pilot import unchanged
 from src.chronoscope.pilot.config import PilotError, utc
 from src.chronoscope.pilot.store import Store
 from src.chronoscope.pilot.unusual import MIN_PAST, Channel, _numbers, _spans
@@ -25,6 +29,7 @@ TOGETHER = pd.Timedelta(minutes=30)  # messages of several channels this close a
 SHORTEST = pd.Timedelta(hours=1)  # an event counts for at least this long
 AGES = (("under 3 months", 0), ("3 to 12 months", 91), ("over a year", 365))  # days of history
 FEW_WEEKS = 8
+SHOWN = 8  # channels named with a quiet limit
 
 
 @dataclass
@@ -35,6 +40,8 @@ class Rehearsal:
     events: list[dict] = field(default_factory=list)  # start, end, age, found, chance (None: no ordinary week to compare with)
     channels: dict[str, int] = field(default_factory=dict)  # messages per channel in ordinary weeks
     skipped: list[str] = field(default_factory=list)  # too few samples
+    limits: dict[str, dict] = field(default_factory=dict)  # channels.unchanged: limit, alerts, of them in known events
+    quiet: dict[str, pd.Timedelta | None] = field(default_factory=dict)  # numeric channels without such a limit
 
     def ages(self) -> list[dict]:
         out = []
@@ -46,7 +53,8 @@ class Rehearsal:
     def as_json(self) -> dict:
         return {"from": str(self.first), "to": str(self.last), "ordinary weeks": self.ages(), "events": [
             {**e, "start": str(e["start"]), "end": str(e["end"])} for e in self.events], "messages per channel": self.channels,
-            "too few samples": self.skipped}
+            "too few samples": self.skipped, "unchanged limits": self.limits,
+            "shortest quiet unchanged limit": {c: None if q is None else unchanged.words(q) for c, q in self.quiet.items()}}
 
     def lines(self) -> list[str]:
         out = [f"Rehearsal of the unusual-change alert on your history, {self.first:%Y-%m-%d} to {self.last:%Y-%m-%d}:"]
@@ -71,6 +79,15 @@ class Rehearsal:
         if self.skipped:
             out.append(f"  Left out, fewer than {MIN_PAST:,} samples before the last week: {', '.join(self.skipped[:5])}"
                        + (f" and {len(self.skipped) - 5} more" if len(self.skipped) > 5 else "") + ".")
+        for c, x in self.limits.items():
+            out.append(f"  Unchanged for over {x['limit']}, {c}: {x['alerts']} alert(s), {x['in known events']} of them in known events."
+                       + (" Its samples are further apart than that, so it can never alert." if x["too short"] else ""))
+        known = sorted((q, c) for c, q in self.quiet.items() if q is not None)
+        if known:
+            out.append("  A frozen sensor: channels.unchanged limits that would have stayed quiet outside known events: "
+                       + ", ".join(f"{c} {unchanged.words(q)}" for q, c in known[:SHOWN])
+                       + (f", and {len(known) - SHOWN} more (--json lists them all)" if len(known) > SHOWN else "")
+                       + ". Set a longer one, to leave some room.")
         return out
 
 
@@ -90,9 +107,15 @@ def _age(days: float) -> int:
 
 
 def rehearse(store: Store) -> Rehearsal:
-    loaded = {}
+    loaded, limits, mine = {}, {}, store.meta.get("unchanged") or {}
+    spans = [(utc(a), utc(b)) for a, b in store.meta.get("known_events") or []]
     for c in store.channels:
         kind, s = store.load(c)
+        if c in mine:
+            hits = unchanged.crossings(s.dropna(), pd.Timedelta(mine[c]))
+            limits[c] = {"limit": unchanged.words(pd.Timedelta(mine[c])), "alerts": len(hits),
+                         "in known events": sum(any(began <= b and at >= a for a, b in spans) for at, began in hits),
+                         "too short": bool(unchanged.step(s) >= pd.Timedelta(mine[c]))}
         if kind == "numeric" and len(s := _numbers(s)):
             loaded[c] = s
     if not loaded:
@@ -103,7 +126,8 @@ def rehearse(store: Store) -> Rehearsal:
         raise PilotError("the store covers less than two weeks: too short for a rehearsal")
     events = [(utc(a), max(utc(b), utc(a) + SHORTEST)) for a, b in store.meta.get("known_events") or []]
     known = _spans([[utc(a).value, utc(b).value] for a, b in store.meta.get("known_events") or []])
-    out, told = Rehearsal(first, last), []
+    out, told = Rehearsal(first, last, limits=limits), []
+    out.quiet = {c: unchanged.quiet(s, spans) for c, s in loaded.items() if c not in mine}
     for c, s in loaded.items():
         times = messages(s, known, starts)
         if times is None:
