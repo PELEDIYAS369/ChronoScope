@@ -6,10 +6,31 @@ Format: most recent decisions at the top.
 
 ---
 
-## DEC-050: Late data send a new message only when they change the answer
+## DEC-051: Repair the single-channel live alert; no alarm for several channels together
 
 **Date:** 2026-12-23
 **Status:** Proposed
+
+**Decision:** the optional unusual-change alert (`channels.unusual`) keeps its rule from DEC-043 with two repairs (`src/chronoscope/spacecraft/change_alert.py`): a change smaller than one step of the sensor is ignored, and a channel
+that only rises, such as a packet counter, is watched by how fast it rises. A restart of a counter is told, a full counter that starts again is not. The alert stays off by default and marked unvalidated.
+Saved alert state from before is built again from the store, and earlier alerts are kept.
+
+**Why:** on 11 years of ESA Mission 1 the repaired alert found as many anomalies as before, 43 of 79, with 147 instead of 446 other alarms (EXP-050). On EIRSAT-1 it found the same 5 of 7 real faults with fewer other alarms on the
+ground, but hardly fewer in flight (EXP-049).
+
+**Rejected:**
+- *An alarm when three channels jump together:* it failed twice. On EIRSAT-1 it found 5 of 7 faults but alarmed 3.7 times a week in flight. With two samples in a row it was nearly free of false alarms on ESA Mission 1, 3 in
+  11 years, but found only 12 of 79 anomalies.
+- *Ask every channel for two samples in a row:* 21 instead of 35 anomalies with the simple threshold. Not tried on the repaired rule.
+
+**Limits:** no pass on real machines yet. About two of three alarms still point at nothing that ESA labelled. A single lost reading can still move the mean of five samples enough.
+
+---
+
+## DEC-050: Late data send a new message only when they change the answer
+
+**Date:** 2026-12-23
+**Status:** Accepted (merged, PR #95)
 
 **Decision:** in live mode a report is still updated whenever samples of the marked time arrive late, and the API answer with it. A new message to the notify targets is sent only when the first channel is another
 one, or when other channels among the first three stand out than before.
