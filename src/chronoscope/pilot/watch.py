@@ -21,7 +21,7 @@ from src.chronoscope.pilot.config import PilotConfig, PilotError, utc
 from src.chronoscope.pilot.health import Heartbeat
 from src.chronoscope.pilot.ranking import DAY, DEFAULT_LENGTH, rank
 from src.chronoscope.pilot.report import early_note, write_report
-from src.chronoscope.pilot.sources import ingest, now
+from src.chronoscope.pilot.sources import ingest, now, prune
 from src.chronoscope.pilot.state import append_line, read_json, read_lines, write_json
 from src.chronoscope.pilot.store import Arrivals, Store, as_series
 
@@ -238,6 +238,8 @@ def cycle(cfg: PilotConfig, store: Store, out: Path, *, baseline_days: float = 3
             if not got["new"] or key not in written:
                 continue
             a, b = (pd.Timestamp(x) for x in written[key]["window"])
+            if (cut := store.cut()) is not None and a < cut:
+                continue  # part of the window may be deleted by now: the report made with all of it stays
             if got.get("earliest") is not None and got["earliest"] > b:
                 continue  # everything read this round is later than the window
             if _window_counts(store, a, b) == written[key]["counts"]:
@@ -263,6 +265,7 @@ def cycle(cfg: PilotConfig, store: Store, out: Path, *, baseline_days: float = 3
             _answered(cfg, store, res, page, why, log, send=not same)
         except PilotError as e:
             log(f"anomaly {start} UTC: no report, {e}")
+    prune(store, log)  # last: the alerts and reports above may still have needed the oldest samples
     if cfg.notify:
         from src.chronoscope.pilot.notify import deliver
 

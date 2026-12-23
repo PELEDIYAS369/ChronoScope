@@ -95,7 +95,8 @@ page, its token and the log are.
   `GET /health?max_data_age=3h` (with a token) answers 200 or 503. Point your monitoring at one of them.
 - All three setups restart a process that **ended**. One that hangs is not restarted: it shows as late, or as unhealthy
   in Docker, after an hour in one round.
-- Watch the free disk space. The store grows for as long as it runs; nothing is deleted from it automatically.
+- Watch the free disk space. The store grows for as long as it runs, unless `keep_data` in the mapping file says how long
+  to keep samples ([settings](PILOT_QUICKSTART.md)). Make a backup before you switch it on: what it deletes does not come back.
 - A backup that failed: `systemctl --failed`, or the last lines of `backup.log`
   (Windows: `logs\mysat-backup.log`).
 
