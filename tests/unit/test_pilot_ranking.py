@@ -179,3 +179,10 @@ def test_a_status_channel_and_one_without_samples_in_a_short_event(tmp_path):
     assert got["mode"].flagged and got["mode"].short > got["slow"].short
     assert got["y"].short == 0 and got["y"].detail == "no data between the start and the end"
     assert "never seen before: safe" in got["mode"].detail
+
+
+def test_a_long_event_says_that_only_its_first_day_was_looked_at(tmp_path):
+    s = _store(tmp_path, _series())
+    day = pd.Timedelta(days=1)
+    assert not any("first 24 hours" in w for w in rank(s, AT - day, AT).warnings)
+    assert "first 24 hours" in rank(s, AT - 3 * day, AT).warnings[0]

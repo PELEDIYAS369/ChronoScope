@@ -163,6 +163,9 @@ Words such as ON/OFF are recognised as status channels by themselves. Then run t
 step 2 with your own file. `--end` is optional (default: 30 minutes after `--time`); at most the first
 24 hours are examined, plus the 2 hours before.
 
+**Trouble that grew over days or weeks:** mark the last day, not the whole time. On 24 real wind turbine failures the first day of the build-up put the failed part among the first three for 1, the last
+day for 10 (EXP-051). Less than half is right either way, so take it as a hint. The report warns when an event is longer than a day.
+
 **Short events:** when the event lasts at most 2 hours, the channels are ordered by what they did between `--time` and `--end`,
 sample by sample, so give `--end` if you know it. Times that are 5 to 15 minutes too wide did little harm in our practice data; a start that is a few
 minutes too late did more. Check the first three channels: the very first is often next to the cause, not the cause itself (EXP-041, EXP-042).
