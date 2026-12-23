@@ -11,6 +11,47 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-058: Troubles of a real plant that nobody put there
+
+**Date:** 2026-12-23
+**Status:** PLANNED. Plan and code are pushed before any recording with trouble is opened.
+
+**Why:** the short-event score was tested on staged attacks (HAI) and on faults put in on purpose. A customer has troubles that happen by themselves, and people who know where they were. This is the first set found with real sensors, natural
+troubles of minutes to hours, and the place written down for each by the plant's own experts.
+
+**Under test:** the score that `pilot rank` uses for events of up to 2 hours, as shipped (DEC-052). Nothing is tuned.
+
+**Test data, once:** a continuous distillation plant, Technical University of Munich (zenodo 17628963, CC BY 4.0, 2025). Three setups, 28 recordings, a sample every 30 seconds, 41 to 80 columns: temperatures, pressures, levels, flows, valves,
+heaters. 17 recordings have trouble. The notes give 37 troubles with begin, end and place, such as "unstable level in reboiler, PDIC201". Most happened by themselves; for a few a hand valve or pipe was changed.
+
+**Read so far:** all notes, the column names and times, and the recordings without trouble. No value of a recording with trouble.
+
+**How it is counted:** a named place is among the first three channels. Left out: longer than 2 hours (6), begin not in the recording (1), less than 10 minutes after the start (2). Two notes for the same minutes count as one. That leaves 27
+troubles at 23 places; the same place in the same recording counts once. The past is every recording without trouble from the same setup, for setup A only earlier ones (setups B and C have no dates), then the same recording up to the trouble.
+
+**Compared with:** the z-score of the mean, the largest z-score and BARO's score.
+
+**Question 1, is it good enough? Pass:** at least 60% of the places in the first three.
+
+**Question 2, is it worth more than simple methods? Pass:** more often right than each of the three, with 95% intervals above zero.
+
+**Counted before, without any trouble:** at 740 ordinary moments a named place is among the first three for 25% (shipped), 11% (z of the mean), 20% (largest z) and 20% (BARO). These sensors are lively ones, so luck is worth more than the plain chance.
+
+**Practice, made-up troubles in recordings without trouble, first three:**
+
+| | Shipped | z of the mean | Largest z | BARO |
+|---|---|---|---|---|
+| 333 with added noise | 71% | 6% | 46% | 48% |
+| 333 with a shifted level | 60% | 26% | 28% | 43% |
+
+**Said in advance:**
+- The experts found the places by looking at the same data. A hit means "names what the experts named", not "found the cause".
+- 23 places are few. An interval will be about 20 points wide on each side.
+- 9 of the 27 are the level of one reboiler, so this sensor weighs much.
+- The past is put together from recordings with other settings. A side count uses only the same recording where it is long enough. It has no mark.
+
+**FREEZE RECORD, 2026-12-23:** `src/chronoscope/spacecraft/plant_troubles.py`.
+
 ## EXP-057: The step that should have come and did not
 
 **Date:** 2026-12-23
