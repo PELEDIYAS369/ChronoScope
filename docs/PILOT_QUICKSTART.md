@@ -416,6 +416,8 @@ failed its test (EXP-043).
 **Unusual-change alerts (optional).** Add `unusual: true` under `channels:` for a stricter rule: the mean of the last 5
 samples is beyond everything the channel did before, by more than 20% of that range. For channels without limits it
 takes the place of the 10% check above, which also reacts to single-sample glitches. Each incident is told once.
+A change smaller than one step of the sensor is ignored. For a channel that only rises, such as an uptime or packet counter, it watches how fast it rises instead: a restart
+to 0 is told, a full counter that starts again is not.
 
 What to expect (EXP-034, three kinds of data it had never seen): it raised no false alert, but found only 101 of 228
 power-station faults, 5 of 72 server faults and 0 of 33 on a helicopter testbed. It is good at outages and values that go
@@ -424,6 +426,7 @@ not mean that all is well. Its lines are marked `UNVALIDATED ALERT` too.
 
 On real wind turbines (EXP-037) the same rule found 13 of 33 failures and raised a false alarm on 8 of 40 healthy recordings.
 Treat an alert as a reason to look, not as a verdict.
+On 11 years of ESA Mission 1 (76 channels) it found 43 of 79 anomalies and gave about one other alert a month, a third of what it gave before counters and coarse sensors were allowed for (EXP-050).
 
 **Give it about a year of history first.** On 93 real heating stations (EXP-039), it went off by mistake in roughly 1 of 2 or 3 ordinary
 weeks with under three months of history, 1 of 4 with three to five months, 1 of 10 with five to twelve months and 1 of 40 with more
@@ -456,7 +459,7 @@ turbine data (EXP-038) false alarms fell from 20 to 8 of 50 healthy recordings, 
   how many it has: with only 400 samples of a pump testbed, the rule alerted during 68% of the fault-free time (EXP-035).
 - List past faults in `known_events`: one that is not listed counts as normal. The list can be changed later.
 - Short faults never become normal. A change that lasts 5,000 samples does.
-- Leave out counters that always rise (`channels.exclude`), or they alert again and again.
+- Leave out channels that are always noisy (`channels.exclude`), or they alert again and again.
 
 - **One writer per store.** Only one `pilot watch` or `pilot ingest` can write a store at a time; a second one stops
   with a message. Reports, ranks, packages and the fleet view can run meanwhile. To add older files while a watch

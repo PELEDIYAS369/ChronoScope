@@ -39,6 +39,8 @@ Read this first in every session. Update it at the end. The detailed record is i
   one found 10 of 26 faults at heating stations with alerts in 4% of ordinary weeks, but about 7 by chance (EXP-039). It needs about a year of history:
   `pilot rehearse` counts on a team's own data how often it would have gone off. An alert can be marked harmless (DEC-045):
   fewer false alarms, but also fewer faults found (EXP-038).
+- **Live alert on real satellites (EXP-049, EXP-050):** an alarm for several channels that jump together failed twice: too many alarms in flight on EIRSAT-1, too few anomalies found on ESA Mission 1 (12 of 79). It is not in live mode.
+  The shipped alert was repaired for coarse sensors and counters (DEC-051): on 11 years of Mission 1 it found the same 43 of 79 anomalies with 147 instead of 446 other alarms. A good sign on data used before, not a pass.
 - **A frozen sensor (EXP-043), automatic alert failed:** on ESA Mission 2, 4 of 13 incidents matched an ESA label on the same channel, and half were needed. Not in live mode. A team can set
   the longest time a channel may keep one value (`channels.unchanged`, DEC-047), and `pilot rehearse` names limits that would have stayed quiet.
 - **Users:** none yet. No pilot, no operator data. Storm-study reports went to six CubeSat teams on 2026-12-07, with no offer; who and when is in E:\ChronoScope-outreach\OUTREACH_LOG.md (not in git). Outreach to four Indian operators sent 2026-12-11. Requests for criticism of the method went to nine university
@@ -92,8 +94,8 @@ Read this first in every session. Update it at the end. The detailed record is i
 6. ~~OpenMCT or Grafana panel~~ (done, DEC-031)
 
 Live detection stays research (DEC-020, DEC-032): do not promise it. Used up for detection: ESA Missions
-1, 2 and 3, SMAP, MSL, CATS, SMD, QAPPD, RCF-Power, PSM, SKAB, CARE to Compare, PreDist and MetroPT2. Used up for ranking: also HAI 20.07, 21.03 and 22.04;
-for causes: also 3W. HAI 23.05 is unopened.
+1, 2 and 3, SMAP, MSL, CATS, SMD, QAPPD, RCF-Power, PSM, SKAB, CARE to Compare, PreDist, MetroPT2 and EIRSAT-1. Used up for ranking: also HAI 20.07, 21.03 and 22.04;
+for causes: also 3W. HAI 23.05 and the marine engine set are used up for ranking too.
 
 ## Next
 

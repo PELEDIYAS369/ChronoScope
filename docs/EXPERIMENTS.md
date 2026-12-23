@@ -52,12 +52,25 @@ it was something real that ESA did not label. An alarm in an operation that ESA 
 | Shipped, three together | 8 | 19 | 0.14 | 42% | 20 |
 
 Mark 1 is missed by far (15% found, 40% needed). Marks 2 to 5 are met. It found 9 of the 29 anomalies that ESA lists on ten channels or more, 3 of the 49 on three to nine channels, and not the one on two.
-Most anomalies here are small or last only a sample or two, and stay within 10.5 standard deviations.
+44 of the 79 never take any channel beyond 10.5 standard deviations, and about 14 more do so for a single sample only.
+
+**ESA Mission 2, reported only** (90 channels, 2.5 years after the first): no rule found any of its 10 anomalies, neither this one nor today's. Other alarms: 0 for this rule, 7 for today's. It noticed 136 of 436 expected
+operations, today's 95.
 
 **What it means:** few false alarms and many faults found do not come together with these rules. The left-out months (7 of 15) had promised more than the other years gave. Live mode does not get this alarm.
 
 **One more look, planned after this result:** the repaired alert for single channels (EXP-049) is run on the same years with `--repaired`. It goes into live mode in place of today's rule if it finds at least 39 of the 79 anomalies
 (today: 43) with at most half of today's 446 other alarms. This is a check before a repair, not a proof that the alert works.
+
+| Rule | Anomalies found, of 79 | Other alarms | a month | Alarms that fall into an anomaly |
+|---|---|---|---|---|
+| **Repaired, any channel** | **43** | **147** | 1.1 | 31% |
+| Shipped, any channel (until now) | 43 | 446 | 3.4 | 14% |
+| Repaired, three together | 8 | 19 | 0.14 | 42% |
+
+The condition is met: a third of the other alarms, and as many anomalies (42 are the same ones). 26 of the 43 came within 10 minutes of the labelled start, half within 5. So many by luck is practically impossible if other alarms
+are spread evenly over the years, which was not checked. The rule was not chosen on ESA's data, but the question was asked after seeing the first table, so this counts as a good sign and not as a pass.
+It is the mark for the next plan: at least 40% of the anomalies with at most one other alarm a month, on a satellite not used yet.
 
 ---
 

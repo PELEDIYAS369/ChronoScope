@@ -68,8 +68,8 @@ class Rehearsal:
         total = sum(self.channels.values())
         top = sorted(self.channels.items(), key=lambda x: (-x[1], x[0]))[:3]
         if total:
-            out.append(f"  Most messages came from {', '.join(f'{c} ({n})' for c, n in top)}, of {total} in all. If one is a counter or "
-                       "always noisy, leave it out with channels.exclude.")
+            out.append(f"  Most messages came from {', '.join(f'{c} ({n})' for c, n in top)}, of {total} in all. If one is always "
+                       "noisy, leave it out with channels.exclude.")
         if self.events:
             found, known = sum(e["found"] for e in self.events), [e["chance"] for e in self.events if e["chance"] is not None]
             luck = f" Luck alone would give about {sum(known):.1f}." if len(known) == len(self.events) else " Too few ordinary weeks to say what luck would give."

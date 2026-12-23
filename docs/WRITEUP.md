@@ -28,6 +28,7 @@ that test was set up so it could fail, what else was tested, and what did fail.
 | How soon that answer is right, newer attacks on the same plant (EXP-046) | 32 of 51 answered after 2 minutes, 31 of them right; first answers 41 of 51, 42 after 30 minutes | Pass |
 | Slow faults on a real ship engine, as shipped, then with the load allowed for (EXP-047) | 6 of 13, then 13 of 13; z-score 4 | Fail, pass |
 | Delay on two real satellites followed live for 40 minutes, 114 channels (EXP-048, first part) | Samples 2 to 5 minutes old on arrival, reports 9 to 12 s after their data, none of 442,151 samples lost | Pass |
+| A live alarm when several channels jump together: EIRSAT-1 (EXP-049), then 11 years of ESA Mission 1 (EXP-050) | 5 of 7 real faults, but 3.7 alarms a week in flight; then 3 false alarms in 11 years, but 12 of 79 anomalies | Fail, fail |
 | Automatic alert for a frozen channel: ESA Mission 2, then a metro compressor (EXP-043) | 4 of 13 incidents matched an ESA label, half were needed; 41% of invented freezes announced | Fail, fail |
 | Do geomagnetic storms make CubeSats reset more? 8 CubeSats (EXP-011) | Rate ratio 0.96 (95% CI 0.83 to 1.11) | No detectable effect |
 | Which channel moved first, as a guide to the affected one (EXP-008, EXP-010) | No better than chance | Fail |
