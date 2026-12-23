@@ -11,6 +11,64 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-054: Which part failed, with a value every second and only minutes of history?
+
+**Date:** 2026-12-23
+**Status:** PLANNED. Pass marks and code are pushed before the test systems are downloaded.
+
+**Why:** `pilot rank` refuses to answer with less than about four days of history. A team that has just connected its system, or has just restarted it, has minutes or hours. The long-event tests (EXP-051 to EXP-053) were
+also limited by 10-minute averages; here every channel has one value a second.
+
+**Data:** RCAEval (zenodo 14590730, CC BY 4.0): faults put on purpose into one service of a running computer system (processor, memory, disk, delay, packet loss, sockets), three to five times each, with the faulty service named.
+- *Practice:* Online Boutique, RE1-OB, 125 faults, 11 to 14 services, 6 to 35 minutes of history.
+- **Test, once:** Sock Shop and Train Ticket, two other systems: RE1-SS, RE1-TT, RE2-SS and RE2-TT, about 430 faults. RE2-OB (about 90 faults) is the system of the practice again, so it is reported and not judged.
+
+**Read so far of the test sets:** the lists of file names in the RE2 archives. No values.
+
+**This is software, not a machine,** and the faults are made on purpose. A pass says that the score works with minutes of history on systems it has not seen. It says nothing about slow wear.
+
+**What practice showed.** The score of EXP-041 (`plant_score`, used by `pilot rank` for events up to 2 hours) was weak here, and the cause is a defect: how far a channel went outside its usual envelope is divided by the largest such
+step of the past. With a short history that is often zero. The division then uses a tiny constant, and the result depends on the unit of the channel: memory in bytes comes before delay in seconds.
+
+**Score under test, the repair:** that step is counted in widths of the channel's past range (`by_range`). Nothing else changes.
+
+**Question asked of it:** the first 60 seconds after the fault, against everything before it. Channels in order of their score, services in order of their first channel, counted as the benchmark does. A database counts with its service.
+
+**Compared with, over the same 60 seconds:** the score as shipped; the largest z-score; BARO, the best published method of the benchmark for metrics (largest value above the median, in interquartile ranges). Reported too: BARO over the whole time
+after the fault, as published; the shift of the mean in standard deviations of equally long stretches; everything at 30 seconds.
+
+**Question 1, is the repair better than what is shipped? Pass, both:**
+1. the right service is among the first three more often, and the 95% interval of the lead is above zero. The interval is over kinds of case (system, service, fault), because repeats of one fault are not independent (lesson of EXP-053);
+2. it is not worse in any of the four judged sets.
+
+**Question 2, is it good enough to offer an answer with minutes of history? Pass, all four:**
+1. right among the first three for at least 70%;
+2. at least three times what a random order gets;
+3. and 4. neither the z-score nor BARO is ahead with an interval that is all on their side.
+
+**Practice** (about 45 scores and time spans were looked at):
+
+| Score, 60 seconds | RE1-OB, 125 faults: first | first three | Test plant HAI 22.04, 58 attacks, 20 minutes of history: first | first three |
+|---|---|---|---|---|
+| **Repaired** | 66% | 89% | **39** | **49** |
+| As shipped | 47% | 70% | 40 | 50 |
+| Largest z-score | 80% | 93% | 24 | 41 |
+| Shift of the mean | **88%** | **98%** | 22 to 27 | 31 to 33 |
+| BARO | 47% | 93% | not computed | not computed |
+
+With the full history of days the repair changes nothing on HAI 22.04: 49 and 54 of 58, the same as before.
+
+**Said in advance:**
+- On the practice computers the z-score and the shift of the mean are better than the repaired score. On the plant they are far worse. The product has one score for both, so the repaired one is tested. Question 2 can well fail for this reason.
+- The test plant data were used before (EXP-042). They are only a check that the repair does no harm.
+
+**What follows:** if question 1 passes, the repair goes into `pilot rank`. If question 2 passes too, `pilot rank` also gives an order for events up to 2 hours when the history is too short for its usual method, and says so. If question 1 fails,
+nothing changes.
+
+**FREEZE RECORD, 2026-12-23 (before any test set was downloaded):** `src/chronoscope/spacecraft/short_history.py` and `plant_score(..., by_range=True)` in `short_faults.py`.
+
+---
+
 ## EXP-053: A trouble that keeps coming back: what is unusual just before every return?
 
 **Date:** 2026-12-23
