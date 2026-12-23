@@ -27,6 +27,8 @@ Read this first in every session. Update it at the end. The detailed record is i
   `pilot rank` now orders events of at most 2 hours by a finer score (DEC-046). On staged attacks at a real plant (HAI) the tampered loop was among its
   first three for 54 of 58 (EXP-042), against 35 for the old order and 23 for a z-score. The stricter test before it, first channel only, failed
   (30 of 50, EXP-041). On ESA Mission 1 it keeps 46 of 46, on data used before.
+- **Less delay (EXP-046, DEC-048), passed on the same plant's newer attacks:** 2 minutes after the start 32 of 51 attacks had an answer and 31 of them were right. Live mode now writes this early answer and
+  the full report after 30 minutes as before. The other 19 attacks were hard at any time: 10 right at 30 minutes.
 - **"Seen before?" (EXP-036, DEC-044), passed on one satellite's own past events:** the most similar one had the same main cause for 47 of 52 (Mission 1) and
   226 of 261 (Mission 2). Between machines it narrowly failed (oil wells, 50 of 64 faults, EXP-040), so it stays within one satellite.
 - **Live alert on real machines, not shown to work:** a cross-channel rule (EXP-035) and a slow-fault rule (EXP-037) failed and are not used. The shipped

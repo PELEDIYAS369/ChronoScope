@@ -77,6 +77,8 @@ def matches(store: Store, r: RankResult) -> list[Match]:
 
 def lines(store: Store, r: RankResult) -> list[str]:
     """What the report says, one line per event, or one line on why there is nothing to show."""
+    if r.full is not None:
+        return ["An early answer is not compared with past events; the full report is."]
     if not store.meta["known_events"]:
         return ["No past events to compare with. List them under known_events in the mapping file, with their cause and fix, "
                 "and similar ones appear here."]

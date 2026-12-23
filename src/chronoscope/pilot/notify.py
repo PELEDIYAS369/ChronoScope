@@ -42,6 +42,7 @@ from src.chronoscope.pilot.state import append_line, read_json, write_json
 from src.chronoscope.pilot.store import Store
 
 GIVE_UP = pd.Timedelta(days=1)
+EARLY = "early"  # the status of an answer from the first minutes; the full one follows
 CAVEAT = "These are the channels that behaved unusually, not the cause."
 LOCAL = ("localhost", "127.0.0.1", "::1")
 KEYS = {  # ca_file: the team's own certificate authority (pilot/tls.py)
@@ -113,7 +114,7 @@ def headline(a: dict) -> str:
     if a["status"] == "test":
         return f"ChronoScope test: answers about {a['satellite'] + ' ' if a['satellite'] else ''}anomalies will arrive here"
     look = ", ".join(t["channel"] for t in a["top"][:3] if t["unusual"]) or "no channel stood out"
-    upd = " (updated with late data)" if a["status"] != "written" else ""
+    upd = {"written": "", EARLY: " (early, may change)"}.get(a["status"], " (updated with late data)")
     return f"ChronoScope{upd}: {a['satellite']} anomaly at {a['anomaly_start']}. Look first at: {look}"
 
 

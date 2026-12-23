@@ -188,7 +188,7 @@ button.ghost{background:transparent;border:1px solid var(--line);color:var(--tex
     <form id="markForm">When it began (your time) <input id="markTime" type="datetime-local" step="60">
       lasting <input id="markMin" type="number" min="1" max="1440" value="30" style="width:80px"> min
       <button type="submit">Ask for a report</button><span id="markMsg"></span></form>
-    <p class="dim" style="margin:8px 0 0">The running 'pilot watch' writes the report once data up to the end has arrived. Needs the full token, not the read-only one.</p></section>
+    <p class="dim" style="margin:8px 0 0">The running 'pilot watch' writes the report once data up to the end has arrived, and an early one within minutes if a channel already stands out. Needs the full token, not the read-only one.</p></section>
   <section class="cards">
     <div class="card"><small>Channels</small><b id="cChannels">–</b></div>
     <div class="card"><small>Outside limits now</small><b id="cOut">–</b></div>
@@ -268,7 +268,7 @@ function renderAnswers(rows) {
       const look = (a.top || []).filter(t => t.unusual).slice(0, 3).map(t => t.channel).join(', ') || 'no channel stood out';
       const det = (a.top || []).slice(0, 5).map(t => '<b>' + esc(t.channel) + '</b> score ' + esc(t.score) + (t.detail ? ': ' + esc(t.detail) : '')).join('<br>');
       return '<tr class="answer" data-i="' + i + '"><td class="num">' + ago(a.sent_at) + '</td><td class="num">' + esc((a.anomaly_start || '').replace('T', ' ').slice(0, 16)) +
-        '</td><td>' + esc(look) + '</td><td>' + esc(a.summary) + '</td></tr>' +
+        '</td><td>' + esc(look) + (a.status === 'early' ? ' <i>(early, may change)</i>' : '') + '</td><td>' + esc(a.summary) + '</td></tr>' +
         '<tr class="detail" data-d="' + i + '"' + (openRow === i ? '' : ' hidden') + '><td colspan="4">' + (det || 'No ranked channels.') +
         (a.caveat ? '<br><i>' + esc(a.caveat) + '</i>' : '') + (a.report ? '<br><button class="open" data-r="' + esc(a.report) + '">Open full report</button>' : '') +
         ' <button class="open ghost pkg" data-s="' + esc(a.anomaly_start) + '" data-e="' + esc(a.anomaly_end || '') + '">Download evidence package (zip)</button>' + '</td></tr>';

@@ -20,7 +20,7 @@ from src.chronoscope.pilot import unchanged, unusual
 from src.chronoscope.pilot.config import PilotConfig, PilotError, utc
 from src.chronoscope.pilot.health import Heartbeat
 from src.chronoscope.pilot.ranking import DAY, DEFAULT_LENGTH, rank
-from src.chronoscope.pilot.report import write_report
+from src.chronoscope.pilot.report import early_note, write_report
 from src.chronoscope.pilot.sources import ingest, now
 from src.chronoscope.pilot.state import append_line, read_json, read_lines, write_json
 from src.chronoscope.pilot.store import Arrivals, Store, as_series
@@ -28,6 +28,7 @@ from src.chronoscope.pilot.store import Arrivals, Store, as_series
 PREFIX = "UNVALIDATED ALERT"
 MIN_PAST = 100  # samples before a range means anything
 MARGIN = 0.10  # of the past range
+EARLY = tuple(pd.Timedelta(minutes=m) for m in (2, 5, 10))  # EXP-046: when an early answer is tried
 FUTURE = pd.Timedelta(days=1)  # samples dated further ahead of this computer's clock are reported
 
 
@@ -243,6 +244,8 @@ def cycle(cfg: PilotConfig, store: Store, out: Path, *, baseline_days: float = 3
                 continue
             why = "updated with data that arrived late"
         elif latest is None or latest < end:
+            if latest is not None:
+                _early(cfg, store, out, start, end, latest, baseline_days, state.setdefault("early", {}), log)
             log(f"anomaly {start} UTC: waiting for data up to {end} UTC (latest: {latest})")
             continue
         else:
@@ -265,6 +268,36 @@ def cycle(cfg: PilotConfig, store: Store, out: Path, *, baseline_days: float = 3
         except Exception as e:  # sending must never stop the watching
             log(f"notify: unexpected problem, will retry: {type(e).__name__}: {e}")
     return got
+
+
+def _early(cfg: PilotConfig, store: Store, out: Path, start: pd.Timestamp, end: pd.Timestamp, latest: pd.Timestamp,
+           baseline_days: float, tried: dict, log=print) -> None:
+    """
+    The first answer to a marked time while its full report still waits for data (EXP-046): from the data up to 2, 5 or
+    10 minutes after the start, the first of them at which a channel stands out. ``tried``: how many were looked at.
+    """
+    if (out / f"anomaly_{start:%Y%m%dT%H%M%S}_early.html").exists():
+        return
+    for n, step in enumerate(EARLY):
+        if n < tried.get(str(start), 0):
+            continue
+        if start + step > latest or start + step >= end:
+            return
+        tried[str(start)] = n + 1
+        try:
+            res = rank(store, start, start + step, baseline_days=baseline_days, compare=False)
+            if not any(x.flagged for x in res.ranked):
+                continue
+            res.full = end
+            res.warnings.insert(0, f"{early_note(res)} In its one test on new data, attacks on a test plant, 31 of 32 early answers had the "
+                                   "tampered control loop among their first three channels (EXP-046). It was not tested on your satellite.")
+            _, page = write_report(store, res, out)
+        except PilotError as e:
+            log(f"anomaly {start} UTC: no early answer from its first {step / pd.Timedelta(minutes=1):.0f} minutes, {e}")
+            continue
+        log(f"early report written, the full one follows: {page}")
+        _answered(cfg, store, res, page, "early", log)
+        return
 
 
 def _answered(cfg: PilotConfig, store: Store, res, page: Path, why: str, log=print) -> None:

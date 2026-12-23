@@ -11,6 +11,69 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-046: How soon after a fault starts is the ranking right? Tested once on newer attacks at the test plant (HAI 23.05)
+
+(EXP-044 and EXP-045 are the numbers of a separate research study that is not in this file yet.)
+
+**Date:** 2026-12-23
+**Status:** COMPLETE: PASS on all four conditions. After 2 minutes 32 of 51 attacks had an answer, 31 of them right. Plan pushed (fd5d4f3) and code frozen (699e213) before the recordings were
+downloaded; run once. Live mode now gives this early answer (DEC-048).
+
+**Why:** live mode answers 30 minutes after a marked time when no end is given. By then the operator has often looked already, and in a fault that spreads the first channel is no longer the only odd one.
+An answer has to be causal: only samples that exist at that moment may be used.
+
+**Rule E:** after a mark at time T, rank the channels with the data from T to T + 2, 5 and 10 minutes, each when those data are in, with the score `pilot rank` uses for short events (DEC-046). Give a
+first answer as soon as the highest score reaches 3.29, the level that already marks a channel as unusual. If that never happens, the answer comes at 30 minutes as now.
+
+**Chosen on data used before.** First answers, "right" = the tampered loop, or a channel ESA labelled, is among the first three:
+
+| Practice | Early answers | Of them right | First answer right, all | At 30 minutes, as now |
+|---|---|---|---|---|
+| HAI 21.03, 50 attacks | 49 | 48 | 49 | 46 |
+| HAI 22.04, 58 attacks | 37 | 33 | 47 | 48 |
+
+At 2 minutes alone, on spacecraft: ESA Mission 1, 118 anomalies: 58 had a channel over the level, 56 of them right. Mission 2, 31 anomalies: 17, all right. At ordinary times an early answer came for 11 of 180 moments
+on HAI and 12 of 120 on ESA. When the mark is 10 minutes too early the level keeps most wrong answers back on HAI 22.04 (1 of 58), less so on 21.03 (11 of 50).
+
+**Data:** HAI 23.05 (August 2022), not opened before: 52 attacks in two files, four files of normal operation (249 hours). Read so far: the manual. One attack (A221, on the heater) has no channel of its own in these
+files and is left out, so 51 count. Eight attacks change values inside the controller, a kind that no earlier version has; seven of them count. Loops, matching and order of equal scores as in EXP-042.
+
+**Pass (all four):**
+1. an early answer for at least half of the attacks;
+2. at least 80% of the early answers are right;
+3. the first answer is not worse than the one at 30 minutes: 95% CI of the difference in the share right above -0.15 (10,000 resamples of attacks, seed 46);
+4. at 100 random ordinary moments (50 per file, no attack within 30 minutes before or after) at most 10 early answers.
+
+**Also reported:** the time of the first answer; right with the first channel; a z-score at 2 minutes; a mark 60 seconds late; the attacks inside the controller apart.
+
+**What follows:** if it passes, live mode writes a first answer by rule E, says that it is early and may change, and writes the 30-minute answer as now. If it does not pass, nothing changes.
+
+**Said in advance:** the same plant a fourth time, so this tests new faults, not a new machine. T is the true start; a person marks later, which the late mark only partly covers. The delay counted is from the
+fault to the data being enough; the time until the data arrive comes on top.
+
+**FREEZE RECORD, 2026-12-23 (before any recording of HAI 23.05 was downloaded):** `src/chronoscope/spacecraft/early_answer.py`. Its scores equal `short_faults.plant_score` (unit test). On HAI 21.03 it gives 49 early
+answers, 48 right, and 14 early answers at 250 ordinary moments. At 30 minutes it finds 47 right, not 46: the draft behind the table above compared with stretches on a fixed grid.
+
+**Result, HAI 23.05, 51 attacks, run once:**
+
+| Condition | Needed | Got | |
+|---|---|---|---|
+| Attacks with an early answer | at least half | 32 of 51 (63%), all from the first 2 minutes | met |
+| Early answers right | at least 80% | 31 of 32 (97%) | met |
+| First answer against the one at 30 minutes | CI above -0.15 | 41 against 42 right; difference -0.02, CI -0.06 to 0.00 | met |
+| Early answers at 100 ordinary moments | at most 10 | 3 | met |
+
+Also: the first channel alone was right in 35 first answers, 33 at 30 minutes. A z-score at 2 minutes finds 23 of 51. With the mark 60 seconds late: 30 early answers, all right, 40 right in total.
+Inside the controller: 2 of 7 got an early answer, 5 of 7 first answers were right.
+
+**What it does not do:** 19 attacks got no early answer, and only 10 of those were right at 30 minutes. Most of the misses are slow or small changes in the cooling and temperature loops (P1-CC, P1-TC).
+
+**Found afterwards:** the four files of normal operation were not all recorded before the attacks; some are from days after them. So the past that a score was compared with was not strictly the past, although no sample after
+the 2 minutes of an attack's own file was used. The plan did not say this, and the earlier HAI tests have the same layout. Repeated with only the recordings made before each test file (a later look, not the test):
+30 early answers, 29 right; 41 right against 41 at 30 minutes; 4 of 100 ordinary moments. All four conditions still hold. `pilot rank` gives the same scores as the experiment on the five attacks compared.
+
+---
+
 ## EXP-043: An alert for a frozen channel, tested once on ESA Mission 2 and on a metro train's compressor (MetroPT2)
 
 **Date:** 2026-12-23
