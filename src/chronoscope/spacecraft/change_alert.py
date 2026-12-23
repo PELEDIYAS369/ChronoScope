@@ -1,6 +1,5 @@
 """
-EXP-034's live alert (``range_alert.py``) without two kinds of false alerts found on a real satellite's telemetry, and
-an alarm for several channels that change together (EXP-049).
+EXP-034's live alert (``range_alert.py``) without two kinds of false alerts found on a real satellite's telemetry (EXP-049).
 
 - **Coarse sensors.** A value that is nearly always 0 and sometimes 1 has a mean of five samples that keeps reaching new
   heights. Nothing new was measured. So a channel must go beyond its past by at least one step of its own scale, the
@@ -8,21 +7,14 @@ an alarm for several channels that change together (EXP-049).
 - **Counters.** A number that only rises (uptime, packets, errors) is beyond everything seen before all the time. For
   such a channel the rule looks at how much it rises from sample to sample. A restart to 0 is then a change; a counter
   that is full and starts again (8, 16, 24 or 32 bits) is not.
-- **Together.** One channel out of a hundred does something new on many days. TOGETHER channels within WITHIN rarely do.
 """
 
 from __future__ import annotations
-
-from collections import deque
-from collections.abc import Iterable
 
 import numpy as np
 
 from src.chronoscope.spacecraft.range_alert import RangeAlert
 
-TOGETHER = 3  # channels
-WITHIN = 600  # seconds
-AGAIN = 3_600  # seconds without such a moment before the next alarm
 RISES = 20  # a counter rose at least this often and fell at most FALLS times as often
 FALLS = 0.02
 SIZES = tuple(2.0**b for b in (8, 16, 24, 32))
@@ -84,21 +76,3 @@ class ChangeAlert:
 def _unwrapped(d: float, top: float) -> float:
     """How much a counter rose if it was full and started again, when that is a usual rise; else ``d`` as it is."""
     return next((d + size for size in SIZES if 0 <= d + size <= top), d)
-
-
-class Together:
-    """The alarm for several channels at once. ``add`` takes the channels' new alerts in the order of time, in seconds."""
-
-    def __init__(self, recent: Iterable[tuple[float, str]] = (), last: float = float("-inf"), channels: int = TOGETHER) -> None:
-        self.recent, self.last, self.channels = deque(recent), last, channels
-
-    def add(self, t: float, channel: str) -> list[str] | None:
-        """The channels that changed together, if this alert starts an alarm."""
-        self.recent.append((t, channel))
-        while self.recent[0][0] < t - WITHIN:
-            self.recent.popleft()
-        names = list(dict.fromkeys(c for _, c in self.recent))
-        if len(names) < self.channels:
-            return None
-        new, self.last = t - self.last > AGAIN, t
-        return names if new else None

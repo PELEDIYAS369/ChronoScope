@@ -52,14 +52,6 @@ def test_the_whole_run_on_invented_files(dataset, tmp_path):
         e.main(["test", "--zip", str(dataset), "--json", str(tmp_path / "t.json")])
 
 
-def test_the_threshold_uses_only_the_past():
-    v = np.random.default_rng(0).normal(5, 1, 3_000)
-    v[2_000] = 30
-    on = e.threshold(v)
-    assert np.flatnonzero(on[1_000:]).tolist() == [1_000]
-    assert on[1_500] == (abs(v[1_500] - v[:1_500].mean()) > e.K * v[:1_500].std())
-
-
 def test_luck_and_pauses():
     assert e.luck([0.5, 0.5], 1) == pytest.approx(0.75) and e.luck([0.1] * 3, 0) == pytest.approx(1)
     clock = np.r_[np.arange(0, 20 * 86_400, 600), np.arange(50 * 86_400, 51 * 86_400, 600)].astype(float)

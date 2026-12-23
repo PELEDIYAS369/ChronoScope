@@ -16,15 +16,14 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from src.chronoscope.spacecraft.change_alert import ChangeAlert, Together
+from src.chronoscope.spacecraft.change_alert import ChangeAlert
 from src.chronoscope.spacecraft.range_alert import RangeAlert
+from src.chronoscope.spacecraft.together import LEAST as WARM
+from src.chronoscope.spacecraft.together import MERGE, alarms, jumps
 
 ROOT = "EIRSAT-1 Dataset/"
 STAGED, REAL = "Flight Test Data/flighttest_dataset.csv", "TVAC Test Data/tvac_dataset.csv"
 MONTHS = ("Dec", "Jan", "feb", "Mar")
-WARM = 1_000  # samples of a channel before a rule says anything
-MERGE = 250  # alerts of one channel at most this many samples apart are one, told once
-K = 10.5  # the threshold of EXP-034, in standard deviations from the mean
 EPISODE = 7_200  # seconds: labelled rows closer than this are one fault
 EARLY, SOON = 60, 3_600  # an alarm counts for a fault from EARLY before its first labelled row to SOON after it
 LEARN = 14  # days of flight before alarms count
@@ -84,33 +83,15 @@ def flight(z: zipfile.ZipFile) -> tuple[dict, np.ndarray]:
 # --------------------------------------------------------------------------- #
 
 
-def threshold(v: np.ndarray) -> np.ndarray:
-    """More than K standard deviations from the mean of everything before."""
-    n = np.arange(len(v))
-    x = v - v[0]
-    s, q = np.r_[0, np.cumsum(x)[:-1]], np.r_[0, np.cumsum(x * x)[:-1]]
-    with np.errstate(all="ignore"):
-        mean = s / n
-        sd = np.sqrt(np.maximum(q / n - mean**2, 0))
-    floor = np.maximum(0.01 * np.maximum.accumulate(np.abs(v)), 1e-9)
-    return np.abs(x - mean) > K * np.where(sd > 0, sd, floor)
-
-
 def told(job: tuple[str, np.ndarray, np.ndarray, str]) -> list[tuple[float, str]]:
     """The times at which one channel tells of something new."""
     name, t, v, kind = job
     if kind == "threshold":
-        on = threshold(v)[WARM:]
-    else:
-        rule = (ChangeAlert if kind == "new" else RangeAlert)(v[:WARM])
-        on = np.fromiter((rule.step(x) for x in v[WARM:].tolist()), bool, len(v) - WARM)
+        return [(float(t[i]), name) for i in jumps(v, in_a_row=1)]
+    rule = (ChangeAlert if kind == "new" else RangeAlert)(v[:WARM])
+    on = np.fromiter((rule.step(x) for x in v[WARM:].tolist()), bool, len(v) - WARM)
     at = np.flatnonzero(on)
     return [(float(t[WARM + i]), name) for i in at[np.diff(at, prepend=-10 * MERGE) > MERGE]]
-
-
-def alarms(messages: list[tuple[float, str]], channels: int) -> list[tuple[float, list[str]]]:
-    both = Together(channels=channels)
-    return [(t, names) for t, c in sorted(messages) if (names := both.add(t, c))]
 
 
 def run(channels: dict) -> dict[str, list[tuple[float, list[str]]]]:

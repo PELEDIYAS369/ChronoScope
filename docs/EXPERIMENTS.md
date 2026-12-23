@@ -11,10 +11,42 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-050: Several channels together, two samples in a row, on 11 years of ESA Mission 1
+
+**Date:** 2026-12-23
+**Status:** PLAN and code, pushed before the run.
+
+**Why:** EXP-049 found the faults but alarmed on lost readings: one frame in which four sensors read 0. So a channel must now lie beyond the threshold for two samples in a row.
+
+**Rule under test:** as in EXP-049 (10.5 standard deviations from the mean of everything before, three channels within 10 minutes, the next alarm after an hour without), plus two samples in a row. `spacecraft/together.py`.
+On the data of EXP-049, now used, it found 5 of 5 staged and 4 of 7 real faults, with 0.6 alarms a week in flight.
+
+**Data:** ESA Mission 1, all channels, 2001 to 2013. The first year is history. April 2006 to December 2007 is left out, because the rule was chosen on it (there: 7 of 15 anomalies, 5 of 10 expected operations, no other alarm).
+**These data are not new:** they were used for the ranking, for causes and for other live alerts (EXP-012, 015, 025). This rule and its settings have never been run on these years.
+
+**Counting:** an anomaly on ESA's list is found if an alarm comes from 1 minute before its start to its end (at least 1 hour, at most 24 hours after the start). An alarm outside every labelled event is an *other alarm*, also if
+it was something real that ESA did not label. An alarm in an operation that ESA expected (a "Rare Event") counts neither way.
+
+**Pass, all five:**
+1. at least 40% of the anomalies found;
+2. at least 80% of the alarms outside expected operations fall into an anomaly;
+3. at most one other alarm a month;
+4. as many anomalies by luck with a probability below 1%;
+5. at most a tenth of the other alarms of today's live alert.
+
+**Also reported:** one sample instead of two, any single channel, the shipped rule both ways; and the same on ESA Mission 2, where most labelled events are expected operations and only about ten anomalies come after the first year.
+
+**Said in advance:** it will miss anomalies that move one or two channels or move slowly, so a pass means few false alarms and a part of the anomalies, not all of them.
+
+**What follows:** if it passes, live mode gets this alarm next to the alert for single channels.
+
+---
+
 ## EXP-049: A live alarm for several channels that change together, on a real small satellite (EIRSAT-1)
 
 **Date:** 2026-12-23
-**Status:** PLAN and code, pushed before the real faults and the flight data were opened.
+**Status:** COMPLETE: FAIL. It found 5 of 7 real faults within a minute, but gave 3.7 alarms a week in flight where 1 was allowed. Plan and code were pushed (8090d95) before the real faults and the flight data were
+opened; run once.
 
 **Why:** the live alert has no pass on real machines. It looks at one channel at a time, and one channel out of a hundred does something new on many days. A fault or a restart of a satellite usually moves several channels at once.
 
@@ -56,6 +88,25 @@ EIRSAT-1 practice are restarts and mode changes by the test team. The missed sta
 phase the team switches things on for the first time, and every alarm in flight counts as false here even if it was such a moment.
 
 **What follows:** if it passes, live mode gets this alarm. If not, nothing changes. The repaired single-channel rule replaces the shipped one only if it finds at least as many faults here with fewer alarms in flight.
+
+**Result, run once:**
+
+| Rule | Real faults found, of 7 | that many by luck | Other alarms, 17 days on the ground | Alarms a week in flight (8.6 weeks of frames) |
+|---|---|---|---|---|
+| **Threshold, three channels together** | **5** | under 1 in a million | 9 | **3.7** |
+| Threshold, any channel | 4 | 0.5% | 49 | 14.3 |
+| Shipped, any channel (today) | 5 | 1.0% | 95 | 11.9 |
+| Shipped, three together | 5 | under 1 in 100,000 | 20 | 2.6 |
+| Repaired, any channel | 5 | 0.1% | 62 | 11.8 |
+| Repaired, three together | 5 | under 1 in 100,000 | 22 | 2.6 |
+
+Marks 1, 2 and 4 are met, mark 3 is not: FAIL. All five alarms came within a minute of the first labelled row. The two missed faults are the radio bus in one of its repeats, and the battery and radio bus together in a stretch
+where similar faults had come before.
+
+**Why the false alarms:** 26 of the 32 alarms in flight come from the same four solar panel temperature sensors. In a single frame all four read 0, and the next frame is normal again: a lost reading, not a change of the satellite.
+Of the other six, three are restarts of a payload, one a payload's settings changed, one the power currents and one the radio and attitude modes.
+
+**The repaired rule** met its own condition, but narrowly in flight (101 alarms against 102). On the ground it gave 62 other alarms against 95, on ESA Mission 1 39 against 195, with the same faults found.
 
 ---
 

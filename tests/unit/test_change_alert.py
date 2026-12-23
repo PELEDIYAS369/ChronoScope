@@ -1,10 +1,10 @@
-"""The live alert without false alerts from coarse sensors and counters, and the alarm for channels that change together (EXP-049)."""
+"""The live alert without false alerts from coarse sensors and counters (EXP-049)."""
 
 from __future__ import annotations
 
 import numpy as np
 
-from src.chronoscope.spacecraft.change_alert import AGAIN, ChangeAlert, Together
+from src.chronoscope.spacecraft.change_alert import ChangeAlert
 from src.chronoscope.spacecraft.range_alert import RangeAlert
 
 
@@ -49,14 +49,3 @@ def test_the_rule_goes_on_after_a_save(tmp_path):
         with np.load(tmp_path / "s.npz") as z:
             again = ChangeAlert.restore(z)
         assert a and a == b + [1_500 + i for i in heard(again, x[2_500:])]
-
-
-def test_three_channels_within_ten_minutes_are_one_alarm():
-    t = Together()
-    assert t.add(0, "a") is None and t.add(100, "a") is None and t.add(300, "b") is None
-    assert t.add(590, "c") == ["a", "b", "c"]
-    assert t.add(800, "d") is None  # the same moment
-    t = Together(t.recent, t.last)
-    assert t.add(5_000, "a") is None and t.add(5_700, "b") is None  # too far apart
-    late = 800 + AGAIN + 5_000
-    assert [t.add(late + i, c) for i, c in enumerate("abc")][-1] == ["a", "b", "c"]
