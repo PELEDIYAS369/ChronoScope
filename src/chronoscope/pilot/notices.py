@@ -14,7 +14,7 @@ Someone may be woken by these, so they are kept few. All alerts of one round go 
 and again only after it was back to normal (at most every 30 minutes) or when it has stayed out for a day. What has been told is
 kept in notices.json, so that a restart does not repeat it.
 
-A watch that is not running cannot send anything: for that, point a monitor on another computer at ``GET /health``.
+A watch that is not running cannot send anything: ``pilot listen --config`` does that for it (``guard.py``).
 """
 
 from __future__ import annotations

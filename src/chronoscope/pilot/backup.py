@@ -26,6 +26,7 @@ import zipfile
 from pathlib import Path, PurePosixPath
 
 from src.chronoscope.pilot.config import PilotError
+from src.chronoscope.pilot.guard import FILE as GUARD_FILE, QUEUE as GUARD_QUEUE
 from src.chronoscope.pilot.health import STATUS_FILE
 from src.chronoscope.pilot.people import PEOPLE_FILE
 from src.chronoscope.pilot.sources import now
@@ -36,7 +37,8 @@ MANIFEST = "backup.json"
 FORMAT = 1
 MAX_PASSES = 20  # each pass copies only what the watch replaced during the one before
 SPARE = 50_000_000  # bytes to leave free on the disk
-_SKIP = {"meta.json", LOCK_FILE, STATUS_FILE, PEOPLE_FILE}  # meta.json is added last; the next two are about the running watch
+_SKIP = {"meta.json", LOCK_FILE, STATUS_FILE, PEOPLE_FILE, GUARD_FILE, GUARD_QUEUE}
+# meta.json is added last; the lock, the status and the guard's files are about the running watch
 _CHUNK = re.compile(r"^c\d{5,}/\d{6,}\.(parquet|tmp)$")
 
 

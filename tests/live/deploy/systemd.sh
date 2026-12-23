@@ -20,6 +20,7 @@ sudo cp "$repo"/deploy/systemd/chronoscope-* /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now chronoscope-watch@demosat chronoscope-listen@demosat chronoscope-backup@demosat.timer
 until_ok page; echo "web page: watch is running"
+until_ok sh -c 'sudo journalctl -u chronoscope-listen@demosat --no-pager | grep -q "told when live mode stops"'; echo "the web page reads the mapping file"
 
 sudo systemctl kill -s KILL chronoscope-watch@demosat
 until_ok sh -c '[ "$(systemctl show -p NRestarts --value chronoscope-watch@demosat)" -ge 1 ]'

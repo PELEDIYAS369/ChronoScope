@@ -95,7 +95,10 @@ page, its token and the log are.
 - `chronoscope pilot status --store STORE --max-data-age 3h` exits with 0 only when live mode runs and data are fresh;
   `GET /health?max_data_age=3h` (with a token) answers 200 or 503. Point your monitoring at one of them.
 - `send: [problems]` on a `notify` target tells the team when the data cannot be read or stop arriving
-  ([quickstart](PILOT_QUICKSTART.md)). It needs a running watch, so it does not replace the monitor above.
+  ([quickstart](PILOT_QUICKSTART.md)). The web page's service sends the same targets a message when live mode itself is down:
+  a few minutes after it died, after an hour in one round or without finishing one, and an hour after somebody stopped it without starting
+  it again. It repeats this once a day and says when live mode runs again. If the whole computer or its network is down, no message
+  comes, so for a satellite that matters use the monitor above as well.
 - All three setups restart a process that **ended**. One that hangs is not restarted: it shows as late, or as unhealthy
   in Docker, after an hour in one round.
 - Watch the free disk space. The store grows for as long as it runs, unless `keep_data` in the mapping file says how long
@@ -199,7 +202,8 @@ still waiting when the backup was made can be sent a second time.
 3. Install it. With systemd, run the `pip install` line above with the new `COMMIT`, then the same line again with
    `--force-reinstall --no-deps` after `install`: the first brings new dependencies, the second ChronoScope itself, which
    pip otherwise leaves as it was, without an error. `/opt/chronoscope/bin/pip freeze | grep chronoscope` shows the
-   installed commit. Then `sudo systemctl restart chronoscope-watch@mysat chronoscope-listen@mysat`. With Docker, check out
+   installed commit. Then copy the new `deploy/systemd/chronoscope-*` over the old ones as above, run
+   `sudo systemctl daemon-reload` and `sudo systemctl restart chronoscope-watch@mysat chronoscope-listen@mysat`. With Docker, check out
    the new commit and run `docker compose up -d --build`. On Windows, run the new copy's `install.ps1` again, without
    `-Config`.
 4. To go back: install the old commit the same way and restore the backup from step 1.
