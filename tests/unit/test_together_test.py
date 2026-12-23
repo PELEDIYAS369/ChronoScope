@@ -67,3 +67,10 @@ def test_a_stretch_can_be_left_out(mission):
     cut = [(T0 + pd.Timedelta(days=440), T0 + pd.Timedelta(days=460))]
     r = tt.test("x", cut, shipped=False)["rules"]["candidate"]
     assert (r["found"], r["other alarms"], r["right"]) == (1, 0, 1.0)
+
+
+def test_the_repaired_alert_is_counted_the_same_way_without_a_verdict(mission):
+    out = tt.test("x", [], repaired=True)
+    r = out["rules"]["repaired"]
+    assert set(out["rules"]) == {"repaired", "repaired, together"} and "verdict" not in out
+    assert r["anomalies"] == 3 and r["rows"][0]["minutes"] is not None

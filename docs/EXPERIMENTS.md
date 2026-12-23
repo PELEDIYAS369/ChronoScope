@@ -14,7 +14,7 @@ Format: most recent experiments at the top. Number them sequentially
 ## EXP-050: Several channels together, two samples in a row, on 11 years of ESA Mission 1
 
 **Date:** 2026-12-23
-**Status:** PLAN and code, pushed before the run.
+**Status:** COMPLETE: FAIL. Very few false alarms (3 in 11 years, where today's alert gives 446), but it found only 12 of 79 anomalies and 32 were needed. Plan and code were pushed (a16ba17) before the run; run once.
 
 **Why:** EXP-049 found the faults but alarmed on lost readings: one frame in which four sensors read 0. So a channel must now lie beyond the threshold for two samples in a row.
 
@@ -39,6 +39,25 @@ it was something real that ESA did not label. An alarm in an operation that ESA 
 **Said in advance:** it will miss anomalies that move one or two channels or move slowly, so a pass means few false alarms and a part of the anomalies, not all of them.
 
 **What follows:** if it passes, live mode gets this alarm next to the alert for single channels.
+
+**Result, run once** (76 channels with data, February 2001 to December 2013 without the left-out months):
+
+| Rule | Anomalies found, of 79 | Other alarms | a month | Alarms that fall into an anomaly | Expected operations noticed, of 47 |
+|---|---|---|---|---|---|
+| **Two in a row, three channels together** | **12** | **3** | 0.02 | 86% | 21 |
+| One sample, three together | 15 | 3 | 0.02 | 87% | 21 |
+| Two in a row, any channel | 21 | 24 | 0.18 | 61% | 22 |
+| One sample, any channel | 35 | 693 | 5.2 | 7% | 26 |
+| Shipped, any channel (today) | 43 | 446 | 3.4 | 14% | 25 |
+| Shipped, three together | 8 | 19 | 0.14 | 42% | 20 |
+
+Mark 1 is missed by far (15% found, 40% needed). Marks 2 to 5 are met. It found 9 of the 29 anomalies that ESA lists on ten channels or more, 3 of the 49 on three to nine channels, and not the one on two.
+Most anomalies here are small or last only a sample or two, and stay within 10.5 standard deviations.
+
+**What it means:** few false alarms and many faults found do not come together with these rules. The left-out months (7 of 15) had promised more than the other years gave. Live mode does not get this alarm.
+
+**One more look, planned after this result:** the repaired alert for single channels (EXP-049) is run on the same years with `--repaired`. It goes into live mode in place of today's rule if it finds at least 39 of the 79 anomalies
+(today: 43) with at most half of today's 446 other alarms. This is a check before a repair, not a proof that the alert works.
 
 ---
 

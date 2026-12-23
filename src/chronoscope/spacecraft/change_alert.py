@@ -23,9 +23,10 @@ SIZES = tuple(2.0**b for b in (8, 16, 24, 32))
 class ChangeAlert:
     """Built from a channel's past; ``step`` takes one new sample and says whether it alerts."""
 
-    def __init__(self, past: np.ndarray) -> None:
+    def __init__(self, past: np.ndarray, moves: np.ndarray | None = None) -> None:
+        """``moves``: how far each sample is from the one before it, needed when samples were left out of the past."""
         past = np.asarray(past, float)
-        d = np.diff(past)
+        d = np.diff(past) if moves is None else np.array(moves, float)[1:]
         self.level = RangeAlert(past)
         self.level.least = float(np.abs(d[d != 0]).min()) if d.any() else 0.0
         self.ups, self.downs, self.previous = int((d > 0).sum()), int((d < 0).sum()), float(past[-1])
