@@ -11,6 +11,47 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-046: How soon after a fault starts is the ranking right? Tested once on newer attacks at the test plant (HAI 23.05)
+
+(EXP-044 and EXP-045 are the numbers of a separate research study that is not in this file yet.)
+
+**Date:** 2026-12-23
+**Status:** PLAN, written before the code and before the recordings were downloaded.
+
+**Why:** live mode answers 30 minutes after a marked time when no end is given. By then the operator has often looked already, and in a fault that spreads the first channel is no longer the only odd one.
+An answer has to be causal: only samples that exist at that moment may be used.
+
+**Rule E:** after a mark at time T, rank the channels with the data from T to T + 2, 5 and 10 minutes, each when those data are in, with the score `pilot rank` uses for short events (DEC-046). Give a
+first answer as soon as the highest score reaches 3.29, the level that already marks a channel as unusual. If that never happens, the answer comes at 30 minutes as now.
+
+**Chosen on data used before.** First answers, "right" = the tampered loop, or a channel ESA labelled, is among the first three:
+
+| Practice | Early answers | Of them right | First answer right, all | At 30 minutes, as now |
+|---|---|---|---|---|
+| HAI 21.03, 50 attacks | 49 | 48 | 49 | 46 |
+| HAI 22.04, 58 attacks | 37 | 33 | 47 | 48 |
+
+At 2 minutes alone, on spacecraft: ESA Mission 1, 118 anomalies: 58 had a channel over the level, 56 of them right. Mission 2, 31 anomalies: 17, all right. At ordinary times an early answer came for 11 of 180 moments
+on HAI and 12 of 120 on ESA. When the mark is 10 minutes too early the level keeps most wrong answers back on HAI 22.04 (1 of 58), less so on 21.03 (11 of 50).
+
+**Data:** HAI 23.05 (August 2022), not opened before: 52 attacks in two files, four files of normal operation (249 hours). Read so far: the manual. One attack (A221, on the heater) has no channel of its own in these
+files and is left out, so 51 count. Eight attacks change values inside the controller, a kind that no earlier version has; seven of them count. Loops, matching and order of equal scores as in EXP-042.
+
+**Pass (all four):**
+1. an early answer for at least half of the attacks;
+2. at least 80% of the early answers are right;
+3. the first answer is not worse than the one at 30 minutes: 95% CI of the difference in the share right above -0.15 (10,000 resamples of attacks, seed 46);
+4. at 100 random ordinary moments (50 per file, no attack within 30 minutes before or after) at most 10 early answers.
+
+**Also reported:** the time of the first answer; right with the first channel; a z-score at 2 minutes; a mark 60 seconds late; the attacks inside the controller apart.
+
+**What follows:** if it passes, live mode writes a first answer by rule E, says that it is early and may change, and writes the 30-minute answer as now. If it does not pass, nothing changes.
+
+**Said in advance:** the same plant a fourth time, so this tests new faults, not a new machine. T is the true start; a person marks later, which the late mark only partly covers. The delay counted is from the
+fault to the data being enough; the time until the data arrive comes on top.
+
+---
+
 ## EXP-043: An alert for a frozen channel, tested once on ESA Mission 2 and on a metro train's compressor (MetroPT2)
 
 **Date:** 2026-12-23
