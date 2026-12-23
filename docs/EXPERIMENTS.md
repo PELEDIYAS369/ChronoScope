@@ -11,6 +11,55 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-057: The step that should have come and did not
+
+**Date:** 2026-12-23
+**Status:** PLANNED. Plan and code are pushed before any fault run of the test set is opened.
+
+**Why:** in EXP-056 no score found the signal in 34 of 100 lathe faults. Those signals are on or off, both are usual, and only the order or the waiting time is wrong. Stuck sensors, stuck valves and lost commands look like this on any machine
+that works in steps, a spacecraft included.
+
+**Method under test** (`spacecraft/missing_step.py`): from normal operation, learn for each change of a signal which other change practically always follows it before it happens again (at least 95% of at least 5 times), and how long that took.
+In a fault, a signal scores by how unusual the wait for it is, plus how unusual the wait for an answer to it is. A wait longer than ever counts by how many times longer it is, as in the shipped score. Only signals with up to six values take part.
+It would be a list of its own next to `pilot rank`, with the reason: "after YA_p turned on, a1 followed within 1.8 s every time; this time it did not come for 10 s".
+
+**Test data, once:** DAYPSCI v1, Universidad de Burgos (doi 10.71486/2drf-1g53, CC BY 4.0, 2026). A part-marking station with a real Siemens control. **Its sensors and valves are simulated.** 14 on/off signals, every change logged with its
+time in milliseconds. One normal run of 25 parts (11.5 minutes) is the only past. Ten more runs of 25 parts have faults in about six parts each: a sensor stuck off, stuck on, late, noisy, with a single glitch or slowly getting later, a valve
+that stays off, stays on or is late, and both together.
+
+**Read so far of the test set:** the descriptions, which signal is faulty in which part, and the normal run. No values of a fault run.
+
+**How it is counted:** from the first change of the faulty part to the moment the control reports a fault, or to the next part. Right means: a faulty signal is among the first three of the 14; equal scores in 200 random orders. A fault that
+was put into the same signal several times in one run counts once. Intervals: 95%, over those kinds of fault. A random order is right for about 21%.
+
+**Compared with:** the shipped score, the z-score of the mean (the share of time a signal was on), and the longest rest of each signal alone.
+
+**Question 1, does it help? Pass, both:** right for at least 60% of the kinds of fault, and more often than the shipped score with an interval above zero.
+
+**Question 2, is it worth more than a simple rule? Pass, both:** more often right than the z-score of the mean and than the longest rest, with intervals above zero.
+
+**Practice, first three:**
+
+| Data | New | Shipped | z of the mean | Longest rest |
+|---|---|---|---|---|
+| Lathe, the 34 missed faults | 20 | 0 | not computed | not computed |
+| Lathe, the other 66 | 0 | 48 | not computed | not computed |
+| 159 made-up faults in the station's normal run | 69% | 24% | 50% | 53% |
+
+Added into one score with the shipped one, it loses up to 4 of the 48. That is why it would be a separate list. Rarely seen pairs of states were tried first: they find 25 of the 34 but only 18% of the made-up station faults, because a machine that
+stops makes all pairs rest.
+
+**What follows:** if question 1 passes, the list is built into `pilot rank` and the answers in live mode, for signals with states. If only question 2 fails, it is built in too, and the scoreboard says that a simple rule does as well. If question 1 fails, nothing is
+built.
+
+**Said in advance:**
+- It says nothing about faults whose signals are not on or off, and nothing about first moves such as "pump ok" on the lathe. The shipped list has those.
+- When a sensor does not come, the command that waits for it and signals that change at the same moment look just as wrong. First place will often be missed.
+- Late signals and stuck sensors were the weakest kinds in practice, about half right.
+- How often it speaks up in normal parts is measured too. It has no mark, because it only explains events and raises no alarm.
+
+**FREEZE RECORD, 2026-12-23:** `src/chronoscope/spacecraft/missing_step.py`.
+
 ## EXP-056: The first move ever counts as rare, and nothing more
 
 **Date:** 2026-12-23
