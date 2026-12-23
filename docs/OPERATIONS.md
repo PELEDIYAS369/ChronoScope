@@ -43,7 +43,7 @@ Nightly backup, in `crontab -e`:
 ```bash
 sudo useradd --system --home-dir /var/lib/chronoscope --shell /usr/sbin/nologin chronoscope
 sudo python3 -m venv /opt/chronoscope
-sudo /opt/chronoscope/bin/pip install "chronoscope[postgres,kafka,mqtt] @ https://github.com/PELEDIYAS369/ChronoScope/archive/COMMIT.zip"
+sudo /opt/chronoscope/bin/pip install "chronoscope[postgres,kafka,mqtt] @ https://github.com/PELEDIYAS369/ChronoScope/archive/refs/tags/v0.2.0.zip"
 sudo install -d -m 750 -o root -g chronoscope /etc/chronoscope
 sudo install -d -m 750 -o chronoscope -g chronoscope /var/backups/chronoscope
 sudo install -m 640 -o root -g chronoscope mysat.yaml /etc/chronoscope/
@@ -53,7 +53,7 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now chronoscope-watch@mysat chronoscope-listen@mysat chronoscope-backup@mysat.timer
 ```
 
-Replace `COMMIT` with the commit you tested, not `main`, so that a reinstall gives the same program. The store is
+Install a numbered release, not `main`, so that a reinstall gives the same program. The store is
 `/var/lib/chronoscope/mysat`, the log is `journalctl -u chronoscope-watch@mysat`. `mysat.env` may also set
 `CHRONOSCOPE_INTERVAL`, `CHRONOSCOPE_KEEP_BACKUPS` and, with several satellites, a `CHRONOSCOPE_PORT` for each.
 The services can read files under `/home` only where the `chronoscope` user may.
@@ -61,7 +61,7 @@ The services can read files under `/home` only where the `chronoscope` user may.
 ## Windows
 
 You need Python 3.11 or newer, installed **for all users**. In PowerShell opened as administrator, from a copy of this
-repository (the commit you tested):
+repository (a numbered release):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File deploy\windows\install.ps1 -Name mysat -Config C:\work\mysat.yaml
@@ -159,13 +159,11 @@ still waiting when the backup was made can be sent a second time.
 
 ## Upgrade
 
-1. `pilot backup`. A newer version may change the store's format, and an older one then refuses to read it.
+1. Read [CHANGELOG.md](../CHANGELOG.md), then `pilot backup`. A newer version may change the store's format, and an older one then refuses to read it.
 2. Try the new version beside the old one: restore that backup into another folder, and run `pilot check` and a
    `pilot report` on it.
-3. Install it. With systemd, run the `pip install` line above with the new `COMMIT`, then the same line again with
-   `--force-reinstall --no-deps` after `install`: the first brings new dependencies, the second ChronoScope itself, which
-   pip otherwise leaves as it was, without an error. `/opt/chronoscope/bin/pip freeze | grep chronoscope` shows the
-   installed commit. Then `sudo systemctl restart chronoscope-watch@mysat chronoscope-listen@mysat`. With Docker, check out
-   the new commit and run `docker compose up -d --build`. On Windows, run the new copy's `install.ps1` again, without
-   `-Config`.
-4. To go back: install the old commit the same way and restore the backup from step 1.
+3. Install it. With systemd, run the `pip install` line above with the new number, then
+   `sudo systemctl restart chronoscope-watch@mysat chronoscope-listen@mysat`. With Docker, check out the new tag and run
+   `docker compose up -d --build`. On Windows, run the new copy's `install.ps1` again, without `-Config`. Then
+   `pilot status` says which version runs.
+4. To go back: install the old release the same way and restore the backup from step 1.

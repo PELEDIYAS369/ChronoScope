@@ -83,7 +83,7 @@ CubeSat team's own data. On the 23 Mission 1 anomalies that touched few channels
 always guessing the usual suspects did about as well (21 vs our 19).
 
 ```bash
-pip install https://github.com/PELEDIYAS369/ChronoScope/archive/refs/heads/main.zip
+pip install https://github.com/PELEDIYAS369/ChronoScope/archive/refs/tags/v0.2.0.zip
 chronoscope pilot --help
 ```
 
@@ -145,7 +145,7 @@ geomagnetic storms. You judge whether it found the right channels. It is free, w
 no obligation. Your data is used only for your report, kept private, and deleted on
 request or 90 days after the report.
 
-Setup guide: [docs/PILOT_QUICKSTART.md](docs/PILOT_QUICKSTART.md). Running it day and night, with backups: [docs/OPERATIONS.md](docs/OPERATIONS.md). Contact: chronoscope.ai@gmail.com
+Setup guide: [docs/PILOT_QUICKSTART.md](docs/PILOT_QUICKSTART.md). Running it day and night, with backups: [docs/OPERATIONS.md](docs/OPERATIONS.md). What changed in each release: [CHANGELOG.md](CHANGELOG.md). Contact: chronoscope.ai@gmail.com
 
 ---
 

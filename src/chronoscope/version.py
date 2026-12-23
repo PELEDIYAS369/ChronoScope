@@ -1,5 +1,5 @@
 """
-Which ChronoScope is this? ``describe()`` says it in one line: ``0.1.0, commit d3fc122a1f9e, code 5b0c9a41e7d2``.
+Which ChronoScope is this? ``describe()`` says it in one line: ``0.2.0, commit d3fc122a1f9e, code 5b0c9a41e7d2``.
 
 - the version, from pyproject.toml;
 - the commit, when it was installed from a GitHub address that names one (pip keeps that address);
