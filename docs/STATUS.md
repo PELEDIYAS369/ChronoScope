@@ -56,6 +56,7 @@ Read this first in every session. Update it at the end. The detailed record is i
   The shipped alert was repaired for coarse sensors and counters (DEC-051): on 11 years of Mission 1 it found the same 43 of 79 anomalies with 147 instead of 446 other alarms. A good sign on data used before, not a pass.
 - **A frozen sensor (EXP-043), automatic alert failed:** on ESA Mission 2, 4 of 13 incidents matched an ESA label on the same channel, and half were needed. Not in live mode. A team can set
   the longest time a channel may keep one value (`channels.unchanged`, DEC-047), and `pilot rehearse` names limits that would have stayed quiet.
+- **Version 0.2.0, the first numbered one:** merged (PR #96), not published as a release yet, so the install lines name its commit. Meant for trials. What it does and does not do is in [CHANGELOG.md](../CHANGELOG.md).
 - **Users:** none yet. No pilot, no operator data.
 
 ## Integrations (what an operator can plug in today)
@@ -75,6 +76,9 @@ Read this first in every session. Update it at the end. The detailed record is i
 | **Sealed incident package, free checker** | **New (DEC-036).** One zip per anomaly (report, ranking, evidence, input fingerprints), manifest signed with Ed25519; the checker is one file, standard library only (tested on Python 3.11 to 3.13). No trusted timestamp; not used by a team yet |
 | **Setup check (`pilot try`)** | **New.** Reads a sample without storing it, names channel settings that match no channel, checks the alert targets and with `--send-test` sends each a test message. Run against every real server in CI |
 | Live mode (`pilot watch`) | Keeps going when its own files are damaged; one writer per store; chunked store (DEC-038): one round with 1,000 channels about 7 s, a year of 20 channels at 10 s 0.25 s (EXP-029); alerts check every stored sample; `pilot status` and `GET /health` say whether it is running |
+| **Running day and night** | **New (DEC-054).** Ready setups for Docker, Linux (systemd) and Windows; backup while live mode runs, restore, `keep_data` for how long samples stay. CI kills, backs up, loses and restores each one on fresh machines; no team has run it. See [OPERATIONS.md](OPERATIONS.md) |
+| **People and https** | **New (DEC-055).** A token for each person, a log of who did what, the team's own certificate on the web page. No sign-in with company accounts |
+| **Messages about alerts and problems** | **New (DEC-056).** Off until a target asks with `send`. Also told: live mode that is down, a nearly full disk, backups that fail, a certificate about to expire. Nothing comes if the whole computer is down |
 | **Pilot web page (`pilot listen`)** | **New.** Channels with charts, reports, recent alerts, a mark-a-problem form and evidence packages to download, all behind the token. `pilot demo` (or `demo.bat`) shows it on invented data with one command |
 | Research dashboard, map and globe | Starting an ingest needs the API key; `CHRONOSCOPE_PAGES_NEED_KEY=1` puts their data behind it too (off by default) |
 | Docker | Image builds in CI |
@@ -116,8 +120,10 @@ for causes: also 3W. HAI 23.05, the marine engine set and the wind farms Kelmars
 - Open question: keep the live feed's "dscovr" id (it now carries SOLAR-1's data, named in each packet) or rename it,
   which breaks stored sessions and dashboards (DEC-034). Find where SOLAR-1's definitive data will be archived.
 - All six operator gaps are merged (PRs #34 to #39).
-- The free pilot is longer than the 32-day Free Trial licence allows for a company, so agree a short written pilot
-  licence first (LICENSE: other commercial use needs one).
+- Publish 0.2.0 ([RELEASING.md](RELEASING.md)), then put the install lines back to its tag.
+- Still missing before it can be sold: a written commercial licence, checked by a lawyer; one team that has used it on its own data;
+  a security review by someone outside.
+- A free pilot longer than the Free Trial licence allows a company (less than 32 days) needs a short written pilot licence first.
 - Get one team to run `pilot try`, then `pilot ingest`, on their own packets, database or stream; report what breaks.
 - If a team shares a labelled archive with numeric channels: plan the next heads-up feed test on it (DEC-032) before reading it.
 - Researcher feedback: record any criticism, and any change it leads to, in DECISIONS.md or EXPERIMENTS.md. So far the

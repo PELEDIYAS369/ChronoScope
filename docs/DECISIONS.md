@@ -6,10 +6,69 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-056: Problem messages come from the web page's service when live mode itself is down
+
+**Date:** 2026-12-23
+**Status:** Accepted (merged, PR #102, #105 and #109)
+
+**Decision:** a `notify` target gets alerts and problems only when its `send` setting asks for them. Live mode tells about its own data: a channel outside the team's limits, data that cannot be read or stop arriving (`pilot/notices.py`).
+`pilot listen --config` tells what live mode cannot say: that it is dead, hangs, or was stopped and forgotten, that the disk is nearly full, that the newest backup is over two days old, and that the certificate is about to expire
+(`pilot/guard.py`). Each is told once, again after each day it lasts, and once when it is over.
+
+**Why:** before this, live alerts were written down but sent to nobody, and a dead live mode was silent. That is the failure a team is least likely to notice, because no message looks like a quiet day.
+
+**Rejected:**
+- *A third service only for watching:* one more thing to install, and it can die as quietly.
+- *One shared state file:* a live mode that hangs may still be alive, so two processes would write the same file. Each keeps its own.
+- *Send everything to every target:* the live alerts are not validated, and people stop reading a channel that is often wrong.
+
+**Limits:** if the whole computer or its network is down, no message comes. For that a team's own monitoring has to ask `GET /health` from another computer.
+
+---
+
+## DEC-055: A token for each person and the team's own certificate, no sign-in with company accounts yet
+
+**Date:** 2026-12-23
+**Status:** Accepted (merged, PR #100 and #104)
+
+**Decision:** `pilot people` makes a token for each person, full or read-only, and the store keeps only its hash. Removing a person works at once. A log says who marked, answered or packaged what. `pilot listen` serves https with a certificate
+from the team's own authority and takes over a renewed one without a restart.
+
+**Why:** with one shared token nobody could say who gave an answer, and every person who left meant a new token for everybody.
+
+**Rejected:**
+- *Sign-in with the organisation's accounts (SSO), and tokens that expire:* they depend on each team's system, and no team has asked yet.
+- *Only a proxy in front for https:* it still works, but a small team should not need one.
+- *Tokens in the backup:* an old backup would let a person who was removed since back in.
+
+**Limits:** the log is for colleagues of good will. Whoever can write to the store folder can change it, so it is not evidence.
+
+---
+
+## DEC-054: Backups while live mode runs, ready setups for Linux, Docker and Windows, and a time limit for samples
+
+**Date:** 2026-12-23
+**Status:** Accepted (merged, PR #91, #93, #94, #97 and #103)
+
+**Decision:** `pilot backup` copies a store into one zip without stopping live mode. Chunk files never change once written (DEC-038), so it copies the chunks one `meta.json` lists, and reads that file again if some were replaced meanwhile. A backup
+counts only after it was read back and checked; older ones are deleted after that. `pilot restore` checks every file and writes only into an empty folder. Ready setups start live mode, the web page and a nightly backup: Docker Compose, systemd
+units, and Windows scheduled tasks. `keep_data` deletes samples older than the time a team sets, at least 90 days; it is off by default. `--version`, `pilot status` and sealed answers name the version, the commit and a hash of the code.
+
+**Why:** a team cannot depend on a program that ends with the login session, or on a store it cannot get back. CI kills the process, backs up while it runs, loses the store and restores it, with all three setups on fresh machines.
+
+**Rejected:**
+- *Stop live mode for the backup:* messages from MQTT that arrive meanwhile are lost.
+- *Tell teams to copy the folder:* a copy taken while live mode writes can mix two states.
+- *Delete old samples by default:* the ranking needs history, and what is deleted does not come back.
+
+**Limits:** backups are not encrypted. A restart of the whole computer is not part of the test, and none of the setups has run at a team. There is no ready setup for macOS.
+
+---
+
 ## DEC-053: Name the step that should have come and did not
 
 **Date:** 2026-12-23
-**Status:** Accepted
+**Status:** Accepted (merged, PR #111)
 
 **Decision:** for events of at most 2 hours, the hints next to the ranking name up to three late steps: changes that practically always (95%) follow another change and were at least twice as late as usual (`pilot/steps.py`). They appear in
 `pilot rank`, reports and incident packages. The ranking itself does not change.
