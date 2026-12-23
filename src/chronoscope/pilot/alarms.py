@@ -378,7 +378,7 @@ def _keep_fresh(tls: Server, stop: threading.Event, log) -> None:
 
 
 def listen(store: Store, host: str, port: int, fleet_json=None, origins=(), tls: Server | None = None, log=print,
-           config_file=None) -> None:
+           config_file=None, backups=None) -> None:
     import uvicorn
 
     token = os.environ.get(TOKEN_ENV, "")
@@ -399,7 +399,7 @@ def listen(store: Store, host: str, port: int, fleet_json=None, origins=(), tls:
     if config_file is not None:
         from src.chronoscope.pilot.guard import Guard
 
-        threading.Thread(target=Guard(store, config_file, log).run, args=(stop,), daemon=True).start()
+        threading.Thread(target=Guard(store, config_file, log, backups, tls).run, args=(stop,), daemon=True).start()
     try:
         server = uvicorn.Server(config)
         server.run()

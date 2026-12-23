@@ -144,6 +144,7 @@ def test_files_that_cannot_be_used(files, tmp_path):
 
 def test_the_files_may_vanish_for_a_moment(files):
     s = Server(files["server.pem"], files["server.key"])
+    assert s.valid is not None and 25 * 86400 < s.valid[1] - time.time() < 31 * 86400
     assert s.refresh() is None
     before, kept = s.now, files["server.pem"].read_bytes()
     files["server.pem"].unlink()

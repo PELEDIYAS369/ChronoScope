@@ -343,6 +343,18 @@ def enqueue(store: Store, targets: list[dict], a: dict, log=print, kind: str = "
     _save(store, q, queue)
 
 
+def send_now(targets: list[dict], a: dict, kind: str, session=None, log=print) -> None:
+    """Send without the queue, once: for when the disk cannot take the queue."""
+    import requests
+
+    for t in targets:
+        if wants(t, kind):
+            try:
+                SENDERS[t["type"]](t, a, session or requests.Session())
+            except Exception as e:  # noqa: BLE001 - the other targets still get it
+                log(f"notify: {t.get('name', t['type'])} failed: {str(e)[:200]}")
+
+
 def _age(job: dict) -> pd.Timedelta:
     return pd.Timestamp.now("UTC").tz_localize(None) - pd.Timestamp(job["queued"]).tz_localize(None)
 
@@ -358,6 +370,7 @@ def deliver(store: Store, targets: list[dict], session=None, log=print, queue: s
     pending = _load(store, log, queue)
     if not pending:
         return 0
+    _save(store, pending, queue)  # if the disk cannot take what is sent and what waits, sending now would repeat it every round
     if session is None:
         import requests
         session = requests.Session()

@@ -90,7 +90,7 @@ try {
                 (New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 1)))
     $jobs = [ordered]@{
         watch  = @($always, "-Interval $Interval")
-        listen = @($always, "-Port $Port")
+        listen = @($always, "-Port $Port -BackupDir `"$BackupDir`"")
         backup = @((New-ScheduledTaskTrigger -Daily -At $BackupAt), "-Keep $Keep -BackupDir `"$BackupDir`"")
     }
     foreach ($job in $jobs.Keys) {

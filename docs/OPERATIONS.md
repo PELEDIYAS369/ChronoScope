@@ -97,13 +97,17 @@ page, its token and the log are.
 - `send: [problems]` on a `notify` target tells the team when the data cannot be read or stop arriving
   ([quickstart](PILOT_QUICKSTART.md)). The web page's service sends the same targets a message when live mode itself is down:
   a few minutes after it died, after an hour in one round or without finishing one, and an hour after somebody stopped it without starting
-  it again. It repeats this once a day and says when live mode runs again. If the whole computer or its network is down, no message
+  it again. It also tells when less than 5% of the store's disk is free (or less than
+  20 GB on a large disk), when the newest backup is over two days old, and when the web page's certificate expires within 14 days. It
+  repeats each once a day and says when it is over. If the whole computer or its network is down, no message
   comes, so for a satellite that matters use the monitor above as well.
 - All three setups restart a process that **ended**. One that hangs is not restarted: it shows as late, or as unhealthy
   in Docker, after an hour in one round.
 - Watch the free disk space. The store grows for as long as it runs, unless `keep_data` in the mapping file says how long
   to keep samples ([settings](PILOT_QUICKSTART.md)). Make a backup before you switch it on: what it deletes does not come back.
-- A backup that failed: `systemctl --failed`, or the last lines of `backup.log`
+- If you make backups another way, remove `--backups` and its folder from the web page's service, or it tells you every day that
+  there are none.
+- Why a backup failed: `systemctl --failed`, or the last lines of `backup.log`
   (Windows: `logs\mysat-backup.log`).
 
 ## Others on the network

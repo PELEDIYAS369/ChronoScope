@@ -598,12 +598,14 @@ expect_data: 3h
 | `answers` | a report is written (the default) |
 | `limits` | a sample is outside `channels.limits`, or a channel keeps one value for longer than `channels.unchanged` |
 | `unvalidated` | another live alert is raised: outside the past range, a new state, an unusual change. These can be false alarms: run `pilot rehearse` before you let the unusual-change alert wake anyone |
-| `problems` | `pilot watch` has failed to read the data for 10 minutes, or nothing new has arrived for `expect_data`; and once more when it is over. Also when live mode itself stops (below) |
+| `problems` | `pilot watch` has failed to read the data for 10 minutes, or nothing new has arrived for `expect_data`; and once more when it is over. Also when live mode itself stops, the disk is nearly full, backups fail or a certificate expires (below) |
 
 The alerts of one round go in one message. A channel is told once, then again only after it was back to normal (at most every
 30 minutes) or when it has stayed out for a day. `alerts.log` and the web page still have every alert. Choose `expect_data` longer than your
 longest gap between contacts. **A watch that is not running can send nothing**, so give `pilot listen` the same mapping file with
-`--config mysat.yaml`: it tells the `problems` targets when live mode has stopped or hangs, and when it runs again. If the whole computer
+`--config mysat.yaml`: it tells the `problems` targets when live mode has stopped or hangs, and when it runs again.
+It also warns when the disk is nearly full and when the page's certificate is about to expire, and with `--backups FOLDER` when the
+newest backup there is over two days old. If the whole computer
 is off, only a monitor on another computer can tell ([OPERATIONS.md](OPERATIONS.md)). ChronoScope does not replace the alarms of your control system.
 
 - **Webhook** messages are JSON (`satellite`, `anomaly_start`, `top` with channel, score and detail, `summary`,
