@@ -98,6 +98,8 @@ channels:
     panel_temp_mx: thermal
   # Your own operating limits, if you have them; used only by live mode's unvalidated alerts.
   limits: {batt_voltage: [6.8, 8.4], batt_temp: [0, 45]}
+  # A sensor that keeps sending the same value for longer than this may be frozen ("pilot rehearse" helps to choose):
+  # unchanged: {batt_temp: 6h, panel_temp_px: 2h}
   # A stricter rule for channels without limits: beyond everything seen before (unvalidated; see the quick start).
   # Leave out counters that always rise, such as uptime_s:
   # unusual: true

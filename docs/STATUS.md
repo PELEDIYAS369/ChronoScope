@@ -33,6 +33,8 @@ Read this first in every session. Update it at the end. The detailed record is i
   one found 10 of 26 faults at heating stations with alerts in 4% of ordinary weeks, but about 7 by chance (EXP-039). It needs about a year of history:
   `pilot rehearse` counts on a team's own data how often it would have gone off. An alert can be marked harmless (DEC-045):
   fewer false alarms, but also fewer faults found (EXP-038).
+- **A frozen sensor (EXP-043), automatic alert failed:** on ESA Mission 2, 4 of 13 incidents matched an ESA label on the same channel, and half were needed. Not in live mode. A team can set
+  the longest time a channel may keep one value (`channels.unchanged`, DEC-047), and `pilot rehearse` names limits that would have stayed quiet.
 - **Users:** none yet. No pilot, no operator data. Storm-study reports went to six CubeSat teams on 2026-12-07, with no offer; who and when is in E:\ChronoScope-outreach\OUTREACH_LOG.md (not in git). Outreach to four Indian operators sent 2026-12-11. Requests for criticism of the method went to nine university
   researchers on 2026-12-14, with no offer; who is in the same private log.
 
@@ -84,7 +86,7 @@ Read this first in every session. Update it at the end. The detailed record is i
 6. ~~OpenMCT or Grafana panel~~ (done, DEC-031)
 
 Live detection stays research (DEC-020, DEC-032): do not promise it. Used up for detection: ESA Missions
-1, 2 and 3, SMAP, MSL, CATS, SMD, QAPPD, RCF-Power, PSM, SKAB, CARE to Compare and PreDist. Used up for ranking: also HAI 20.07, 21.03 and 22.04;
+1, 2 and 3, SMAP, MSL, CATS, SMD, QAPPD, RCF-Power, PSM, SKAB, CARE to Compare, PreDist and MetroPT2. Used up for ranking: also HAI 20.07, 21.03 and 22.04;
 for causes: also 3W. HAI 23.05 is unopened.
 
 ## Next

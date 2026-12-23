@@ -45,7 +45,7 @@ _SOURCE_KEYS = {
 _NEEDED = {"csv": {"path", "time_column"}, "parquet": {"path"}, "satnogs": {"decoder"},
            "influxdb": {"url", "measurements", "start"}, "yamcs": {"url", "instance", "parameters", "start"},
            "ccsds": {"path", "xtce", "time"}, **_STREAM_NEEDED}
-_CHANNEL_KEYS = {"include", "exclude", "units", "status", "numeric", "limits", "groups", "unusual"}
+_CHANNEL_KEYS = {"include", "exclude", "units", "status", "numeric", "limits", "groups", "unusual", "unchanged"}
 _COMMAND_KEYS = {"path", "time_column", "name_column", "time_format", "timezone", "delimiter"}
 
 
@@ -103,6 +103,7 @@ class PilotConfig:
     numeric: list[str] = field(default_factory=list)
     limits: dict[str, list] = field(default_factory=dict)
     groups: dict[str, str] = field(default_factory=dict)
+    unchanged: dict[str, str] = field(default_factory=dict)  # the longest time each may keep one value (pilot/unchanged.py)
     unusual: bool = False  # "beyond everything seen before" alerts in live mode (pilot/unusual.py)
     known_events: list[list[str]] = field(default_factory=list)
     event_notes: dict[str, dict[str, str]] = field(default_factory=dict)  # "start|end" -> name, cause, fix (pilot/seen.py)
@@ -180,6 +181,15 @@ def load_config(path: str | Path) -> PilotConfig:
         for x in lim:
             if x is not None and (isinstance(x, bool) or not isinstance(x, (int, float))):
                 raise PilotError(f"channels.limits.{c} must hold numbers or null, not {x!r}")
+    if not isinstance(ch.get("unchanged") or {}, dict):
+        raise PilotError("channels.unchanged must be channel names with a time each, such as {batt_temp: 2h}")
+    for c, longest in (ch.get("unchanged") or {}).items():
+        try:
+            ok = isinstance(longest, str) and pd.Timedelta(longest) >= pd.Timedelta("1s")  # "5" would be 5 ns
+        except ValueError:
+            ok = False
+        if not ok:
+            raise PilotError(f"channels.unchanged.{c} must be a time with its unit, such as 30min, 2h or 1D, not {longest!r}")
     if not isinstance(ch.get("unusual", False), bool):
         raise PilotError("channels.unusual must be true or false")
     cmd = raw.get("commands")

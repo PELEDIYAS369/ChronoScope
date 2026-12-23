@@ -227,6 +227,7 @@ def _names(cfg: PilotConfig, found: set[str], t: Trial) -> None:
         t.add("ok", "channels", f"the mapping file keeps {len(kept):,} of the {_plural(len(found), 'channel')} in "
                                 f"the sample (left out: {', '.join(out[:10])}{', ...' if len(out) > 10 else ''})")
     named = [("include", cfg.include), ("exclude", cfg.exclude), ("units", cfg.units), ("limits", cfg.limits),
+             ("unchanged", cfg.unchanged),
              ("status", cfg.status), ("numeric", cfg.numeric), ("groups", cfg.groups)]
     for key, names in named:
         names = list(dict.fromkeys(map(str, names)))  # in order, once each

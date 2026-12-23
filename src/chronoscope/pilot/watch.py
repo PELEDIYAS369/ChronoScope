@@ -3,6 +3,7 @@ Live mode: keep a store up to date, write the report when an operator marks an a
 
 The alerts are NOT VALIDATED on a team's own telemetry. They say "look here", nothing more:
 - range checks against the operator's limits or the channel's past range;
+- with ``channels.unchanged``, a channel that keeps the same value for longer than the team allows (``unchanged.py``);
 - with ``channels.unusual: true``, unusual-change alerts (``unusual.py``) instead of the past-range check. In their one
   test on new data they raised no false alert but missed most faults (EXP-034).
 """
@@ -15,7 +16,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from src.chronoscope.pilot import unusual
+from src.chronoscope.pilot import unchanged, unusual
 from src.chronoscope.pilot.config import PilotConfig, PilotError, utc
 from src.chronoscope.pilot.health import Heartbeat
 from src.chronoscope.pilot.ranking import DAY, DEFAULT_LENGTH, rank
@@ -90,6 +91,8 @@ def arrival_alerts(store: Store, arrived: Arrivals, before: dict[str, int], base
             continue
         start, end = new.index[0] - baseline_days * DAY, new.index[0] - pd.Timedelta(1)
         chunks = None if first is None else _as_before(store, arrived, c, start, end, first)
+        if c in (store.meta.get("unchanged") or {}) and (line := unchanged.check(store, c, new, PREFIX)):
+            out.append(line)
         done = False
         if kind == "numeric" and store.meta.get("unusual"):
             done, line = unusual.check(store, c, new, baseline_days, PREFIX)
