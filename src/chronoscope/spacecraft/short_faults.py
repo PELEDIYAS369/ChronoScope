@@ -19,13 +19,17 @@ from src.chronoscope.spacecraft.nasa_smap import (
 )
 
 MAX_PAST = 1_000_000
+STILL = 1.0  # EXP-055 (failed, not in use): a channel that never moved before counts as at most ten times beyond its past
 
 
-def rarity(x: float, past: np.ndarray) -> float:
-    """-log10 of the share of ``past`` at least as large as x, plus log10 of the excess over its largest value."""
+def rarity(x: float, past: np.ndarray, least: float = 0.0) -> float:
+    """-log10 of the share of ``past`` at least as large as x, plus log10 of the excess over its largest value.
+
+    The excess is counted from ``least`` where the largest value is smaller than that.
+    """
     if x < 0 or not len(past):
         return 0.0
-    k, top = int((past >= x).sum()), float(past.max())
+    k, top = int((past >= x).sum()), max(float(past.max()), least)
     return float(-np.log10((1 + k) / (1 + len(past))) + (np.log10(max(1.0, x / max(top, 1e-9))) if k == 0 else 0.0))
 
 
@@ -40,10 +44,15 @@ def score(v: np.ndarray, a: int, b: int) -> float:
     return best
 
 
-def plant_score(v: np.ndarray, a: int, b: int, known: np.ndarray | None = None) -> float:
+def plant_score(v: np.ndarray, a: int, b: int, known: np.ndarray | None = None, by_range: bool = True,
+                still: float | None = None) -> float:
     """EXP-041's score: ``score``'s two sizes and how far the channel moved (highest minus lowest value) in the fault.
 
     ``known`` marks samples of known faults: past stretches that touch one are left out.
+    ``by_range`` (EXP-054): how far outside its envelope a channel went counts in widths of its past range. Without it (as
+    in EXP-041 to EXP-053), a channel that never left its envelope before gets a score that depends on its unit.
+    ``still`` (tried in EXP-055 and EXP-056, both failed, not in use): a channel that never moved at all before has no size to compare a move with, so its
+    excess is held at this. Without it, the size in the channel's own unit decides.
     """
     lo, n = max(0, a - MAX_PAST), b - a
     v, a = np.asarray(v[lo:b], float), a - lo
@@ -54,7 +63,10 @@ def plant_score(v: np.ndarray, a: int, b: int, known: np.ndarray | None = None) 
     ok = np.ones(blocks, bool) if known is None else ~known[lo + first:lo + a].reshape(blocks, n).any(axis=1)
     past = v[first:a].reshape(blocks, n)[ok]
     best = rarity(float(np.ptp(v[a:])), np.ptp(past, axis=1))
-    for e in (jump_error(v, JUMP), envelope_error(v, ENVELOPE)):
+    width = float(np.ptp(past)) if by_range and past.size else 0.0
+    for e, least in ((jump_error(v, JUMP), 0.0), (envelope_error(v, ENVELOPE), width)):
         top = e[first:a].reshape(blocks, n)[ok].max(axis=1)
-        best = max(best, rarity(float(e[a:].max()), top[top >= 0]))
+        best = max(best, rarity(float(e[a:].max()), top[top >= 0], least))
+    if still is not None and past.size and np.ptp(past) == 0:
+        best = min(best, float(np.log10(1 + len(past))) + still)
     return best

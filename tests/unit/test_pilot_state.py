@@ -1,6 +1,8 @@
 """Live mode's own files: a cut-off line, a half-written file or a second writer must not stop the reports."""
 
 import json
+import os
+from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -11,6 +13,7 @@ from src.chronoscope.pilot import alarms as al
 from src.chronoscope.pilot import notify as nt
 from src.chronoscope.pilot import watch as w
 from src.chronoscope.pilot.config import PilotError, load_config
+from src.chronoscope.pilot import state
 from src.chronoscope.pilot.state import append_line, read_json, read_lines
 from src.chronoscope.pilot.store import Store
 from tests.unit.test_pilot_alarms import SRC, _yalarm
@@ -24,6 +27,39 @@ def sat(tmp_path):
     _csv(tmp_path / "t.csv")
     (tmp_path / "sat.yaml").write_text("name: DemoSat\nsource: {type: csv, path: t.csv, time_column: time}\n")
     return tmp_path
+
+
+def test_a_store_waits_for_files_that_windows_refuses_for_a_moment(tmp_path, monkeypatch):
+    st = Store(tmp_path / "s", create=True)
+    batch = {"a": pd.Series([1.0, 2.0], index=pd.date_range("2026-01-01", periods=2, freq="1min"))}
+    refused = {}
+
+    def busy(real):  # each file is refused twice, whether it is replaced or read
+        def do(*args, **kw):
+            key = (real.__name__, str(args[-1] if real is os_replace else args[0]))
+            refused[key] = refused.get(key, 0) + 1
+            if refused[key] <= 2:
+                raise PermissionError(13, "Access is denied")
+            return real(*args, **kw)
+        return do
+
+    os_replace = os.replace
+    monkeypatch.setattr(os, "replace", busy(os.replace))
+    monkeypatch.setattr(Path, "read_text", busy(Path.read_text))
+    assert st.append(batch) == 2
+    assert len(Store(st.root).frame("a")) == 2
+    assert {k[0] for k in refused} == {"replace", "read_text"}
+
+
+def test_a_file_that_stays_refused_is_an_error(tmp_path, monkeypatch):
+    monkeypatch.setattr(state, "PATIENCE", 0.05)
+
+    def never(*_):
+        raise PermissionError(13, "Access is denied")
+
+    monkeypatch.setattr(os, "replace", never)
+    with pytest.raises(PermissionError):
+        state.write_json(tmp_path / "x.json", {})
 
 
 # -- the helpers -------------------------------------------------------------- #

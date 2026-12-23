@@ -174,21 +174,21 @@ button.ghost{background:transparent;border:1px solid var(--line);color:var(--tex
 </style></head><body>
 <div id="login" class="panel" hidden>
   <h2>ChronoScope</h2>
-  <p>Type the token this server was started with (CHRONOSCOPE_READ_TOKEN, or CHRONOSCOPE_HOOK_TOKEN). It is kept only in this tab.</p>
+  <p>Type your own token, or the one this server was started with (CHRONOSCOPE_READ_TOKEN or CHRONOSCOPE_HOOK_TOKEN). It is kept only in this tab.</p>
   <p>Using the demo? Every start has a new token. Use the page that the newest start opened, or paste the address it printed here.</p>
   <form id="loginForm"><input id="token" type="password" autocomplete="off" style="width:100%" placeholder="token">
   <p id="loginErr" class="err"></p><button type="submit">Open</button></form>
 </div>
 <div id="app" hidden>
 <header><h1>CHRONOSCOPE <span id="storeName"></span></h1><span id="watch" class="badge">…</span>
-  <span class="dim" id="newest"></span><span class="spacer"></span><span class="dim" id="updated"></span><button id="markBtn" class="ghost">Mark a problem</button></header>
+  <span class="dim" id="newest"></span><span class="spacer"></span><span class="dim" id="you"></span><span class="dim" id="updated"></span><button id="markBtn" class="ghost">Mark a problem</button></header>
 <main>
   <ul id="reasons" class="reasons" hidden></ul>
   <section class="panel" id="markPanel" hidden><h2>Mark a problem</h2>
     <form id="markForm">When it began (your time) <input id="markTime" type="datetime-local" step="60">
       lasting <input id="markMin" type="number" min="1" max="1440" value="30" style="width:80px"> min
       <button type="submit">Ask for a report</button><span id="markMsg"></span></form>
-    <p class="dim" style="margin:8px 0 0">The running 'pilot watch' writes the report once data up to the end has arrived, and an early one within minutes if a channel already stands out. Needs the full token, not the read-only one.</p></section>
+    <p class="dim" style="margin:8px 0 0">The running 'pilot watch' writes the report once data up to the end has arrived, and an early one within minutes if a channel already stands out. A read-only token cannot mark.</p></section>
   <section class="cards">
     <div class="card"><small>Channels</small><b id="cChannels">–</b></div>
     <div class="card"><small>Outside limits now</small><b id="cOut">–</b></div>
@@ -209,6 +209,7 @@ button.ghost{background:transparent;border:1px solid var(--line);color:var(--tex
   <section class="panel"><div style="display:flex;gap:12px;align-items:center;margin-bottom:10px">
     <h2 style="margin:0">Channels</h2><span class="spacer"></span><input id="filter" placeholder="Filter channels"></div>
     <div id="channels"></div></section>
+  <section class="panel" id="didPanel" hidden><h2>Who did what</h2><div id="did"></div></section>
   <section class="panel" id="fleetPanel" hidden><h2>Fleet</h2><div id="fleet"></div></section>
 </main></div>
 <script>
@@ -282,7 +283,7 @@ function renderAnswers(rows) {
     try {
       const res = await fetch('/package', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
         body: JSON.stringify({ time: b.dataset.s, end: b.dataset.e || null }) });
-      if (res.status === 401) throw new Error('needs the full token (CHRONOSCOPE_HOOK_TOKEN), not the read-only one');
+      if (res.status === 401) throw new Error('this token can only read');
       if (!res.ok) throw new Error(await res.text());
       const name = (res.headers.get('Content-Disposition') || '').split('filename="')[1]?.replace('"', '') || 'incident.zip';
       const a = document.createElement('a'); a.href = URL.createObjectURL(await res.blob()); a.download = name; a.click();
@@ -322,7 +323,7 @@ function renderAlerts(rows) {
     try {
       const res = await fetch('/harmless', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
         body: JSON.stringify({ time: b.dataset.t, channel: b.dataset.c ?? null, undo: !!b.dataset.u }) });
-      if (res.status === 401) throw new Error('sign in with the full token (CHRONOSCOPE_HOOK_TOKEN), not the read-only one');
+      if (res.status === 401) throw new Error('this token can only read');
       if (!res.ok) throw new Error(await res.text());
       const al = await get('/alerts'); renderAlerts((await al.json()).alerts);
     } catch (err) { b.disabled = false; $('harmMsg').textContent = 'Not saved: ' + (err.message || err); $('harmMsg').className = 'err'; }
@@ -364,6 +365,13 @@ function renderFleet(rows) {
       '</td><td class="num">' + ago(r.last_data) + '</td></tr>').join('') + '</table>';
 }
 
+function renderDid(d) {
+  $('you').textContent = 'signed in: ' + d.you;
+  $('didPanel').hidden = !d.activity.length;
+  $('did').innerHTML = '<table><tr><th>When</th><th>Who</th><th>What</th></tr>' + d.activity.slice(0, 15).map(a => '<tr><td class="num">' + ago(a.at) +
+    '</td><td>' + esc(a.who) + '</td><td>' + esc(a.did) + ': ' + esc(a.about) + '</td></tr>').join('') + '</table>';
+}
+
 async function load() {
   if (!token) return showLogin();
   try {
@@ -379,6 +387,8 @@ async function load() {
     } else { $('channels').innerHTML = '<div class="err">' + esc((await c.json()).detail || 'channels could not be read') + '</div>'; }
     const al = await get('/alerts');
     if (al.ok) renderAlerts((await al.json()).alerts);
+    const w = await get('/activity');
+    if (w.ok) renderDid(await w.json());
     const f = await get('/fleet?format=table');
     if (f.ok) renderFleet(await f.json());
     $('updated').textContent = 'updated ' + new Date().toLocaleTimeString();
@@ -462,7 +472,7 @@ $('markForm').onsubmit = async e => {
   try {
     const res = await fetch('/alarm', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body });
     const d = await res.json().catch(() => ({}));
-    $('markMsg').textContent = res.status === 401 ? 'Not allowed with this token: sign in with CHRONOSCOPE_HOOK_TOKEN to mark.'
+    $('markMsg').textContent = res.status === 401 ? 'Not marked: this token can only read.'
       : !res.ok ? 'Not marked: ' + (d.detail || res.status)
       : d.already_marked ? 'That time was already marked; its report is on the way or above.'
       : 'Marked. The report appears under Latest reports once the data has arrived.';

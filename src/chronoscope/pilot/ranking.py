@@ -23,6 +23,7 @@ import pandas as pd
 from scipy.ndimage import maximum_filter1d
 
 from src.chronoscope.pilot.config import PilotError, utc
+from src.chronoscope.pilot.steps import late_steps
 from src.chronoscope.pilot.store import Store
 from src.chronoscope.spacecraft import root_channel as rc
 from src.chronoscope.spacecraft.esa_adb import AnomalyEvent
@@ -35,6 +36,8 @@ from src.chronoscope.spacecraft.status_channels import indicators
 FLAG = 3.29  # EXP-012's frozen flag threshold
 TOO_SHORT = ("No score reaches the 3.29 flag level. The history is short for an event of this length, so only a change far beyond anything seen "
              "before could reach it: this does not mean that nothing happened. The order is then the best hint there is.")
+FIRST_DAY = ("This event is longer than a day, and only its first 24 hours were looked at. If the trouble grew slowly, mark the last day instead: "
+             "on real wind turbine failures that built up over days or weeks, the first day pointed at the failed part in 1 of 24, the last day in 10.")
 GUARD = 24  # bins around a known event kept out of the reference, as in EXP-012
 MIN_WINDOWS = 100
 MAX_STATES = 50
@@ -79,6 +82,7 @@ class RankResult:
     warnings: list[str] = field(default_factory=list)
     past: list[tuple[pd.Timestamp, pd.Timestamp]] = field(default_factory=list)  # known events that ended before
     operating: list[str] = field(default_factory=list)  # the channels whose effect on the others was allowed for
+    steps: list[str] = field(default_factory=list)  # what should have followed and did not (pilot/steps.py), for the hints
     full: pd.Timestamp | None = None  # set in an early answer: the full one looks at the data up to this time
     past_scores: dict[str, np.ndarray] = field(default_factory=dict)  # channel -> its score in each of them (negative: it went down), or NaN
 
@@ -192,6 +196,8 @@ def rank(store: Store, start, end=None, *, baseline_days: float | None = None, c
     starts = {w: rc.null_starts(nominal, w, warmup)}
 
     res = RankResult(start, end, (a, b), (t0, a))
+    if end - start > rc.CAP:
+        res.warnings.append(FIRST_DAY)
     spans = []  # first and last bin and window end of every past event
     if compare:
         for x, y in sorted({(utc(x), utc(y)) for x, y in store.meta["known_events"]})[-MAX_PAST:]:
@@ -275,6 +281,7 @@ def rank(store: Store, start, end=None, *, baseline_days: float | None = None, c
     res.ranked = [found[i] for i in order]
     if finer:
         res.ranked.sort(key=lambda f: -f.shown)  # equal ones stay in the order of the 5-minute score
+        res.steps = late_steps({c: s.loc[t0:] for c, (_, s) in loaded.items() if c not in res.skipped}, start, end, known)
 
     days = n_dev / 288
     if days < 90:

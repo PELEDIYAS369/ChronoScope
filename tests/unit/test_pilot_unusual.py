@@ -124,7 +124,7 @@ def test_samples_stored_without_a_watch_are_caught_up(tmp_path):
     _day(st, 2, spike=[700])  # imported by hand: learned from, not told
     assert not _told(st, _day(st, 3))
     ch = u.Channel.load(st.root / u.FOLDER / f"{st.meta['channels']['a']}.npz")
-    assert len(ch.alerts) == 1 and ch.rule.hi < 1e4
+    assert len(ch.alerts) == 1 and ch.rule.rule.hi < 1e4
 
 
 def test_known_events_and_own_alerts_are_left_out_when_the_past_is_read_again(tmp_path):
@@ -154,7 +154,7 @@ def test_a_change_that_lasts_becomes_normal():
     s = pd.Series(v, index=idx)
     ch = u.Channel.build(s.iloc[:1_500], u._spans([]), u._spans([]))
     assert ch.feed(s.iloc[1_500:])[0] == idx[2_000]
-    assert len(ch.alerts) == 0 and ch.rule.hi > 99
+    assert len(ch.alerts) == 0 and ch.rule.rule.hi > 99
 
 
 def test_an_unreadable_state_is_built_again(tmp_path):
@@ -171,3 +171,39 @@ def test_a_short_history_is_said(tmp_path, monkeypatch):
         (tmp_path / str(enough)).mkdir()
         found = _live(tmp_path / str(enough), on=True)[0]("0001.csv", _times(5), a=[5000.0] * 5)
         assert len(found) == 1 and ("samples of history, so this may be a false alert" in found[0]) is said
+
+
+def test_a_counter_and_a_coarse_sensor_stay_quiet_until_something_happens(tmp_path):
+    round_, _ = _live(tmp_path, on=True)
+    n = int((END - T0) / STEP)
+    rng = np.random.default_rng(6)
+    up, few = np.cumsum(rng.integers(0, 3, n + 400)), (rng.random(n + 400) < 0.02).astype(int)
+    _file(tmp_path / "in", "1000.csv", pd.date_range(T0, END, freq=STEP, inclusive="left"), up=up[:n], few=few[:n])
+    round_("1001.csv", _times(1), up=up[n:n + 1], few=few[n:n + 1])
+    assert not round_("1002.csv", _times(399, 1), up=up[n + 1:], few=few[n + 1:])
+    found = round_("1003.csv", _times(3, 400), up=[0, 1, 2], few=[4, 4, 4])  # a restart, and four steps up
+    assert len(found) == 2
+    assert "unusual change, a move of -" in found[1] and "a sample in this counter (mean of its last 5 samples) is beyond" in found[1]
+
+
+def test_a_known_event_left_out_of_the_past_is_not_a_move_of_the_counter():
+    t = pd.date_range(T0, periods=3_000, freq=STEP)
+    s = pd.Series(np.arange(3_000.0), t)
+    s.iloc[1_500:1_600] += 1e6  # a fault, known
+    known = np.array([[t[1_490].value, t[1_610].value]])
+    ch = u.Channel.build(s, known, np.zeros((0, 2), np.int64))
+    assert ch.rule.counter and ch.rule.rule.hi == pytest.approx(1)
+
+
+def test_state_from_an_older_version_is_built_again_and_keeps_its_alerts(tmp_path):
+    round_, st = _live(tmp_path, on=True)
+    assert len(round_("0001.csv", _times(1500), a=[5000.0] * 1500)) == 1
+    path = next((st.root / u.FOLDER).glob("*.npz"))
+    with np.load(path) as z:
+        old = {k: z[k] for k in z.files if k not in ("moves", "scale") and not k.startswith("rise_")}
+    old = {k.removeprefix("level_"): v for k, v in old.items()}
+    np.savez(path, **old)
+    assert u.Channel.load(path) is None and len(u.Channel.told(path)) == 1
+    round_("0002.csv", _times(5, 1500), a=[0.0] * 5)
+    ch = u.Channel.load(path)
+    assert len(ch.alerts) == 1 and ch.rule.rule.hi < 100  # 5000 did not become normal

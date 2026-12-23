@@ -7,7 +7,7 @@ GUARD samples of them, so a short fault never becomes normal and a slow start is
 that has been alerting for HOLD samples has changed for good: its new values become normal.
 
 It cannot see a fault that stays inside the usual range (a frozen sensor, a wrong shape), and a counter that always
-rises alerts for ever: leave counters out.
+rises alerts for ever: leave counters out, or use ``change_alert.py``, which looks at how fast they rise.
 """
 
 from __future__ import annotations
@@ -30,6 +30,7 @@ class RangeAlert:
         """``since``: the first sample of the past that counts for the range."""
         past = np.asarray(past, float)
         self.beyond = beyond
+        self.least = 0.0  # an alert needs at least this much beyond the range, in the channel's own unit
         s = smoothed(past, smooth)[since:]
         self.lo, self.hi = float(s.min()), float(s.max())
         same = past.max() == past.min()
@@ -47,9 +48,9 @@ class RangeAlert:
                 "last": np.array(self.last), "waiting": np.array(self.waiting)}
 
     @classmethod
-    def restore(cls, state) -> "RangeAlert":
+    def restore(cls, state) -> RangeAlert:
         self = cls.__new__(cls)
-        self.beyond = BEYOND
+        self.beyond, self.least = BEYOND, 0.0
         self.t, self.alerted, self.start = (int(v) for v in state["now"])
         self.lo, self.hi, self.floor, self.run_lo, self.run_hi = (float(v) for v in state["levels"])
         self.last = deque(state["last"].tolist(), maxlen=SMOOTH)
@@ -64,7 +65,7 @@ class RangeAlert:
             if self.alerted < self.t - 2 * GUARD:
                 self.lo, self.hi = min(self.lo, old), max(self.hi, old)
         self.waiting.append(x)
-        alert = max(x - self.hi, self.lo - x) > self.beyond * max(self.hi - self.lo, self.floor)
+        alert = max(x - self.hi, self.lo - x) > max(self.beyond * max(self.hi - self.lo, self.floor), self.least)
         if alert:
             if self.t - self.alerted > GUARD:
                 self.start, self.run_lo, self.run_hi = self.t, x, x

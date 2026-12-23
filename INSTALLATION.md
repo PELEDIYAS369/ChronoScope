@@ -4,7 +4,7 @@ Every command below was checked against the current code on 2026-12-07.
 
 ## System Requirements
 
-- **Python 3.11 or newer** (CI tests 3.11 and 3.12)
+- **Python 3.11 or newer** (CI tests 3.11 and 3.13 on Linux, 3.12 on Windows and macOS)
 - **Operating system:** Windows, macOS or Linux
 - **Disk:** a few hundred MB for the code and packages, plus ~17 GB if you build
   the 10-year DSCOVR corpus
@@ -99,8 +99,10 @@ python -m uvicorn src.chronoscope.api.app:app --port 8000
 - Health check (no key): `curl http://localhost:8000/api/v1/health`
 - Status (key needed): `curl -H "X-API-Key: <one of your keys>" http://localhost:8000/api/v1/status`
 
-The `/dashboard`, `/map` and `/globe` pages and their data endpoints are not
-behind the API key yet, so run the server only on a trusted network.
+Anyone who can reach the server can read the `/dashboard`, `/map` and `/globe`
+pages and their data, unless you set `CHRONOSCOPE_PAGES_NEED_KEY=1`: then the data
+need the API key too. Starting an ingest always needs it. Set it, or run the server
+only on a trusted network.
 
 ## Demos (need internet)
 

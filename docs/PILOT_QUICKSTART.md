@@ -131,6 +131,8 @@ source:
 | `channels.groups` | `{volt: power, gyro_x: attitude}`, to count unusual channels per subsystem |
 | `commands` | a CSV log of telecommands: `path`, `time_column`, `name_column` (see below) |
 | `known_events` | past problems (`start`, `end`), so that they do not count as normal; with `name`, `cause` and `fix`, reports show them again (see below) |
+| `notify`, `expect_data` | where reports, alerts and problems are sent, and how often data should arrive (section 5) |
+| `keep_data` | delete samples older than this, such as `800D` (at least `90D`); without it everything is kept. Counted back from the newest sample. Files are deleted whole, so somewhat more may stay, and each channel keeps its last file. Reports, answers and packages are never deleted. Live alerts compare with the past year and "Seen before?" needs the samples of the old events, so keep more than a year if you can |
 
 **Command log (optional):** with at least 30 days of sent commands, reports say whether an unusual
 command came just before the anomaly. List past problems in `known_events` too: the hint relies on them.
@@ -140,6 +142,15 @@ commands: {path: commands.csv, time_column: time, name_column: command}
 ```
 
 It is a hint, not the cause (EXP-017 in docs/EXPERIMENTS.md says how far to trust it).
+
+For events of up to two hours the hints can also name a late step, for channels with two to six states (on/off, open/closed, modes):
+
+```
+Late step: switch should have turned to 1 after valve turned to 1. In normal operation it came within 10 s (1999 times seen); this time it had not come after 5 minutes.
+```
+
+Nothing has to be set up: the pairs are learned from your own history, and a step must have been seen at least 20 times. No such line means that nothing was at least twice as late as usual. It was tested on one station with a real
+control and simulated sensors and valves (EXP-057). It does not say why: a machine that stops for another reason misses steps too.
 
 **Past problems with their cause and fix (optional):** write down what you found last time, and a report on a new
 anomaly shows the past events that looked most like it, with your own notes.
@@ -162,6 +173,10 @@ seen only once or twice before was often missed.
 Words such as ON/OFF are recognised as status channels by themselves. Then run the three commands of
 step 2 with your own file. `--end` is optional (default: 30 minutes after `--time`); at most the first
 24 hours are examined, plus the 2 hours before.
+
+**Trouble that grew over days or weeks:** mark the last day, not the whole time. On 24 real wind turbine failures the first day of the build-up put the failed part among the first three for 1, the last
+day for 10 (EXP-051). Less than half is right either way, so take it as a hint. The report warns when an event is longer than a day.
+Trouble that comes back for minutes and is gone in between is not covered: on 31 such problems the last day put the named part among the first three for 9, no better than chance (EXP-052).
 
 **Short events:** when the event lasts at most 2 hours, the channels are ordered by what they did between `--time` and `--end`,
 sample by sample, so give `--end` if you know it. Times that are 5 to 15 minutes too wide did little harm in our practice data; a start that is a few
@@ -416,6 +431,8 @@ failed its test (EXP-043).
 **Unusual-change alerts (optional).** Add `unusual: true` under `channels:` for a stricter rule: the mean of the last 5
 samples is beyond everything the channel did before, by more than 20% of that range. For channels without limits it
 takes the place of the 10% check above, which also reacts to single-sample glitches. Each incident is told once.
+A change smaller than one step of the sensor is ignored. For a channel that only rises, such as an uptime or packet counter, it watches how fast it rises instead: a restart
+to 0 is told, a full counter that starts again is not.
 
 What to expect (EXP-034, three kinds of data it had never seen): it raised no false alert, but found only 101 of 228
 power-station faults, 5 of 72 server faults and 0 of 33 on a helicopter testbed. It is good at outages and values that go
@@ -424,6 +441,7 @@ not mean that all is well. Its lines are marked `UNVALIDATED ALERT` too.
 
 On real wind turbines (EXP-037) the same rule found 13 of 33 failures and raised a false alarm on 8 of 40 healthy recordings.
 Treat an alert as a reason to look, not as a verdict.
+On 11 years of ESA Mission 1 (76 channels) it found 43 of 79 anomalies and gave about one other alert a month, a third of what it gave before counters and coarse sensors were allowed for (EXP-050).
 
 **Give it about a year of history first.** On 93 real heating stations (EXP-039), it went off by mistake in roughly 1 of 2 or 3 ordinary
 weeks with under three months of history, 1 of 4 with three to five months, 1 of 10 with five to twelve months and 1 of 40 with more
@@ -440,7 +458,7 @@ would have gone off (with under 3 months, 3 to 12 months and over a year of hist
 and how many of your `known_events` it would have announced, next to how many luck alone would give. Nothing is written to the store. If
 it finds no more of your faults than luck does, leave it off and use `channels.limits`.
 
-**Was an alert harmless?** Press **Harmless** next to it on the web page (needs the full token), or run:
+**Was an alert harmless?** Press **Harmless** next to it on the web page (a read-only token cannot), or run:
 
 ```
 chronoscope pilot harmless --store mysat_store --time "2026-03-01 12:00:00" --channel bus_voltage
@@ -456,7 +474,7 @@ turbine data (EXP-038) false alarms fell from 20 to 8 of 50 healthy recordings, 
   how many it has: with only 400 samples of a pump testbed, the rule alerted during 68% of the fault-free time (EXP-035).
 - List past faults in `known_events`: one that is not listed counts as normal. The list can be changed later.
 - Short faults never become normal. A change that lasts 5,000 samples does.
-- Leave out counters that always rise (`channels.exclude`), or they alert again and again.
+- Leave out channels that are always noisy (`channels.exclude`), or they alert again and again.
 
 - **One writer per store.** Only one `pilot watch` or `pilot ingest` can write a store at a time; a second one stops
   with a message. Reports, ranks, packages and the fleet view can run meanwhile. To add older files while a watch
@@ -516,18 +534,39 @@ example satellite live, with a two-minute fault after about a minute, runs `pilo
 and opens the web page already signed in. Watch a channel turn red and the report appear; click a channel
 for its chart.
 
-**Web page:** while the listener runs, open `http://localhost:8787/` and type the secret (or the read-only
-`CHRONOSCOPE_READ_TOKEN`). It shows whether `pilot watch` is running, the latest reports (click one for its
+**Web page:** while the listener runs, open `http://localhost:8787/` and type your own token (below), the secret, or the
+read-only `CHRONOSCOPE_READ_TOKEN`. It shows whether `pilot watch` is running, the latest reports (click one for its
 ranked channels and the full report), and every channel's newest value, age and limits, with channels outside
 their limits listed first. Click a channel for its chart (limits and report times shown); **Mark a problem**
-asks for a report, and each report has **Download evidence package**: the same sealed zip as `pilot package` (both need the full token). `pilot listen --open` opens the page in your browser. It refreshes every 10 seconds and loads nothing from the internet.
+asks for a report, and each report has **Download evidence package**: the same sealed zip as `pilot package` (a read-only token can do neither). `pilot listen --open` opens the page in your browser. It refreshes every 10 seconds and loads nothing from the internet.
+
+**A token for each person:** instead of sharing the secret, give everybody their own:
+
+```
+chronoscope pilot people --store mysat_store --add "Asha"
+chronoscope pilot people --store mysat_store --add-read-only "Control room screen"
+chronoscope pilot people --store mysat_store --remove "Asha"
+chronoscope pilot people --store mysat_store
+```
+
+A token is shown once, when it is made; the store keeps only its hash. Removing a person works at once, without a restart,
+and the others keep theirs. The page shows who marked a problem, answered an alert or made a package (`GET /activity`, kept in
+`activity.jsonl`). What is done with the secret appears as "shared token", so keep it for Grafana and other systems.
+Marks made with commands on the ChronoScope computer are not in this list.
 
 In Grafana: Alerting, Contact points, Add, type **Webhook**, URL `http://localhost:8787/grafana`. Under the
 optional settings, Authorization header scheme `Bearer`, credentials your secret. Press Test: it marks a time.
 Then choose this contact point in your alert rules or notification policy.
 
-If Grafana runs on another computer, add `--host 0.0.0.0` and use this computer's address. The secret then
-crosses the network unencrypted, so do this only inside a trusted network or behind an https proxy.
+If Grafana runs on another computer, add `--host 0.0.0.0` and use this computer's address. Give the listener your
+certificate as well, or the secret crosses the network unencrypted:
+
+```
+chronoscope pilot listen --store mysat_store --host 0.0.0.0 --tls-cert chronoscope.pem --tls-key chronoscope.key
+```
+
+The page and the address for Grafana then start with `https://`. A renewed certificate is taken over without a restart
+([details](OPERATIONS.md#others-on-the-network)). An https proxy in front works as well.
 
 **Any other system** (a mission control system, a script, an operator's button): the same listener takes
 
@@ -554,6 +593,30 @@ notify:
   - {type: yamcs, url: https://yamcs.example.org, instance: myproject, token_env: YAMCS_TOKEN, severity: WARNING}
 ```
 
+**Alerts and problems too.** By default a target gets only reports. `send` lists what else it should get:
+
+```yaml
+notify:
+  - {type: slack, url_env: SLACK_WEBHOOK_URL, send: [answers, limits, unvalidated, problems]}
+  - {type: email, host: smtp.example.org, from: chronoscope@example.org, to: [on-call@example.org], send: [limits, problems]}
+expect_data: 3h
+```
+
+| `send` | A message when |
+|---|---|
+| `answers` | a report is written (the default) |
+| `limits` | a sample is outside `channels.limits`, or a channel keeps one value for longer than `channels.unchanged` |
+| `unvalidated` | another live alert is raised: outside the past range, a new state, an unusual change. These can be false alarms: run `pilot rehearse` before you let the unusual-change alert wake anyone |
+| `problems` | `pilot watch` has failed to read the data for 10 minutes, or nothing new has arrived for `expect_data`; and once more when it is over. Also when live mode itself stops, the disk is nearly full, backups fail or a certificate expires (below) |
+
+The alerts of one round go in one message. A channel is told once, then again only after it was back to normal (at most every
+30 minutes) or when it has stayed out for a day. `alerts.log` and the web page still have every alert. Choose `expect_data` longer than your
+longest gap between contacts. **A watch that is not running can send nothing**, so give `pilot listen` the same mapping file with
+`--config mysat.yaml`: it tells the `problems` targets when live mode has stopped or hangs, and when it runs again.
+It also warns when the disk is nearly full and when the page's certificate is about to expire, and with `--backups FOLDER` when the
+newest backup there is over two days old. If the whole computer
+is off, only a monitor on another computer can tell ([OPERATIONS.md](OPERATIONS.md)). ChronoScope does not replace the alarms of your control system.
+
 - **Webhook** messages are JSON (`satellite`, `anomaly_start`, `top` with channel, score and detail, `summary`,
   `caveat`). With `secret_env`, the header `X-ChronoScope-Signature: sha256=...` is the HMAC-SHA256 of
   `X-ChronoScope-Timestamp + "." + body`; check it, and refuse old timestamps.
@@ -565,7 +628,7 @@ notify:
   email target (see "Encrypted connections" above).
 - **Before the first anomaly**, `pilot try --config mysat.yaml --send-test` sends every target a test message and
   says which ones failed and why. The test is marked as one: webhook `status` is `"test"` (otherwise `"early"`
-  for an early answer, `"written"`, or `"updated with data that arrived late"`), the Grafana annotation is tagged `test`, and the Yamcs event has
+  for an early answer, `"written"`, or `"updated with data that arrived late"`; `"alert"`, with a list `alerts`, `"problem"` and `"solved"` for the messages above), the Grafana annotation is tagged `test`, and the Yamcs event has
   severity INFO.
   Tested on real Grafana, Yamcs and SMTP (Mailpit, STARTTLS with a login) servers; Slack with a stand-in only.
 

@@ -2,7 +2,8 @@
 Unusual-change alerts for live mode (``channels.unusual: true`` in the mapping file). Off by default.
 
 The rule is EXP-034's (``spacecraft/range_alert.py``): per numeric channel, the mean of the last 5 samples lies outside
-everything the channel did before by more than 20% of that range. On three kinds of data it had never seen it raised no
+everything the channel did before by more than 20% of that range, and by at least one step of its scale. For a counter
+it looks at how fast it rises (``change_alert.py``, EXP-049). On three kinds of data it had never seen it raised no
 false alert at all, but found only 101 of 228, 5 of 72 and 0 of 33 faults, so it did not pass its test. It cannot see a
 fault that stays inside the usual range. These alerts stay marked unvalidated.
 
@@ -22,7 +23,9 @@ import numpy as np
 import pandas as pd
 
 from src.chronoscope.pilot.harmless import SECOND, marks
-from src.chronoscope.spacecraft.range_alert import GUARD, NEVER, SMOOTH, RangeAlert
+from src.chronoscope.pilot.state import replace
+from src.chronoscope.spacecraft.change_alert import ChangeAlert
+from src.chronoscope.spacecraft.range_alert import GUARD, NEVER, SMOOTH
 
 MIN_PAST = 1_000  # samples before the rule says anything
 ENOUGH = 20_000  # fewer than this, and the alert says that false alerts are likely
@@ -46,7 +49,7 @@ def _spans(rows) -> np.ndarray:
 class Channel:
     """The rule, the time of its newest sample, and its own alerts so far (first and last time of each incident)."""
 
-    def __init__(self, rule: RangeAlert, until: int, known: np.ndarray, alerts: np.ndarray, history: int,
+    def __init__(self, rule: ChangeAlert, until: int, known: np.ndarray, alerts: np.ndarray, history: int,
                  quiet: int = MERGE + 1, harmless: np.ndarray = NONE) -> None:
         self.rule, self.until, self.known, self.alerts = rule, until, known, alerts
         self.history = history  # samples seen so far
@@ -65,22 +68,27 @@ class Channel:
         keep = ~_near(t, known) & ~_near(t, faults + np.array([-guard, guard]))
         if keep.sum() < MIN_PAST:
             return None
-        return cls(RangeAlert(past.to_numpy(float)[keep]), int(t[-1]), known, alerts, int(keep.sum()), harmless=harmless)
+        x = past.to_numpy(float)
+        return cls(ChangeAlert(x[keep], np.diff(x, prepend=x[0])[keep]), int(t[-1]), known, alerts, int(keep.sum()), harmless=harmless)
 
     def feed(self, new: pd.Series, every: list[pd.Timestamp] | None = None) -> tuple[pd.Timestamp, float, float, float] | None:
         """Go on with samples after ``until``; (time, mean, low, high) of the first new incident, or None. ``every`` gets all their times."""
         told = None
         for t, v in zip(new.index.as_unit("ns").asi8.tolist(), new.to_numpy(float).tolist()):
-            low, high = self.rule.lo, self.rule.hi
+            rule = self.rule.rule
+            low, high = rule.lo, rule.hi
             if self.rule.step(v):
+                if self.rule.rule is not rule:  # just now seen to be a counter, or no longer one
+                    rule = self.rule.rule
+                    low, high = rule.lo, rule.hi
                 if self.quiet > MERGE:
                     self.alerts = np.r_[self.alerts, _spans([[t, t]])]
-                    told = told or (pd.Timestamp(t), sum(self.rule.last) / len(self.rule.last), low, high)
+                    told = told or (pd.Timestamp(t), sum(rule.last) / len(rule.last), low, high)
                     if every is not None:
                         every.append(pd.Timestamp(t))
                 self.alerts[-1, 1] = t
                 self.quiet = 0
-                if self.rule.alerted == NEVER:  # a lasting change, now normal
+                if rule.alerted == NEVER:  # a lasting change, now normal
                     self.alerts = self.alerts[:-1]
                     self.quiet = MERGE + 1
             else:
@@ -94,16 +102,25 @@ class Channel:
         tmp = path.with_name(path.stem + ".tmp.npz")
         np.savez(tmp, until=self.until, quiet=self.quiet, history=self.history, known=self.known,
                  alerts=self.alerts, harmless=self.harmless, **self.rule.state())
-        tmp.replace(path)
+        replace(tmp, path)
 
     @classmethod
     def load(cls, path: Path) -> "Channel | None":
         try:
             with np.load(path) as z:
-                return cls(RangeAlert.restore(z), int(z["until"]), _spans(z["known"]), _spans(z["alerts"]),
+                return cls(ChangeAlert.restore(z), int(z["until"]), _spans(z["known"]), _spans(z["alerts"]),
                            int(z["history"]), int(z["quiet"]), z["harmless"] if "harmless" in z else NONE)
         except Exception:  # missing, unreadable, or from an older version: build it again
             return None
+
+    @staticmethod
+    def told(path: Path) -> np.ndarray:
+        """The alerts in a saved file, also one from an older version, so that what they were about does not become normal."""
+        try:
+            with np.load(path) as z:
+                return _spans(z["alerts"])
+        except Exception:  # missing or unreadable
+            return _spans([])
 
 
 def _numbers(s: pd.Series) -> pd.Series:
@@ -122,7 +139,7 @@ def check(store, c: str, new: pd.Series, baseline_days: float, prefix: str) -> t
     if ch is None or not np.array_equal(ch.known, known) or not np.array_equal(ch.harmless, harmless):
         start = first - pd.Timedelta(days=baseline_days)
         _, past = store.load(c, start=start, end=first - pd.Timedelta(1))
-        ch = Channel.build(_numbers(past), known, ch.alerts if ch is not None else _spans([]), harmless)
+        ch = Channel.build(_numbers(past), known, ch.alerts if ch is not None else Channel.told(path), harmless)
         if ch is None:
             return False, None
     after = pd.Timestamp(ch.until) + pd.Timedelta(1)
@@ -140,5 +157,6 @@ def check(store, c: str, new: pd.Series, baseline_days: float, prefix: str) -> t
         by = f"by {max(x - high, low - x) / (high - low):.0%} of that range"
     if ch.history < ENOUGH:
         by += f". It has only {ch.history:,} samples of history, so this may be a false alert"
-    return whole, (f"{prefix} {t:%Y-%m-%d %H:%M:%S} UTC {c}: unusual change, {x:.4g} (mean of its last {SMOOTH} samples) is "
+    what = f"a move of {x:.4g} a sample in this counter" if ch.rule.counter else f"{x:.4g}"
+    return whole, (f"{prefix} {t:%Y-%m-%d %H:%M:%S} UTC {c}: unusual change, {what} (mean of its last {SMOOTH} samples) is "
                    f"beyond everything seen before ({low:.4g} to {high:.4g}), {by}")

@@ -15,8 +15,33 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from datetime import datetime, timezone
 from pathlib import Path
+
+
+PATIENCE = 3.0  # seconds; readers hold a file open for milliseconds
+
+
+def when_free(do):
+    """
+    ``do()``, tried again for a moment while Windows refuses it. There, a file that one process has open cannot be replaced,
+    and one that is being replaced cannot be opened, so a dashboard that reads the store could make a live round fail.
+    """
+    end, wait = time.monotonic() + PATIENCE, 0.005
+    while True:
+        try:
+            return do()
+        except PermissionError:
+            if time.monotonic() + wait > end:
+                raise
+        time.sleep(wait)
+        wait = min(2 * wait, 0.1)
+
+
+def replace(tmp: Path, path: Path) -> None:
+    """Put the finished file ``tmp`` in the place of ``path`` in one step."""
+    when_free(lambda: os.replace(tmp, path))
 
 
 def append_line(path: Path, line: str) -> None:
@@ -58,7 +83,7 @@ def write_text(path: Path, text: str) -> None:
     """Replace the file in one step, so that a reader never sees half of it."""
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(text, encoding="utf-8")
-    os.replace(tmp, path)
+    replace(tmp, path)
 
 
 def write_json(path: Path, data) -> None:

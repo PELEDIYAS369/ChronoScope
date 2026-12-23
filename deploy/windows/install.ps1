@@ -90,7 +90,7 @@ try {
                 (New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 1)))
     $jobs = [ordered]@{
         watch  = @($always, "-Interval $Interval")
-        listen = @($always, "-Port $Port")
+        listen = @($always, "-Port $Port -BackupDir `"$BackupDir`"")
         backup = @((New-ScheduledTaskTrigger -Daily -At $BackupAt), "-Keep $Keep -BackupDir `"$BackupDir`"")
     }
     foreach ($job in $jobs.Keys) {
@@ -116,7 +116,8 @@ for ($i = 0; $i -lt 24; $i++) {
 }
 & $exe pilot status --store "$Root\stores\$Name"
 $ok = $LASTEXITCODE -eq 0
-Write-Host "Web page:  http://127.0.0.1:$Port/  (the token is in $Root\config\$Name.env)"
+$http = if (Select-String -Path "$Root\config\$Name.env" -Pattern '^\s*CHRONOSCOPE_TLS_CERT=.' -Quiet) { 'https' } else { 'http' }
+Write-Host "Web page:  ${http}://localhost:$Port/  (the token is in $Root\config\$Name.env)"
 Write-Host "Log:       $Root\logs\$Name-watch.log"
 if (-not $ok) { Write-Warning "Live mode is not running well yet. The log says why; LOCAL SERVICE must be able to read your telemetry files." }
 exit [int](-not $ok)

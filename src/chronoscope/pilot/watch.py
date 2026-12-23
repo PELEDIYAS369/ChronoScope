@@ -16,12 +16,13 @@ from pathlib import Path
 
 import pandas as pd
 
-from src.chronoscope.pilot import unchanged, unusual
+from src.chronoscope.pilot import notices, unchanged, unusual
 from src.chronoscope.pilot.config import PilotConfig, PilotError, utc
 from src.chronoscope.pilot.health import Heartbeat
+from src.chronoscope.pilot.notices import Alert
 from src.chronoscope.pilot.ranking import DAY, DEFAULT_LENGTH, rank
 from src.chronoscope.pilot.report import early_note, write_report
-from src.chronoscope.pilot.sources import ingest, now
+from src.chronoscope.pilot.sources import ingest, now, prune
 from src.chronoscope.pilot.state import append_line, read_json, read_lines, write_json
 from src.chronoscope.pilot.store import Arrivals, Store, as_series
 
@@ -67,7 +68,7 @@ def alerts(store: Store, since: pd.Timestamp | None, baseline_days: float) -> li
 
 
 def arrival_alerts(store: Store, arrived: Arrivals, before: dict[str, int], baseline_days: float,
-                   log=print) -> list[str]:
+                   log=print) -> list[Alert]:
     """
     Like ``alerts``, for the samples that one round added or changed (``Store.arrived``), whatever their time:
     a file that brings some channels later than others, or a stored-telemetry dump older than the samples
@@ -76,6 +77,11 @@ def arrival_alerts(store: Store, arrived: Arrivals, before: dict[str, int], base
     (``before``, in nanoseconds) are checked instead, and older ones it brought are said to be unchecked.
     """
     out, unchecked = [], []
+
+    def add(line: str, own: bool) -> None:
+        when, _, what = line[len(PREFIX) + 1:].partition(f" UTC {c}: ")
+        out.append(Alert(line, c, pd.Timestamp(when), what, own))
+
     for c in sorted(arrived.rows.keys() | arrived.over.keys()):
         if c in arrived.over:
             start = pd.Timestamp(before[c]) + pd.Timedelta(1) if c in before else None
@@ -93,16 +99,16 @@ def arrival_alerts(store: Store, arrived: Arrivals, before: dict[str, int], base
         start, end = new.index[0] - baseline_days * DAY, new.index[0] - pd.Timedelta(1)
         chunks = None if first is None else _as_before(store, arrived, c, start, end, first)
         if c in (store.meta.get("unchanged") or {}) and (line := unchanged.check(store, c, new, PREFIX)):
-            out.append(line)
+            add(line, own=True)
         done = False
         if kind == "numeric" and store.meta.get("unusual"):
             done, line = unusual.check(store, c, new, baseline_days, PREFIX)
             if line:
-                out.append(line)
+                add(line, own=False)
         if done and c not in store.meta["limits"]:
             continue  # the stricter rule has looked at every sample; the past-range check would only add false alerts
         if line := _check(store, c, kind, new, start, end, baseline_days, chunks):
-            out.append(line)
+            add(line, own=kind == "numeric" and c in store.meta["limits"])
     if unchecked:
         log(f"this round stored more than {arrived.cap:,} samples, too many to check each against the alert limits: "
             f"samples older than the previous newest one were not checked in {len(unchecked)} channel(s) "
@@ -164,8 +170,8 @@ def _check(store: Store, c: str, kind: str, new: pd.Series, start: pd.Timestamp,
     return f"{PREFIX} {bad.index[0]:%Y-%m-%d %H:%M:%S} UTC {c}: {what}" if len(bad) else None
 
 
-def _alert(store: Store, arrived: Arrivals | None, before: dict[str, int], baseline_days: float, log) -> None:
-    """Check what a round stored against the alert limits; log what is found and add it to alerts.log."""
+def _alert(cfg: PilotConfig, store: Store, arrived: Arrivals | None, before: dict[str, int], baseline_days: float, log) -> None:
+    """Check what a round stored against the alert limits; log what is found, add it to alerts.log and queue it for ``notify``."""
     if not arrived:
         return
     try:
@@ -176,9 +182,13 @@ def _alert(store: Store, arrived: Arrivals | None, before: dict[str, int], basel
         log(f"cannot check the alert limits: {e}")
         return
     for a in found:
-        log(a)
+        log(a.line)
     if found:
-        append_line(store.root / "alerts.log", "\n".join(found))
+        append_line(store.root / "alerts.log", "\n".join(a.line for a in found))
+    try:
+        notices.alerts(cfg, store, found, set(arrived.rows) | set(arrived.over), log)
+    except Exception as e:  # nor may a message that cannot be made
+        log(f"cannot queue the alerts for notify: {type(e).__name__}: {e}")
 
 
 def _ahead(store: Store, before: dict[str, int]) -> str | None:
@@ -206,13 +216,13 @@ def cycle(cfg: PilotConfig, store: Store, out: Path, *, baseline_days: float = 3
     try:
         got = ingest(cfg, store, session=session, log=log)
     except Exception:
-        _alert(store, store.arrived, before, baseline_days, log)  # files read before the failure are not read again
+        _alert(cfg, store, store.arrived, before, baseline_days, log)  # files read before the failure are not read again
         raise
     finally:
         arrived, store.arrived = store.arrived, None
     if got["new"]:
         log(f"{now():%Y-%m-%d %H:%M:%S} UTC: {got['new']:,} new samples")
-    _alert(store, arrived, before, baseline_days, log)
+    _alert(cfg, store, arrived, before, baseline_days, log)
     if cfg.source.get("alarms"):
         from src.chronoscope.pilot.alarms import poll_yamcs
 
@@ -238,6 +248,8 @@ def cycle(cfg: PilotConfig, store: Store, out: Path, *, baseline_days: float = 3
             if not got["new"] or key not in written:
                 continue
             a, b = (pd.Timestamp(x) for x in written[key]["window"])
+            if (cut := store.cut()) is not None and a < cut:
+                continue  # part of the window may be deleted by now: the report made with all of it stays
             if got.get("earliest") is not None and got["earliest"] > b:
                 continue  # everything read this round is later than the window
             if _window_counts(store, a, b) == written[key]["counts"]:
@@ -263,6 +275,7 @@ def cycle(cfg: PilotConfig, store: Store, out: Path, *, baseline_days: float = 3
             _answered(cfg, store, res, page, why, log, send=not same)
         except PilotError as e:
             log(f"anomaly {start} UTC: no report, {e}")
+    prune(store, log)  # last: the alerts and reports above may still have needed the oldest samples
     if cfg.notify:
         from src.chronoscope.pilot.notify import deliver
 
@@ -336,16 +349,22 @@ def watch(cfg: PilotConfig, store: Store, out: str | Path, *, interval: float = 
     try:
         while True:
             beat.start()
+            new = problem = None
             try:
                 got = cycle(cfg, store, Path(out), baseline_days=baseline_days, log=log, state=state)
             except (PilotError, OSError) as e:
                 log(f"problem, will retry: {e}")
-                beat.end(problem=str(e))
+                problem = str(e)
             except Exception as e:  # one odd answer must not end days of watching
                 log(f"unexpected problem, will retry: {type(e).__name__}: {e}")
-                beat.end(problem=f"{type(e).__name__}: {e}")
+                problem = f"{type(e).__name__}: {e}"
             else:
-                beat.end(new=got["new"])
+                new = got["new"]
+            beat.end(new=new, problem=problem)
+            try:
+                notices.round_ended(cfg, store, new, problem, log=log)
+            except Exception as e:  # noqa: BLE001 - sending must never stop the watching
+                log(f"notify: unexpected problem, will retry: {type(e).__name__}: {e}")
             done += 1
             if cycles is not None and done >= cycles:
                 return

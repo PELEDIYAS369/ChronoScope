@@ -6,10 +6,71 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-053: Name the step that should have come and did not
+
+**Date:** 2026-12-23
+**Status:** Accepted
+
+**Decision:** for events of at most 2 hours, the hints next to the ranking name up to three late steps: changes that practically always (95%) follow another change and were at least twice as late as usual (`pilot/steps.py`). They appear in
+`pilot rank`, reports and incident packages. The ranking itself does not change.
+
+**Why:** no score found the signal when both of its states are usual and only the order is wrong (34 of 100 lathe faults, EXP-056). On a station not used before, the new list has the wrong signal in the first three for 66% of 54 kinds of fault, the
+shipped score for 25% (EXP-057).
+
+**Rejected:**
+- *One mixed score:* it loses up to 4 of the 48 lathe faults that the shipped score finds.
+- *Rarely seen pairs of states:* a machine that stops makes all pairs rest; 18% on made-up station faults.
+- *An alarm of its own:* its hits were only measured inside marked events.
+
+**Limits:** no real sensors and valves tested. Signals with more than six states, steps seen fewer than 20 times, waits across a break in the recording and waits overdue long before the event are left out. At most the 100 signals that changed
+last are used; with 100 busy ones it takes about 8 seconds.
+
+---
+
+## DEC-052: Count steps outside the usual range in widths of that range
+
+**Date:** 2026-12-23
+**Status:** Accepted (merged, PR #107)
+
+**Decision:** in the score for events of at most 2 hours (DEC-046), how far a channel went outside its recent range counts from the width of its past range on, not from the largest such step of the past alone. The early answer uses the
+same rule. The old rule stays available for the experiments that used it (`plant_score(..., by_range=False)`).
+
+**Why:** a channel that never left its recent range in the past had no such step to compare with. The division then used a tiny constant, and the score depended on the unit: memory in bytes came before delay in seconds. On 430 faults in two
+computer systems not used before, the right service was among the first three for 88% instead of 57% (EXP-054). The older tests keep their results.
+
+**Rejected:**
+- *A plain z-score, or the shift of the mean:* better on the computer systems (93% and 91%), far worse on the test plant (24 and at most 27 of 58 first, against 39).
+- *Answer with minutes of history:* the written mark was missed, because the z-score was clearly ahead. `pilot rank` still asks for about four days.
+
+**Limits:** with a start marked a minute late, 28 instead of 30 early answers were right on the plant's newer attacks. A channel that had never changed at all still gets a very high score, whatever its unit.
+
+---
+
+## DEC-051: Repair the single-channel live alert; no alarm for several channels together
+
+**Date:** 2026-12-23
+**Status:** Accepted (merged, PR #99)
+
+**Decision:** the optional unusual-change alert (`channels.unusual`) keeps its rule from DEC-043 with two repairs (`src/chronoscope/spacecraft/change_alert.py`): a change smaller than one step of the sensor is ignored, and a channel
+that only rises, such as a packet counter, is watched by how fast it rises. A restart of a counter is told, a full counter that starts again is not. The alert stays off by default and marked unvalidated.
+Saved alert state from before is built again from the store, and earlier alerts are kept.
+
+**Why:** on 11 years of ESA Mission 1 the repaired alert found as many anomalies as before, 43 of 79, with 147 instead of 446 other alarms (EXP-050). On EIRSAT-1 it found the same 5 of 7 real faults with fewer other alarms on the
+ground, but hardly fewer in flight (EXP-049).
+
+**Rejected:**
+- *An alarm when three channels jump together:* it failed twice. On EIRSAT-1 it found 5 of 7 faults but alarmed 3.7 times a week in flight. With two samples in a row it was nearly free of false alarms on ESA Mission 1, 3 in
+  11 years, but found only 12 of 79 anomalies.
+- *Ask every channel for two samples in a row:* 21 instead of 35 anomalies with the simple threshold. Not tried on the repaired rule.
+
+**Limits:** no pass on real machines yet. About two of three alarms still point at nothing that ESA labelled. A single lost reading can still move the mean of five samples enough.
+
+---
+
 ## DEC-050: Late data send a new message only when they change the answer
 
 **Date:** 2026-12-23
-**Status:** Proposed
+**Status:** Accepted (merged, PR #95)
 
 **Decision:** in live mode a report is still updated whenever samples of the marked time arrive late, and the API answer with it. A new message to the notify targets is sent only when the first channel is another
 one, or when other channels among the first three stand out than before.

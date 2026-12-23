@@ -11,6 +11,8 @@ their own; it replaces the computer's list of trusted authorities for that conne
 key_file (PostgreSQL, Kafka, MQTT) log ChronoScope in with a client certificate; key_password_env names the
 environment variable that holds the key's passphrase, if it has one. Paths are relative to the mapping file.
 The server's certificate and name are always checked; no setting turns that off.
+
+``Server`` is the other side: the team's certificate for ChronoScope's own web page (``pilot listen --tls-cert``).
 """
 
 from __future__ import annotations
@@ -80,6 +82,74 @@ def context(s: dict, where: str = "source") -> ssl.SSLContext:
                 why = f"not a PEM certificate and key ({_short(e)})"
             raise PilotError(f"cannot use the client certificate {where}.cert_file / key_file: {why}") from None
     return ctx
+
+
+def _validity(cert: Path) -> tuple[int, int] | None:
+    """From when until when the file's first certificate is valid, or None if this Python cannot say."""
+    try:
+        c = ssl._ssl._test_decode_cert(str(cert))  # the only reader in the standard library; it needs no trusted authority
+        return ssl.cert_time_to_seconds(c["notBefore"]), ssl.cert_time_to_seconds(c["notAfter"])
+    except (AttributeError, KeyError, ValueError, OSError):
+        return None
+
+
+class Server:
+    """
+    The TLS context of ``pilot listen``, from a certificate (PEM, with the certificates between it and the authority) and its key.
+
+    ``refresh`` takes over renewed files without a restart: connections from then on get the new certificate, open ones go on.
+    Files that cannot be used, such as a certificate that was copied before its key, leave the old one in place.
+    """
+
+    def __init__(self, cert: str | Path, key: str | Path, password: str | None = None, name: str = "--tls"):
+        self.cert, self.key, self.password, self.name = Path(cert), Path(key), password, name
+        self.valid: tuple[int, int] | None = None  # from and until, seconds since 1970, of the certificate in use
+        self.seen = self._stamp()
+        self.now = self._make()
+        self.context = self._make()  # the one that the web server holds: it passes each connection on to ``now``
+        self.context.sni_callback = self._pick
+
+    def _stamp(self) -> tuple:
+        try:
+            return tuple((s.st_mtime_ns, s.st_size, s.st_ino) for s in (self.cert.stat(), self.key.stat()))
+        except OSError:
+            return ()
+
+    def _pick(self, connection, _name, _context) -> None:
+        connection.context = self.now
+
+    def _make(self) -> ssl.SSLContext:
+        for path, what in ((self.cert, "certificate"), (self.key, "key")):
+            if not path.is_file():
+                raise PilotError(f"{self.name}: no {what} file at {path}")
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+
+        def ask():
+            raise _NeedsPassphrase
+        try:
+            ctx.load_cert_chain(self.cert, self.key, password=self.password or ask)
+        except _NeedsPassphrase:
+            raise PilotError(f"{self.name}: {self.key} is protected by a passphrase: put it in the environment variable "
+                             "CHRONOSCOPE_TLS_KEY_PASSWORD") from None
+        except (ssl.SSLError, OSError) as e:
+            why = "the key does not belong to the certificate" if "KEY_VALUES_MISMATCH" in str(e) else (
+                f"{_short(e)}; both must be PEM files, readable by this account" + (", and the passphrase right" if self.password else ""))
+            raise PilotError(f"{self.name}: cannot use {self.cert} with {self.key}: {why}") from None
+        self.valid = _validity(self.cert)
+        return ctx
+
+    def refresh(self) -> str | None:
+        """Take over changed files; what happened, or None if nothing changed."""
+        stamp = self._stamp()
+        if stamp == self.seen:
+            return None
+        self.seen = stamp
+        try:
+            self.now = self._make()
+        except PilotError as e:
+            return f"the changed certificate is not used, the old one stays: {e}"
+        return f"took over the changed certificate {self.cert}"
 
 
 def _short(e: BaseException) -> str:

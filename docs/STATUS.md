@@ -31,6 +31,19 @@ Read this first in every session. Update it at the end. The detailed record is i
   the full report after 30 minutes as before. The other 19 attacks were hard at any time: 10 right at 30 minutes.
 - **Slow faults on a second kind of machine (EXP-047), a ship engine:** the shipped score failed, 6 of 13. With the load allowed for it was right for 13 of 13, and a team can now name its load channels
   (`channels.operating`, DEC-049). One engine, faults made on purpose.
+- **Failures that build up over weeks (EXP-051), failed narrowly:** on 24 real wind turbine failures the failed part was among the first three for 11, 12 were needed. `pilot rank` got 1, since it looks at the first day of a long
+  event only; on the last day it gets 10. The report now warns about that, and the guide says what to mark.
+- **Trouble that comes back over days (EXP-052), failed:** on 31 problems of a wind farm not used before, the named part was among the first three for 9, no better than chance; 16 were needed. Most of these troubles last for minutes and
+  10-minute averages hide them. Comparing all the returns of a trouble (EXP-053) failed too: 8 of 19 in the two years after, 10 were needed, and `pilot rank` also gets 8. In practice it had been 47 of 70. Nothing changed in the
+  product. This question now waits for data with a sample every minute or faster and real repair reports.
+- **Only minutes of history (EXP-054), one pass and one fail:** 430 faults put into two running computer systems, a value every second. A defect was found: in a short history the short-event score could depend on a channel's unit. The
+  repaired score has the right service among the first three for 88% instead of 57% and is now used (DEC-052); older tests keep their results. But a plain z-score gets 93%, so `pilot rank` still asks for about four days of history.
+  A second repair, for channels that never moved before (EXP-055), failed narrowly on 90 other faults and is not used. A stricter form of it failed too (EXP-056: no gain on 337 computer faults, fewer hits on a lathe).
+  Signals that do not follow their command (EXP-057), passed: on a part-marking station with a real control and simulated sensors and valves, the wrong signal is among the first three for 66% of 54 kinds of fault; the shipped score has 25%,
+  simple rules 33% and 40%. It is now a hint next to the ranking, with the reason in words (DEC-053). Not shown yet on real sensors and valves or on a spacecraft.
+  **Natural troubles in a real plant (EXP-058), failed:** on 26 troubles of a distillation plant that mostly happened by themselves, the place named by its experts is among the first three for 23%; 60% were needed and a simple largest z-score has
+  47%. The good results so far come mostly from faults that were put there. Heaters and valves that react crowd the list; that explains part of it.
+  On those newer computer systems, with a day of history, the shipped score has the right service in the first three for 78%, a z-score for 66% and BARO for 71%.
 - **Real data as they arrive (EXP-048), delay passed:** two NOAA satellites followed live for 40 minutes, 114 channels. Samples were 2 to 5 minutes old on arrival (5-minute channels up to 9), reports followed their
   data after 9 to 12 seconds, no sample was lost. Whether the ranking finds real solar flares is counted until 2026-12-30. Late data no longer repeat a message (DEC-050).
 - **"Seen before?" (EXP-036, DEC-044), passed on one satellite's own past events:** the most similar one had the same main cause for 47 of 52 (Mission 1) and
@@ -39,10 +52,11 @@ Read this first in every session. Update it at the end. The detailed record is i
   one found 10 of 26 faults at heating stations with alerts in 4% of ordinary weeks, but about 7 by chance (EXP-039). It needs about a year of history:
   `pilot rehearse` counts on a team's own data how often it would have gone off. An alert can be marked harmless (DEC-045):
   fewer false alarms, but also fewer faults found (EXP-038).
+- **Live alert on real satellites (EXP-049, EXP-050):** an alarm for several channels that jump together failed twice: too many alarms in flight on EIRSAT-1, too few anomalies found on ESA Mission 1 (12 of 79). It is not in live mode.
+  The shipped alert was repaired for coarse sensors and counters (DEC-051): on 11 years of Mission 1 it found the same 43 of 79 anomalies with 147 instead of 446 other alarms. A good sign on data used before, not a pass.
 - **A frozen sensor (EXP-043), automatic alert failed:** on ESA Mission 2, 4 of 13 incidents matched an ESA label on the same channel, and half were needed. Not in live mode. A team can set
   the longest time a channel may keep one value (`channels.unchanged`, DEC-047), and `pilot rehearse` names limits that would have stayed quiet.
-- **Users:** none yet. No pilot, no operator data. Storm-study reports went to six CubeSat teams on 2026-12-07, with no offer; who and when is in E:\ChronoScope-outreach\OUTREACH_LOG.md (not in git). Outreach to four Indian operators sent 2026-12-11. Requests for criticism of the method went to nine university
-  researchers on 2026-12-14, with no offer; who is in the same private log.
+- **Users:** none yet. No pilot, no operator data.
 
 ## Integrations (what an operator can plug in today)
 
@@ -92,8 +106,8 @@ Read this first in every session. Update it at the end. The detailed record is i
 6. ~~OpenMCT or Grafana panel~~ (done, DEC-031)
 
 Live detection stays research (DEC-020, DEC-032): do not promise it. Used up for detection: ESA Missions
-1, 2 and 3, SMAP, MSL, CATS, SMD, QAPPD, RCF-Power, PSM, SKAB, CARE to Compare, PreDist and MetroPT2. Used up for ranking: also HAI 20.07, 21.03 and 22.04;
-for causes: also 3W. HAI 23.05 is unopened.
+1, 2 and 3, SMAP, MSL, CATS, SMD, QAPPD, RCF-Power, PSM, SKAB, CARE to Compare, PreDist, MetroPT2 and EIRSAT-1. Used up for ranking: also CARE to Compare, HAI 20.07, 21.03 and 22.04;
+for causes: also 3W. HAI 23.05, the marine engine set and the wind farms Kelmarsh and Penmanshiel are used up for ranking too.
 
 ## Next
 
@@ -102,15 +116,11 @@ for causes: also 3W. HAI 23.05 is unopened.
 - Open question: keep the live feed's "dscovr" id (it now carries SOLAR-1's data, named in each packet) or rename it,
   which breaks stored sessions and dashboards (DEC-034). Find where SOLAR-1's definitive data will be archived.
 - All six operator gaps are merged (PRs #34 to #39).
-- Pilot emails went to four Indian space companies on 2026-12-11 (from the project's Gmail; who is in E:\ChronoScope-outreach\OUTREACH_LOG.md, not in git).
-  If one replies: the free pilot is longer than the 32-day Free Trial licence allows for a company, so agree a
-  short written pilot licence first (LICENSE: other commercial use needs one).
+- The free pilot is longer than the 32-day Free Trial licence allows for a company, so agree a short written pilot
+  licence first (LICENSE: other commercial use needs one).
 - Get one team to run `pilot try`, then `pilot ingest`, on their own packets, database or stream; report what breaks.
 - If a team shares a labelled archive with numeric channels: plan the next heads-up feed test on it (DEC-032) before reading it.
-- Researcher feedback (sent 2026-12-14): record any criticism, and any change it leads to, in DECISIONS.md or
-  EXPERIMENTS.md. The first reply came the same day: the data is now called ESA-AD and both dataset papers are
-  cited (DEC-033), and EXP-018's comparison has a dated clarification. One point about ESA-AD's channel labels
-  waits for the researcher's clarification before anything changes. One follow-up to the others around
-  2027-01-11 if there's no reply, approved first.
+- Researcher feedback: record any criticism, and any change it leads to, in DECISIONS.md or EXPERIMENTS.md. So far the
+  data is called ESA-AD and both dataset papers are cited (DEC-033), and EXP-018's comparison has a dated clarification.
 - Technical write-up for outside readers: [WRITEUP.md](WRITEUP.md) (2026-12-19), linked from the README. When a
   headline number changes in EXPERIMENTS.md, update it there too.

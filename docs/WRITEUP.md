@@ -27,7 +27,16 @@ that test was set up so it could fail, what else was tested, and what did fail.
 | The same with a finer score, on a real test plant with staged attacks: first channel (EXP-041), then first three (EXP-042) | 30 of 50, then 54 of 58; z-score 23 and 23 | Fail, pass |
 | How soon that answer is right, newer attacks on the same plant (EXP-046) | 32 of 51 answered after 2 minutes, 31 of them right; first answers 41 of 51, 42 after 30 minutes | Pass |
 | Slow faults on a real ship engine, as shipped, then with the load allowed for (EXP-047) | 6 of 13, then 13 of 13; z-score 4 | Fail, pass |
+| Which part failed, over days or weeks, on 24 real wind turbine failures (EXP-051) | 11 with the load allowed for, 12 with a plain mean; the shipped ranking 1 on the first day, 10 on the last | Fail, narrowly |
+| Which part kept failing, over days, in 31 problems on 9 real wind turbines (EXP-052) | 9 when each sensor is compared with all the others, 9 with the shipped ranking on the last day; about 6 expected on healthy stretches | Fail |
+| The same with all the returns compared, 19 problems in the two years after (EXP-053) | 8, the shipped ranking 8; it was 47 of 70 against 20 in practice | Fail |
+| Which service failed, with 6 to 12 minutes of history, 430 faults put into two running computer systems (EXP-054): is a repaired score better than the shipped one, then: is it good enough to offer? | 88% against 57%; a z-score gets 93% | Pass, fail |
+| The same for 90 mistakes in the program code, with channels that never moved before held back (EXP-055) | Right service first for 69%, shipped 53%, z-score 78% | Fail, narrowly |
+| A first move ever counts as rare and nothing more: two newer computer systems and a real lathe's control (EXP-056) | 82% in the first three as shipped; lathe 42 of 100 instead of 49. Shipped score with a day of history: 78%, z-score 66%, BARO 71% | Fail, not used |
+| Which signal did not follow its command? A part-marking station with a real control, simulated sensors and valves, 54 kinds of fault (EXP-057) | The step that should have come and did not: wrong signal in the first three for 66%, the shipped score 25%, simple rules 33% and 40% | Pass |
+| Natural troubles in a real distillation plant: is the place that its experts named among the first three? 26 troubles at 22 places (EXP-058) | 23%, 60% were needed; no better than at ordinary moments (25%). Largest z-score 47% | Fail |
 | Delay on two real satellites followed live for 40 minutes, 114 channels (EXP-048, first part) | Samples 2 to 5 minutes old on arrival, reports 9 to 12 s after their data, none of 442,151 samples lost | Pass |
+| A live alarm when several channels jump together: EIRSAT-1 (EXP-049), then 11 years of ESA Mission 1 (EXP-050) | 5 of 7 real faults, but 3.7 alarms a week in flight; then 3 false alarms in 11 years, but 12 of 79 anomalies | Fail, fail |
 | Automatic alert for a frozen channel: ESA Mission 2, then a metro compressor (EXP-043) | 4 of 13 incidents matched an ESA label, half were needed; 41% of invented freezes announced | Fail, fail |
 | Do geomagnetic storms make CubeSats reset more? 8 CubeSats (EXP-011) | Rate ratio 0.96 (95% CI 0.83 to 1.11) | No detectable effect |
 | Which channel moved first, as a guide to the affected one (EXP-008, EXP-010) | No better than chance | Fail |

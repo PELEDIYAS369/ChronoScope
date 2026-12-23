@@ -11,6 +11,763 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-058: Troubles of a real plant that nobody put there
+
+**Date:** 2026-12-23
+**Status:** COMPLETE: FAIL, both questions. The place that the plant's experts named is among the first three for 23%, 60% were needed; the largest z-score has 47%. Nothing changes in the product. Plan and code were pushed (0b76963) before any
+recording with trouble was opened; run once.
+
+**Why:** the short-event score was tested on staged attacks (HAI) and on faults put in on purpose. A customer has troubles that happen by themselves, and people who know where they were. This is the first set found with real sensors, natural
+troubles of minutes to hours, and the place written down for each by the plant's own experts.
+
+**Under test:** the score that `pilot rank` uses for events of up to 2 hours, as shipped (DEC-052). Nothing is tuned.
+
+**Test data, once:** a continuous distillation plant, Technical University of Munich (zenodo 17628963, CC BY 4.0, 2025). Three setups, 28 recordings, a sample every 30 seconds, 41 to 80 columns: temperatures, pressures, levels, flows, valves,
+heaters. 17 recordings have trouble. The notes give 37 troubles with begin, end and place, such as "unstable level in reboiler, PDIC201". Most happened by themselves; for a few a hand valve or pipe was changed.
+
+**Read so far:** all notes, the column names and times, and the recordings without trouble. No value of a recording with trouble.
+
+**How it is counted:** a named place is among the first three channels. Left out: longer than 2 hours (6), begin not in the recording (1), less than 10 minutes after the start (2). Two notes for the same minutes count as one. That leaves 27
+troubles at 23 places; the same place in the same recording counts once. The past is every recording without trouble from the same setup, for setup A only earlier ones (setups B and C have no dates), then the same recording up to the trouble.
+
+**Compared with:** the z-score of the mean, the largest z-score and BARO's score.
+
+**Question 1, is it good enough? Pass:** at least 60% of the places in the first three.
+
+**Question 2, is it worth more than simple methods? Pass:** more often right than each of the three, with 95% intervals above zero.
+
+**Counted before, without any trouble:** at 740 ordinary moments a named place is among the first three for 25% (shipped), 11% (z of the mean), 20% (largest z) and 20% (BARO). These sensors are lively ones, so luck is worth more than the plain chance.
+
+**Practice, made-up troubles in recordings without trouble, first three:**
+
+| | Shipped | z of the mean | Largest z | BARO |
+|---|---|---|---|---|
+| 333 with added noise | 71% | 6% | 46% | 48% |
+| 333 with a shifted level | 60% | 26% | 28% | 43% |
+
+**Said in advance:**
+- The experts found the places by looking at the same data. A hit means "names what the experts named", not "found the cause".
+- 23 places are few. An interval will be about 20 points wide on each side.
+- 9 of the 27 are the level of one reboiler, so this sensor weighs much.
+- The past is put together from recordings with other settings. A side count uses only the same recording where it is long enough. It has no mark.
+
+**FREEZE RECORD, 2026-12-23:** `src/chronoscope/spacecraft/plant_troubles.py`.
+
+### Result, run once
+
+26 troubles at 22 places. One more than planned was left out, because only four hours came before it.
+
+| 22 places | First | First three | Lead of the shipped score (95%) |
+|---|---|---|---|
+| **Shipped** | 14% | **23%** | |
+| z-score of the mean | 11% | 39% | -17 points (-42 to 9) |
+| Largest z-score | 15% | 47% | -24 (-50 to 0) |
+| BARO | 15% | 23% | 0 (-23 to 23) |
+| Shipped, at ordinary moments | 11% | 25% | |
+| Random order | | 8% | |
+
+- **Question 1: FAIL.** 23% is no better than at moments without any trouble.
+- **Question 2: FAIL.** No simple method is beaten.
+
+| First three, by kind | Troubles | Shipped | z of the mean | Largest z | BARO |
+|---|---|---|---|---|---|
+| Unstable level in a reboiler | 12 | 8% | 50% | 33% | 42% |
+| Noisy or unstable sensor | 10 | 40% | 40% | 50% | 10% |
+| Flow in a pipe or the mass balance | 4 | 0% | 0% | 50% | 25% |
+
+**Side count, only the same recording as the past (16 troubles):** shipped 27% instead of 6%, z of the mean 38%, largest z 19%, BARO 6%.
+
+### Looked at afterwards (not a test)
+
+- **A third of the channels in the shipped score's first three are heaters, valves and set points.** The control and the operators react to a trouble, and that looks more unusual than the trouble. With sensors only, the shipped score has 41%, the largest
+  z-score 52%, the z-score of the mean 39%, BARO 23%; chance is 18%. That is part of the reason, not all of it, and still below the mark.
+- **Little history:** 21 of the 26 have 10 to 15 hours of past, put together from recordings with other settings, and one has 3 hours. `pilot rank` asks for about four days and would not have answered there. But on the 4 with more than ten days it had none
+  right.
+- **Practice was too easy:** the made-up troubles stood out from the plant's usual changes (71% and 60%), the real ones often do not. The best score for the named channel was below 1 for 11 of the 26: such a value is common in normal operation.
+
+**What it means:** staged faults and attacks are clearer than troubles that grow by themselves. The good results on staged faults must not be read as "finds the place of any trouble in a plant".
+
+**What to beat:** 47% (largest z-score) on natural troubles. Ideas for data not used yet: show settings and heaters in a list of their own, as "what the control did"; compare only with past stretches at the same settings (EXP-047 does so for slow faults).
+
+## EXP-057: The step that should have come and did not
+
+**Date:** 2026-12-23
+**Status:** COMPLETE: PASS, both questions. The wrong signal is among the first three for 66% of 54 kinds of fault, the shipped score has it for 25%, simple rules for 33% and 40%. Built in as a hint (DEC-053). Plan and code were pushed
+(aca2150, e16b839) before any fault run was opened; run once.
+
+**Why:** in EXP-056 no score found the signal in 34 of 100 lathe faults. Those signals are on or off, both are usual, and only the order or the waiting time is wrong. Stuck sensors, stuck valves and lost commands look like this on any machine
+that works in steps, a spacecraft included.
+
+**Method under test** (`spacecraft/missing_step.py`): from normal operation, learn for each change of a signal which other change practically always follows it before it happens again (at least 95% of at least 5 times), and how long that took.
+In a fault, a signal scores by how unusual the wait for it is, plus how unusual the wait for an answer to it is. A wait longer than ever counts by how many times longer it is, as in the shipped score. Only signals with up to six values take part.
+It would be a list of its own next to `pilot rank`, with the reason: "after YA_p turned on, a1 followed within 1.8 s every time; this time it did not come for 10 s".
+
+**Test data, once:** DAYPSCI v1, Universidad de Burgos (doi 10.71486/2drf-1g53, CC BY 4.0, 2026). A part-marking station with a real Siemens control. **Its sensors and valves are simulated.** 14 on/off signals, every change logged with its
+time in milliseconds. One normal run of 25 parts (11.5 minutes) is the only past. Ten more runs of 25 parts have faults in about six parts each: a sensor stuck off, stuck on, late, noisy, with a single glitch or slowly getting later, a valve
+that stays off, stays on or is late, and both together.
+
+**Read so far of the test set:** the descriptions, which signal is faulty in which part, and the normal run. No values of a fault run.
+
+**How it is counted:** from the first change of the faulty part to the moment the control reports a fault, or to the next part. Right means: a faulty signal is among the first three of the 14; equal scores in 200 random orders. A fault that
+was put into the same signal several times in one run counts once. Intervals: 95%, over those kinds of fault. A random order is right for about 21%.
+
+**Compared with:** the shipped score, the z-score of the mean (the share of time a signal was on), and the longest rest of each signal alone.
+
+**Question 1, does it help? Pass, both:** right for at least 60% of the kinds of fault, and more often than the shipped score with an interval above zero.
+
+**Question 2, is it worth more than a simple rule? Pass, both:** more often right than the z-score of the mean and than the longest rest, with intervals above zero.
+
+**Practice, first three:**
+
+| Data | New | Shipped | z of the mean | Longest rest |
+|---|---|---|---|---|
+| Lathe, the 34 missed faults | 20 | 0 | not computed | not computed |
+| Lathe, the other 66 | 0 | 48 | not computed | not computed |
+| 159 made-up faults in the station's normal run | 69% | 24% | 50% | 53% |
+
+Added into one score with the shipped one, it loses up to 4 of the 48. That is why it would be a separate list. Rarely seen pairs of states were tried first: they find 25 of the 34 but only 18% of the made-up station faults, because a machine that
+stops makes all pairs rest.
+
+**What follows:** if question 1 passes, the list is built into `pilot rank` and the answers in live mode, for signals with states. If only question 2 fails, it is built in too, and the scoreboard says that a simple rule does as well. If question 1 fails, nothing is
+built.
+
+**Said in advance:**
+- It says nothing about faults whose signals are not on or off, and nothing about first moves such as "pump ok" on the lathe. The shipped list has those.
+- When a sensor does not come, the command that waits for it and signals that change at the same moment look just as wrong. First place will often be missed.
+- Late signals and stuck sensors were the weakest kinds in practice, about half right.
+- How often it speaks up in normal parts is measured too. It has no mark, because it only explains events and raises no alarm.
+
+**FREEZE RECORD, 2026-12-23:** `src/chronoscope/spacecraft/missing_step.py`.
+
+**After the freeze:** the first start stopped with a division by zero in the side report on normal parts, before any result was shown or saved. Only that line was changed, not the score.
+
+### Result, run once
+
+720 pairs learned from the normal run; 70 faulty parts, 54 kinds of fault.
+
+| 54 kinds of fault | First | First three | Lead of the new list (95%) |
+|---|---|---|---|
+| **New list** | 28% | **66%** | |
+| Shipped score | 9% | 25% | +41 points (27 to 56) |
+| z-score of the mean | 9% | 33% | +34 (19 to 47) |
+| Longest rest | 15% | 40% | +26 (14 to 39) |
+| Random order | about 7% | about 21% | |
+
+- **Question 1: PASS.** 66%, 60% were needed, and the lead over the shipped score is certain.
+- **Question 2: PASS.** Both simple rules are beaten, with intervals above zero.
+
+| First three, by fault | New | Shipped | z of the mean | Longest rest |
+|---|---|---|---|---|
+| Sensor stuck off | 57% | 13% | 43% | 50% |
+| Sensor stuck on | 71% | 33% | 0% | 26% |
+| Sensor late | 43% | 22% | 43% | 29% |
+| Sensor noisy | 57% | 18% | 14% | 2% |
+| One glitch | 100% | 29% | 14% | 31% |
+| Sensor slowly getting later | 55% | 7% | 64% | 34% |
+| Valve stays off | 83% | 37% | 50% | 83% |
+| Valve stays on | 67% | 23% | 50% | 67% |
+| Valve late | 62% | 37% | 50% | 67% |
+| Sensor and valve together | 67% | 21% | 50% | 50% |
+
+**When it works:** a step is missing or an extra one appears (glitch, stuck on, valve stays off). **When it fails:** a late sensor, where the delay is small against the usual spread, and the ejection stage at the end of a part: the window often
+closes before that stage shows its fault. For a valve, the longest rest alone does as well.
+
+**In normal parts:** 55 of 120 have some wait longer than ever, but only 6 (5%) one of more than twice the longest before. Some reasons were empty, such as "5 ms late", which is one tick of the clock.
+
+### Looked at afterwards (not a test)
+
+- **Built in with three limits, chosen after the result:** a wait up to one sample counts as no wait, it speaks up only at twice the time that 99% of earlier waits stayed under, and only for steps seen at least 20 times. With them: 68% in the first
+  three here, 25 of the 34 missed lathe faults instead of 20. It speaks up in 37 of 59 faulty parts, with a faulty signal among the first three in 35 of them, and in 3 of 120 normal ones.
+- **On a real machine:** 184 moments drawn at random from three months of a metro train's compressor (MetroPT2, 20 channels, no labels). The first version spoke up in 23, mostly about waits that had been overdue for days or that ran across a gap in the
+  recording. Both are left out now: 2 of 184. This measures quiet, not hits.
+
+**Not shown:** real sensors and valves (only the control was real here), spacecraft, histories of days with many modes, and that the named step is the cause. The past was 11.5 minutes long; `pilot rank` asks for about four days.
+
+**What to beat:** 66% here, on a machine with real sensors and valves, and the late sensors at 43%.
+
+## EXP-056: The first move ever counts as rare, and nothing more
+
+**Date:** 2026-12-23
+**Status:** COMPLETE: FAIL. The rule gains nothing on 337 computer faults and loses 7 of 49 hits on a lathe, so it is not used. Plan and code were pushed (1c4cffc) before any measurement of a fault was opened; run once.
+
+**Why:** EXP-055 held a channel that had never moved before at ten times beyond its past, and that was still too high: the first errors a system has ever had show up where the fault is felt. A later look on the same faults favoured a stricter
+rule. It needs faults that were not used yet.
+
+**Score under test:** the shipped score (EXP-054), but a channel that never moved before gets only its rarity (`plant_score(..., still=0)`). It never happened before, so it is as rare as the length of the past allows. How big the first move
+is says nothing, because there is no usual size to compare it with. Nothing changes for channels that moved before.
+
+**Data, neither used before:**
+- **Computers** (zenodo 22942816, CC BY 4.0): Online Boutique and Sock Shop, about eight days each in 2026, one value a second, 300 faults each made on purpose (processor, memory, disk, delay, loss, sockets), the faulty service named. The
+  programs are those of RCAEval, but newer, separate installations. Sock Shop also has 100 outages with full packet loss. They are not ranked, only left out of the past. The published Sock Shop file is cut off and is read up to where it ends.
+  The third system, Train Ticket, is left out: by its own description five of its eight kinds of value are always zero.
+- **A lathe** (causRCA, zenodo 15876410, Apache 2.0): the control of a real vertical lathe. 170 recordings of normal production (27.5 hours), and 100 faults of 19 kinds made with a simulated machine on the original control. The signals that
+  were changed are named. Here the cause itself often moves for the first time, so the rule can do harm.
+
+**Read so far:** names, fault times, faulty services and signals, and one five-minute file of Online Boutique from before its first fault, for the layout. No values of any fault.
+
+**How it is counted:**
+- *Computers:* the first 120 seconds after the fault, the age of the early answer in live mode. The same faults twice: with only the 15 minutes before it as the past (**short**), and with everything before it, at least a day (**long**). Known
+  faults and the five minutes after them are not part of the past. A fault is left out if another one runs or ended less than five minutes before; for the short past also if one falls into the 15 minutes. By the fault times that leaves about
+  337 faults for the short past and 389 for the long one. Right means: the faulty service is among the first three services. The 50% latency is left out because the 90% one says the same. Intervals as in EXP-054.
+- *Lathe:* from the change of the signal to its diagnosis, 20 to 117 seconds, one value a second. The past is the normal production and the time before the change. Right means: a changed signal is among the first three of 92. Many signals are
+  only on or off and tie, so the hits are averaged over 200 random orders of the ties.
+
+**Compared with:** the shipped score, the largest z-score, and on the computers the published method BARO with its own preparation.
+
+**Question 1, better than what is shipped with a short past? Pass:** among the first three more often, with the 95% interval of the lead above zero.
+
+**Question 2, as good as the simple methods with a short past? Pass, both:** right for at least 70%, and neither the z-score nor BARO ahead with an interval that is all on their side.
+
+**Question 3, no harm elsewhere? Pass, both:**
+1. computers with a long past: the 95% interval of the lead over the shipped score does not reach below -5 points;
+2. lathe: not fewer hits among the first three than with the shipped score.
+
+**What follows:** the rule goes into `pilot rank` only if questions 1 and 3 both pass. If question 2 passes too, `pilot rank` may answer on the first day for short events, with a note that this was shown on computers. Otherwise nothing changes.
+
+**Said in advance:**
+- On the lathe the rule may well lose: a first move of the broken signal is then no longer lifted above the others.
+- Whether the lathe's normal recordings were made before the simulated faults cannot be seen in the set.
+- Faults made on purpose in a computer are not faults of a spacecraft.
+
+**FREEZE RECORD, 2026-12-23:** `src/chronoscope/spacecraft/first_moves.py`, `still` in `short_faults.plant_score`.
+
+**Result, run once** (code of 1c4cffc). 337 faults with the short past, 388 with the long one, 100 lathe faults. A random order has the right service among the first three for 33%.
+
+| Score | Computers, 15 minutes of past: first | first three | at least a day of past: first | first three | Lathe, 100 faults: first | first three |
+|---|---|---|---|---|---|---|
+| New | 62% | 82% | 67% | 78% | 8 | 42 |
+| **Shipped** | 61% | **82%** | **67%** | **78%** | **22** | **49** |
+| Largest z-score | 61% | 80% | 55% | 66% | 4 | 25 |
+| BARO | 55% | 77% | 48% | 71% | not computed | not computed |
+
+- **Question 1: FAIL.** Among the first three exactly as often as the shipped score (95% interval -0.9 to 0.9 points). The two differ for 17 of 337 faults at all.
+- **Question 2: PASS.** 82%, and neither the z-score nor BARO is ahead.
+- **Question 3: FAIL.** With a long past nothing changes, but on the lathe 42 hits instead of 49.
+
+By the rule written down before, nothing changes in the product.
+
+**Why, looked at afterwards:**
+- *Computers:* a first move is rare here. Only one fault in ten has any channel that moves for the first time after 15 still minutes. The error counters that spoiled RE3 are a matter of that system, not of computers in general.
+- *Lathe:* a signal such as "pump ok" that turns off for the first time ever *is* the fault. The new rule puts it level with signals that are merely at the edge of their usual range. So a first move can be the cause (lathe) or the
+  effect (RE3), and its size cannot tell which. This idea is closed. Telling them apart needs to know what depends on what.
+- *Lathe, 34 of the 100 faults:* the position signal of the probe arm does not fit what the arm was told to do. Both of its states are usual, so no score here finds it. In all 34 the arm's own alarm, which had never come before, is held
+  up by the shipped score and shows the right part, but it does not count as the changed signal.
+- *Lathe, the other 66:* the shipped score has 49 hits. The broken signal usually ties with the alarms it sets off.
+- *Computers, disk faults:* 29 to 36% in the first three with the shipped score. It is the weakest kind, for the other methods too.
+
+**What it does show about the shipped score** (its lead was not a mark of this plan, so it is a good sign and not a pass): on 388 new faults with at least a day of past it has the right service in the first three 12 points more often than
+the z-score (95% interval 5 to 20), and 7 points more often than BARO (-1 to 16). It comes first 12 points more often than the z-score (5 to 19) and 19 points more often than BARO (10 to 29).
+With 15 minutes of past the three are level.
+
+**Next idea:** signals whose states do not fit each other (told to move, but not arrived in the usual time), learned from normal operation. It needs other data than this lathe.
+
+## EXP-055: A channel that never moved before the fault
+
+**Date:** 2026-12-23
+**Status:** COMPLETE: FAIL, narrowly. The right service came first for 69% of 90 faults instead of 53%, but the 95% interval of that lead starts at exactly zero, and it had to be above. Plan and code were pushed (14126d7) before the test sets
+were downloaded; run once. The change is taken out again.
+
+**Why:** EXP-054 left one weakness open. A channel that did not move at all before the fault has nothing to compare its first move with, so its score still depends on its unit. 13% of the channels in RCAEval are like that, and they often come
+first without belonging to the fault.
+
+**Score under test:** the score of EXP-054, but such a channel is held at ten times beyond its past (`short_faults.STILL`): above every channel that stayed within its past, below one that went much further. Nothing changes for channels that
+moved before.
+
+**Data:** RCAEval again (zenodo 14590730, CC BY 4.0), the 60 seconds after the fault, counted as in EXP-054.
+- *Practice, used before:* RE1 and RE2, 645 faults, and the test plant HAI 22.04 with 20 minutes of history.
+- **Test, once:** RE3, about 90 faults of a new kind: mistakes in the program code. The three systems are those of the practice, so a pass says that it holds for other faults, not for other systems.
+
+**Read so far of the test sets:** the list of file names of RE3-OB. No values.
+
+**Compared with:** the shipped score (EXP-054), the largest z-score, and the published method BARO with its own preparation (memory in megabytes, hardly changing channels left out), all over the same 60 seconds.
+
+**Question 1, better than what is shipped? Pass, both:**
+1. the right service comes first more often, with a 95% interval of the lead above zero (over kinds of case, as in EXP-054);
+2. it is not less often among the first three.
+
+**Question 2, as good as the simple methods? Pass, all three:** among the first three, neither the z-score nor BARO is ahead with an interval that is all on their side, and it is right at least three times as often as chance.
+
+**Practice** (about 45 variants were looked at, most of them mixtures with the z-score or the shift of the mean; those gained up to 13 points for the first place on computers and lost up to 14 on the plant):
+
+| Score | RCAEval, 645 faults: first | first three | HAI 22.04, 58 attacks, full history: first | first three |
+|---|---|---|---|---|
+| **New** | 72% | 91% | 46 | 54 |
+| Shipped | 64% | 90% | 49 | 54 |
+| Largest z-score | 78% | 93% | 10 | 23 |
+| BARO | 81% | 94% | not computed | not computed |
+
+**Other data used before, first three, new against shipped:** ESA Mission 1 the same (46 of 46), ship engine the same (13 of 13 with the load allowed for), HAI 23.05 the same first answers (41 of 51).
+
+**Said in advance:**
+- On the plant the very first channel is right a little less often: 46 instead of 49 of 58, and 34 instead of 35 of 51. The guide tells people to check the first three, and those stay the same.
+- In practice BARO was clearly ahead, so question 2 will probably fail.
+- 90 faults are few. A real gain can miss mark 1.
+
+**What follows:** if question 1 passes, the change goes into `pilot rank`. If it fails, it is taken out again. Question 2 changes nothing in the product; it says where the score stands.
+
+**FREEZE RECORD, 2026-12-23 (before RE3 was downloaded):** `src/chronoscope/spacecraft/still_channels.py`, `STILL` in `short_faults.py`.
+
+**Result, run once.** 90 faults of 27 kinds, none left out, 12 to 15 minutes of history. A random order has the right service among the first three for 18%.
+
+| Score | First | First three | First three: OB, 30 | SS, 30 | Train Ticket, 30 |
+|---|---|---|---|---|---|
+| **New** | 69% | 81% | 97% | 93% | 53% |
+| Shipped | 53% | 80% | 100% | 93% | 47% |
+| Largest z-score | 78% | **98%** | 100% | 93% | 100% |
+| BARO | **83%** | 94% | 90% | 93% | 100% |
+
+- **Question 1: FAIL.** First more often than shipped by 16 points (95% interval 0 to 33). Among the first three: 1 point more.
+- **Question 2: FAIL.** The z-score is ahead by 17 points among the first three (2 to 34).
+
+**Why, looked at afterwards:** on Train Ticket nearly all of the wrong channels at the top are error counters that had been zero until then. They belong to the services that *call* the broken one. The first errors a system has ever had
+are striking, but they show up where the fault is felt, not where it is. Ten times beyond the past is still too high for them.
+
+**A later look, not a test:** with such channels held at the level of the highest past value (`STILL = 0`) the right service is first for 79% and among the first three for 96% of these 90 faults, about the same as the z-score. On the plant
+with 20 minutes of history this gave the same first three as the shipped score. This was seen after the result, so it needs data not used yet; RCAEval is used up.
+
+---
+
+## EXP-054: Which part failed, with a value every second and only minutes of history?
+
+**Date:** 2026-12-23
+**Status:** COMPLETE. Question 1 (is the repaired score better than the shipped one?): PASS, the right service was among the first three for 88% of 430 faults, against 57%. Question 2 (good enough to offer an answer with minutes of
+history?): FAIL, a plain z-score gets 93%. Plan and code were pushed (b892492) before the test systems were downloaded; run once. The repair goes into the product (DEC-052); the minimum history of about four days stays.
+
+**Why:** `pilot rank` refuses to answer with less than about four days of history. A team that has just connected its system, or has just restarted it, has minutes or hours. The long-event tests (EXP-051 to EXP-053) were
+also limited by 10-minute averages; here every channel has one value a second.
+
+**Data:** RCAEval (zenodo 14590730, CC BY 4.0): faults put on purpose into one service of a running computer system (processor, memory, disk, delay, packet loss, sockets), three to five times each, with the faulty service named.
+- *Practice:* Online Boutique, RE1-OB, 125 faults, 11 to 14 services, 6 to 35 minutes of history.
+- **Test, once:** Sock Shop and Train Ticket, two other systems: RE1-SS, RE1-TT, RE2-SS and RE2-TT, about 430 faults. RE2-OB (about 90 faults) is the system of the practice again, so it is reported and not judged.
+
+**Read so far of the test sets:** the lists of file names in the RE2 archives. No values.
+
+**This is software, not a machine,** and the faults are made on purpose. A pass says that the score works with minutes of history on systems it has not seen. It says nothing about slow wear.
+
+**What practice showed.** The score of EXP-041 (`plant_score`, used by `pilot rank` for events up to 2 hours) was weak here, and the cause is a defect: how far a channel went outside its usual envelope is divided by the largest such
+step of the past. With a short history that is often zero. The division then uses a tiny constant, and the result depends on the unit of the channel: memory in bytes comes before delay in seconds.
+
+**Score under test, the repair:** that step is counted in widths of the channel's past range (`by_range`). Nothing else changes.
+
+**Question asked of it:** the first 60 seconds after the fault, against everything before it. Channels in order of their score, services in order of their first channel, counted as the benchmark does. A database counts with its service.
+
+**Compared with, over the same 60 seconds:** the score as shipped; the largest z-score; BARO, the best published method of the benchmark for metrics (largest value above the median, in interquartile ranges). Reported too: BARO over the whole time
+after the fault, as published; the shift of the mean in standard deviations of equally long stretches; everything at 30 seconds.
+
+**Question 1, is the repair better than what is shipped? Pass, both:**
+1. the right service is among the first three more often, and the 95% interval of the lead is above zero. The interval is over kinds of case (system, service, fault), because repeats of one fault are not independent (lesson of EXP-053);
+2. it is not worse in any of the four judged sets.
+
+**Question 2, is it good enough to offer an answer with minutes of history? Pass, all four:**
+1. right among the first three for at least 70%;
+2. at least three times what a random order gets;
+3. and 4. neither the z-score nor BARO is ahead with an interval that is all on their side.
+
+**Practice** (about 45 scores and time spans were looked at):
+
+| Score, 60 seconds | RE1-OB, 125 faults: first | first three | Test plant HAI 22.04, 58 attacks, 20 minutes of history: first | first three |
+|---|---|---|---|---|
+| **Repaired** | 66% | 89% | **39** | **49** |
+| As shipped | 47% | 70% | 40 | 50 |
+| Largest z-score | 80% | 93% | 24 | 41 |
+| Shift of the mean | **88%** | **98%** | 22 to 27 | 31 to 33 |
+| BARO | 47% | 93% | not computed | not computed |
+
+With the full history of days the repair changes nothing on HAI 22.04: 49 and 54 of 58, the same as before.
+
+**Said in advance:**
+- On the practice computers the z-score and the shift of the mean are better than the repaired score. On the plant they are far worse. The product has one score for both, so the repaired one is tested. Question 2 can well fail for this reason.
+- The test plant data were used before (EXP-042). They are only a check that the repair does no harm.
+
+**What follows:** if question 1 passes, the repair goes into `pilot rank`. If question 2 passes too, `pilot rank` also gives an order for events up to 2 hours when the history is too short for its usual method, and says so. If question 1 fails,
+nothing changes.
+
+**FREEZE RECORD, 2026-12-23 (before any test set was downloaded):** `src/chronoscope/spacecraft/short_history.py` and `plant_score(..., by_range=True)` in `short_faults.py`.
+
+**Result, run once.** 430 judged faults in two systems not used before, none left out, 6 to 12 minutes of history. A random order has the right service among the first three for 16%.
+
+| Score, 60 seconds | First | First three | Lead of the repaired score in the first three (95% interval) |
+|---|---|---|---|
+| **Repaired** | 60% | **88%** | |
+| As shipped | 33% | 57% | +31 points (25 to 37) |
+| Largest z-score | 76% | 93% | -5 (-8 to -3) |
+| Shift of the mean | 76% | 91% | -3 (-6 to -1) |
+| BARO, as written in the plan | 48% | 83% | +4 (0 to +9) |
+| BARO over the whole time, as written in the plan | 28% | 71% | +17 (11 to 23) |
+
+| First three | RE1-SS, 125 | RE1-TT, 125 | RE2-SS, 90 | RE2-TT, 90 | RE2-OB, 90 (not judged) |
+|---|---|---|---|---|---|
+| **Repaired** | 97% | 76% | 98% | 81% | 100% |
+| As shipped | 70% | 30% | 98% | 34% | 96% |
+| Largest z-score | 100% | 87% | 98% | 86% | 94% |
+
+At 30 seconds: repaired 66% and 90%, shipped 38% and 67%, z-score 74% and 91%.
+
+- **Question 1: PASS.** The lead is clear, and the repaired score is not behind in any set. The gain is on RE1-SS and on Train Ticket; on RE2-SS there was nothing to gain in the first three.
+- **Question 2: FAIL,** mark 3. 88% is above the 70% that was asked, and more than five times chance, but the z-score is ahead with an interval that is all on its side.
+
+**A correction found after the run:** BARO was recomputed too simply. The published program first turns memory into megabytes and drops channels that hardly ever change. With that, BARO gets 80% and 93% in 60 seconds, and 71% and 89% over the
+whole time (on RE2-TT 61% and 79%; 67% and 82% are published). So the published method is ahead of the repaired score too, and mark 4 was met only because of the simpler version. The verdict stays the same. It is the same weakness
+as in our score: without its preparation, BARO depends on the units.
+
+**Checked afterwards, on data used before,** repaired against shipped: HAI 22.04 the same (49 and 54 of 58); HAI 23.05 the same with the exact start, and with a start marked a minute late 28 instead of 30 right early answers, first
+answers 39 instead of 40 of 51; ship engine the same (13 of 13 with the load allowed for); ESA Mission 1 the same (46 of 46).
+
+**What it means:** with a history of days the repair hardly changes an order. It matters when the store is new and for channels that hardly ever moved before. On computer systems, simple comparisons order better than ours; on the test
+plant with 20 minutes of history it is the other way round (first: z-score 24 of 58, ours 39). Why: a computer fault lifts a noisy level and keeps it there, while the plant's channels jump or move in ways the average does not show.
+
+**Next:** a score that knows which of the two kinds of channel it looks at, chosen on the used sets and tested on RCAEval's RE3 (90 faults in the program code, not opened) and on a second plant.
+
+---
+
+## EXP-053: A trouble that keeps coming back: what is unusual just before every return?
+
+**Date:** 2026-12-23
+**Status:** COMPLETE: FAIL. The named part was among the first three channels for 8 of 19 problems; 10 were needed. `pilot rank` as it is also gets 8. In practice it was 47 of 70 against 20. Plan and code were pushed (02f80ec) before the
+measurements of the test years were opened; run once. Nothing changes in the product.
+
+**Why:** EXP-052 failed because most returning troubles last for minutes and are gone in between. A team often knows the times of all the returns: the same alarm, again and again. `pilot rank` can use only one of them.
+
+**Data:** the two wind farms of EXP-052 (CC BY 4.0, Cubico Sustainable Investments), 10-minute averages.
+- *Practice, used before:* Kelmarsh and Penmanshiel, problems that began before 2023.
+- **Test, once:** Penmanshiel in 2023 and 2024, published later as a record of its own (zenodo 16807304). 29 problems on 11 turbines in the stop log (20 gear, 5 pitch, 4 wind sensor).
+
+**Same farm, new years.** The turbines, their sensors and their controller are the ones of the practice, so a pass says that it works again there, not that it works on another machine. January 2023 is missing for ten of the turbines, and
+2024 for nine.
+
+**A problem:** forced stops of a turbine for the same part, at most 7 days apart, at least two of them half an hour apart. Stops closer than that count as one. The history is the year before the first stop. Only samples with more than
+20 kW count. Left out, and reported: problems with less than 60 days of such samples before, or fewer than two returns with such a sample in the last half hour.
+
+**Read so far of the test years:** the stop logs. The measurements are downloaded, not opened. For problems at the start of 2023 the history is in 2022, which was used.
+
+**Score under test, every return:**
+1. each channel is predicted from all the others by a ridge regression on the history (ridge 0.01);
+2. for each return, the largest error in the half hour that ends with the stop is compared with all half hours of the history: its rarity is -log10 of the share that reaches it;
+3. a channel's score is the mean rarity over the half of the returns in which it was rarest, because a trouble does not show every time.
+
+**Compared with:** the same for the last return alone; `pilot rank` as it is, with the half hour before the last return marked as a short event; the first score without the other channels.
+
+**Right:** one of the first three of 47 channels belongs to the part named in the stop log (channels per part as in EXP-052).
+
+**Pass, all five:**
+1. right for at least half of the problems;
+2. at least 3 more than `pilot rank`;
+3. that many by a random order with a probability below 1%;
+4. that many with a probability below 1% if the same parts came first as often as at the same pattern of times on healthy stretches (up to 3 per problem);
+5. that many with a probability below 1% if they came first as often as at the stops for *another* part. A stop moves many channels by itself, so this is the hardest control.
+
+With fewer than 10 usable problems the result is called inconclusive, whatever it is.
+
+**Practice, 70 usable of 121 problems** (about 45 variants were looked at: five to eight strengths of the ridge, 10, 30 and 60 minutes, four ways to combine the returns; every ridge from 0.0001 to 0.03 gave nearly the same):
+
+| Score | Right, of 70 | On healthy stretches | At stops for another part |
+|---|---|---|---|
+| **Every return** | **47** | 17.9 | 8.6 |
+| The last return alone | 37 | 16.1 | 7.6 |
+| `pilot rank`, last return | 20 | 14.8 | 11.5 |
+| Every return, each sensor alone | 30 | 13.0 | 9.4 |
+
+**Said in advance:**
+- The variant was chosen on these practice years, so expect less than 47 of 70.
+- The stop messages come from the turbine's controller, which reads some of the same sensors. Right means that the ranking points at the part that the controller named, from 10-minute averages. It does not prove the cause.
+- Problems of one turbine are not independent, so the probabilities are too small by an unknown amount.
+
+**What follows:** if it passes, `pilot rank` gets a way to name several times of the same trouble: a new option, so today's results stay as they are. If not, nothing changes.
+
+**Result, Penmanshiel 2023 and 2024, run once.** 19 of the 29 problems were usable (13 gear, 3 pitch, 3 wind sensor), on 9 turbines, with 57 healthy patterns:
+
+| Score | Right, of 19 | First channel | that many by a random order | On healthy stretches | as many, if it were like them | At stops for another part |
+|---|---|---|---|---|---|---|
+| **Every return** | **8** | 5 | 15% | 5.3 | 13% | 1.9 |
+| The last return alone | 9 | 7 | 6% | 5.4 | 6% | 1.8 |
+| `pilot rank`, last return | 8 | 6 | 15% | 3.9 | 3% | 1.4 |
+| Every return, each sensor alone | 10 | 7 | 2% | 6.0 | 3% | 3.4 |
+
+Only mark 5 is met: FAIL. By part, every return: gear 5 of 13, pitch 3 of 3, wind sensor 0 of 3. In 7 of the 11 misses the part came fourth to sixth.
+
+**Checked afterwards (later looks on opened data, not the test):** 17 of the 47 right answers in practice came from two turbines (11 of 13 and 6 of 7), where the same fault returned for years. The practice counted one fault many times,
+and one variant of about 45 was chosen on it. With more than four returns the practice gave 16 of 22, against 3 for `pilot rank`; the test has 8 such problems, 2 right.
+
+**What it means:** comparing all the returns is not shown to help. The gap between practice and test is the reason for the rule that only unused data count. Three attempts with 10-minute averages (EXP-051 to 053) did not reach half, and
+the last two were no better than what is there. More variants on such averages are not worth the time.
+
+**Next to try:** the same question with a sample every second or minute and a repair report instead of the controller's message, and one problem per turbine and part in the count.
+
+**Code:** `src/chronoscope/spacecraft/returning.py`.
+
+---
+
+## EXP-052: Problems that came back over days, seen as a whole: what should each sensor read, given all the others?
+
+**Date:** 2026-12-23
+**Status:** COMPLETE: FAIL. The named part was among the first three channels for 9 of 31 problems; 16 were needed. `pilot rank` on the last day also gets 9, and about 6 come up on healthy stretches. Plan and code were pushed (f1b03ba)
+before the measurements of the test farm were opened; run once. Nothing changes in the product.
+
+**Why:** `pilot rank` looks at the first day of a long event only, and that pointed at the failed part in 1 of 24 slow failures (EXP-051). The scoreboard asks for an order that is right for at least half, and for at least 3 more than
+`pilot rank` on the last day, on failures not used yet.
+
+**Data:** two wind farms with 10-minute averages and the log of every stop, CC BY 4.0, Cubico Sustainable Investments.
+- *Practice:* Kelmarsh (zenodo 16807551), 6 turbines, 2016 to 2024: 14 problems.
+- **Test, once:** Penmanshiel (zenodo 8253010), 14 turbines, 2016 to 2022: 41 problems (17 wind sensor, 15 gear, 8 pitch, 1 generator bearing), half of them shorter than 3 days.
+
+**A problem:** at least two forced stops of a turbine for the same part, at most 3 days apart, a day or more from the first to the last. The stop message names the part; the event is the time from the first stop to the last. The history is
+the year before it. Only samples with more than 20 kW count, before and during the event. A problem with less than 60 days of such samples before it, or less than 6 hours during it, is left out; the number is reported.
+
+**Read so far of the test farm:** the stop logs and the sensor list. Its measurements are downloaded, not opened.
+
+**Score under test, given the others:** each channel is predicted from all the other channels by a ridge regression on the history (ridge 0.1 on standardised channels). The score is the root mean square of what is left over in the whole
+event, in standard deviations of the same in the history. It needs no setting. A sensor that scatters without a shift of its average counts too.
+
+**Compared with:** the mean of the whole event as in EXP-051, with and without the load (power, outside temperature) allowed for; `pilot rank` on the first day and on the last day of the event; the largest z-score. All see the same samples.
+
+**Right:** one of the first three of 47 channels belongs to the part that was named (gear oil: 5 channels, pitch: 9, or 3 if the log names one axis, wind sensor: 3, generator bearing: 2).
+
+**Pass, all four:**
+1. right for at least half of the problems;
+2. at least 3 more than `pilot rank` on the last day;
+3. that many by a random order with a probability below 1%;
+4. that many with a probability below 1% if the same parts came first as often as on healthy stretches: up to 3 per problem, equally long, from the same turbine before it, at least a week from every stop for a part.
+
+**If it passes:** before it goes into `pilot rank`, the same order is compared with today's on the ESA events longer than a day (used data). It must not lose any there.
+
+**Practice** (about 50 variants were looked at: the mean or the scatter, the whole event, its last half or last day, three strengths of the ridge, with and without the load; the differences between the better ones are small):
+
+| Score | Kelmarsh, 11 usable | EXP-051's farms B and C, 24 | EXP-051's farm A, 12 |
+|---|---|---|---|
+| Given the others | 3 | 15 | 1 |
+| Mean of the whole event | 2 | 12 | 1 |
+| `pilot rank`, last day | 0 | 10 | - |
+
+**Said in advance:**
+- A pass is unlikely. On Kelmarsh, the farm with the same kind of turbine, it is right for 3 of 11. Most problems there are wind sensors that fail for minutes, which 10-minute averages hide.
+- The stop messages come from the turbine's own controller. It reads some of the same sensors, so this is not an independent finding of the cause, and a message can name the part that noticed and not the part that broke.
+- The 41 problems are 21 pairs of a turbine and a part: several are the same fault that came back later, so they are not independent, and the two probabilities are too small by an unknown amount.
+
+**Result, Penmanshiel, run once.** 31 of the 41 problems, on 9 turbines, had enough samples (17 wind sensor, 8 gear, 6 pitch), 93 healthy stretches:
+
+| Score | Right, of 31 | First channel | that many by a random order | Expected from healthy stretches | as many, if it were like them |
+|---|---|---|---|---|---|
+| **Given the others** | **9** | 5 | 41% | 6.4 | 16% |
+| Mean of the whole event | 2 | 2 | 99.9% | 4.0 | 93% |
+| The same, load allowed for | 3 | 0 | 99.5% | 5.9 | 95% |
+| `pilot rank`, first day | 3 | 1 | 99.5% | 5.7 | 95% |
+| `pilot rank`, last day | 9 | 5 | 41% | 6.4 | 16% |
+| Largest z-score | 2 | 1 | 99.9% | 8.5 | 99.9% |
+
+None of the four marks is met: FAIL. By part, given the others: gear 3 of 8, pitch 2 of 6, wind sensor 4 of 17. No score is better than chance here.
+
+**Checked afterwards (a later look on opened data, not the test):** do the sensors of the named part show anything in the last running hour before a stop? 254 of the 443 stops have such an hour. In 110 of them one of these sensors was
+further from what the others say than in 99% of ordinary hours. In 19 of the 31 problems this was so before no stop at all. In the 12 others the named part still came first three only 3 times, so the order is weak there too.
+
+**What it means:** most of these troubles last for minutes (half of the stops are over within 2) and the turbine runs normally in between. An average of 10 minutes hides them, and an average of days hides them more. The 15 of 24 on the farms of EXP-051 were for failures that
+grow; they are used data and stay a sign, not a result. The two kinds of long trouble need different answers: growing ones a comparison of the whole time, returning ones a comparison of the moments of trouble with the time between them.
+
+**Next to try, on data not used yet:** put the channels in order by what is unusual at *every* return of a problem and not between the returns (done in EXP-053). The years used here are now for practice only.
+
+**Code:** `src/chronoscope/spacecraft/long_events.py`.
+
+---
+
+## EXP-051: Which part failed? Real failures that built up over days or weeks on wind turbines
+
+**Date:** 2026-12-23
+**Status:** COMPLETE: FAIL. The failed part was among the first three channels for 11 of 24 failures; 12 were needed, and allowing for the load was no better than leaving it (12). Both are well above chance. `pilot rank` as it is
+got 1 of 24, because it looks at the first day of a long event only. Plan and code were pushed (cfdeb73) before the run; run once.
+
+**Why:** the load allowed for (EXP-047) passed on one ship engine, with faults made on purpose, in windows of half an hour. The scoreboard asks for another machine with real wear, and events longer than 2 hours are not covered at all.
+
+**Data:** CARE to Compare (zenodo 15846963, CC BY-SA 4.0): real wind turbines, about a year of history each, one average every 10 minutes. Each failure has a stretch of days or weeks before it that the authors call the event, and
+a short description of what failed.
+- *Practice:* farm A, 12 failures, 47 ranked channels.
+- **Test, once:** farms B and C. All 6 failures of B (53 ranked channels) and the 18 of 27 in C whose description names a part that has sensors of its own (223 ranked channels). Left out in C: missing covers, communication faults,
+  a safety check, an unknown cause.
+**These farms are not new:** the alerts of EXP-037 and EXP-038 ran on them. Which channel comes first was never looked at. PRONTO (zenodo 1341583) was considered first and dropped before its fault data were looked at: 7 staged faults
+and about 6 hours of history.
+
+**Read so far of the test farms for this question:** failure descriptions, dates and sensor lists. The sensors of each part are written in `PARTS` in `spacecraft/turbine_parts.py`.
+
+**Score under test, load allowed for:** wind speed, power and outside temperature are the operating condition and are not ranked. Each other channel is predicted from them by a quadratic fit on the normal past. The score is the mean of
+what is left over in the event, in standard deviations of the same mean over equally long stretches of the past. Only averages are used, no angles or counters, and only samples in normal operation (the turbine's own status); if fewer
+than a day of the event is normal, all its samples count.
+
+**Compared with:** the same without the fit; `pilot rank` as it is, which looks at the first day of a long event; the largest z-score.
+
+**Right:** one of the first three channels belongs to the part that failed.
+
+**Pass, all four:**
+1. right for at least 12 of 24;
+2. that many by a random order with a probability below 1%;
+3. that many with a probability below 1% if the same parts came first as often as they do on the 40 healthy recordings of these farms;
+4. at least 3 more than each of the three other scores.
+
+**Practice, farm A** (about 40 variants were looked at: windows of a day, three days or the whole event, a memory for slow warming, two ways to scale; none was clearly better than this one):
+
+| Score | Right, of 12 | expected from healthy recordings |
+|---|---|---|
+| Load allowed for | 3 | 1.4 |
+| Without the fit | 1 | 0.5 |
+| As shipped | 1 | 1.4 |
+| Largest z-score | 0 | 0 |
+
+It found the transformer and both generator bearings, none of the 6 hydraulic and 3 gearbox failures. Farm A has one or two temperatures for those.
+
+**Said in advance:** after this practice a pass is unlikely. The test is run anyway, because farms B and C have more sensors on the failed parts, and because users need to know whether the ranking can be used for slow wear. Some of the
+failures in C are broken electronics or cables, which may give no sign days before. The lists of parts are our reading of short descriptions.
+
+**What follows:** if it passes, `channels.operating` works for events longer than 2 hours too. If not, the product keeps its limit, and the guide says that slow wear over weeks is not covered.
+
+**Result, farms B and C, run once:**
+
+| Score | Right, of 24 | First channel | that many by a random order | Expected from the healthy recordings | as many, if it were like them |
+|---|---|---|---|---|---|
+| **Load allowed for** | **11** | 8 | 0.6% | 4.9 | 0.3% |
+| Without the fit | 12 | 9 | 0.1% | 5.0 | under 0.1% |
+| As shipped, first day of the event | 1 | 1 | 99.8% | 3.9 | 98.9% |
+| Largest z-score | 10 | 6 | 1.9% | 5.0 | 0.8% |
+
+Marks 2 and 3 are met, 1 and 4 are not: FAIL. Right for the converter, the main bearing (2 of 3), a hydraulic pump, the pitch axis and its encoder, a cooling water valve, both battery faults and the current measurement. Wrong for both
+gear oil faults with a named pump or valve, two of three hot transformer cells, a motor fan and a slip ring.
+
+**What it means:** over whole weeks the weather evens out, so the fit on the load adds nothing here, unlike in the half hour windows of EXP-047. The simple mean of the whole event was as good.
+
+**Checked afterwards (later looks on opened data, not the test):** the shipped score on the *last* day of the event is right for 10 of 24, the mean of that day alone for 12, the mean of the first day for 5. So the shipped score is not
+broken; it looks at a day on which little had happened yet. The report now warns when an event is longer than a day, and the guide says to mark the last day.
+
+**For the next plan:** the mean of the whole event as the order for events longer than a day, on failures not used yet. It has to be right for at least half, and at least 3 more than the shipped score on the last day.
+
+---
+
+## EXP-050: Several channels together, two samples in a row, on 11 years of ESA Mission 1
+
+**Date:** 2026-12-23
+**Status:** COMPLETE: FAIL. Very few false alarms (3 in 11 years, where today's alert gives 446), but it found only 12 of 79 anomalies and 32 were needed. Plan and code were pushed (a16ba17) before the run; run once.
+
+**Why:** EXP-049 found the faults but alarmed on lost readings: one frame in which four sensors read 0. So a channel must now lie beyond the threshold for two samples in a row.
+
+**Rule under test:** as in EXP-049 (10.5 standard deviations from the mean of everything before, three channels within 10 minutes, the next alarm after an hour without), plus two samples in a row. `spacecraft/together.py`.
+On the data of EXP-049, now used, it found 5 of 5 staged and 4 of 7 real faults, with 0.6 alarms a week in flight.
+
+**Data:** ESA Mission 1, all channels, 2001 to 2013. The first year is history. April 2006 to December 2007 is left out, because the rule was chosen on it (there: 7 of 15 anomalies, 5 of 10 expected operations, no other alarm).
+**These data are not new:** they were used for the ranking, for causes and for other live alerts (EXP-012, 015, 025). This rule and its settings have never been run on these years.
+
+**Counting:** an anomaly on ESA's list is found if an alarm comes from 1 minute before its start to its end (at least 1 hour, at most 24 hours after the start). An alarm outside every labelled event is an *other alarm*, also if
+it was something real that ESA did not label. An alarm in an operation that ESA expected (a "Rare Event") counts neither way.
+
+**Pass, all five:**
+1. at least 40% of the anomalies found;
+2. at least 80% of the alarms outside expected operations fall into an anomaly;
+3. at most one other alarm a month;
+4. as many anomalies by luck with a probability below 1%;
+5. at most a tenth of the other alarms of today's live alert.
+
+**Also reported:** one sample instead of two, any single channel, the shipped rule both ways; and the same on ESA Mission 2, where most labelled events are expected operations and only about ten anomalies come after the first year.
+
+**Said in advance:** it will miss anomalies that move one or two channels or move slowly, so a pass means few false alarms and a part of the anomalies, not all of them.
+
+**What follows:** if it passes, live mode gets this alarm next to the alert for single channels.
+
+**Result, run once** (76 channels with data, February 2001 to December 2013 without the left-out months):
+
+| Rule | Anomalies found, of 79 | Other alarms | a month | Alarms that fall into an anomaly | Expected operations noticed, of 47 |
+|---|---|---|---|---|---|
+| **Two in a row, three channels together** | **12** | **3** | 0.02 | 86% | 21 |
+| One sample, three together | 15 | 3 | 0.02 | 87% | 21 |
+| Two in a row, any channel | 21 | 24 | 0.18 | 61% | 22 |
+| One sample, any channel | 35 | 693 | 5.2 | 7% | 26 |
+| Shipped, any channel (today) | 43 | 446 | 3.4 | 14% | 25 |
+| Shipped, three together | 8 | 19 | 0.14 | 42% | 20 |
+
+Mark 1 is missed by far (15% found, 40% needed). Marks 2 to 5 are met. It found 9 of the 29 anomalies that ESA lists on ten channels or more, 3 of the 49 on three to nine channels, and not the one on two.
+44 of the 79 never take any channel beyond 10.5 standard deviations, and about 14 more do so for a single sample only.
+
+**ESA Mission 2, reported only** (90 channels, 2.5 years after the first): no rule found any of its 10 anomalies, neither this one nor today's. Other alarms: 0 for this rule, 7 for today's. It noticed 136 of 436 expected
+operations, today's 95.
+
+**What it means:** few false alarms and many faults found do not come together with these rules. The left-out months (7 of 15) had promised more than the other years gave. Live mode does not get this alarm.
+
+**One more look, planned after this result:** the repaired alert for single channels (EXP-049) is run on the same years with `--repaired`. It goes into live mode in place of today's rule if it finds at least 39 of the 79 anomalies
+(today: 43) with at most half of today's 446 other alarms. This is a check before a repair, not a proof that the alert works.
+
+| Rule | Anomalies found, of 79 | Other alarms | a month | Alarms that fall into an anomaly |
+|---|---|---|---|---|
+| **Repaired, any channel** | **43** | **147** | 1.1 | 31% |
+| Shipped, any channel (until now) | 43 | 446 | 3.4 | 14% |
+| Repaired, three together | 8 | 19 | 0.14 | 42% |
+
+The condition is met: a third of the other alarms, and as many anomalies (42 are the same ones). 26 of the 43 came within 10 minutes of the labelled start, half within 5. So many by luck is practically impossible if other alarms
+are spread evenly over the years, which was not checked. The rule was not chosen on ESA's data, but the question was asked after seeing the first table, so this counts as a good sign and not as a pass.
+It is the mark for the next plan: at least 40% of the anomalies with at most one other alarm a month, on a satellite not used yet.
+
+---
+
+## EXP-049: A live alarm for several channels that change together, on a real small satellite (EIRSAT-1)
+
+**Date:** 2026-12-23
+**Status:** COMPLETE: FAIL. It found 5 of 7 real faults within a minute, but gave 3.7 alarms a week in flight where 1 was allowed. Plan and code were pushed (8090d95) before the real faults and the flight data were
+opened; run once.
+
+**Why:** the live alert has no pass on real machines. It looks at one channel at a time, and one channel out of a hundred does something new on many days. A fault or a restart of a satellite usually moves several channels at once.
+
+**Data:** EIRSAT-1 (zenodo 15256385, CC BY 4.0), Ireland's first satellite, a CubeSat with about 200 housekeeping channels. Three parts:
+- *Mission test on the ground*, 20 days, five faults staged to train operators: practice.
+- *Thermal vacuum test*, 19 days, real faults: the battery stopped answering (a damaged solder joint) and the radio's data bus failed. Labelled by the satellite's team. **Test.**
+- *Flight*, December 2023 to March 2024, no anomaly reported by the team. **Test for false alarms**, on the main housekeeping frames (about 90 channels, a frame every 50 seconds).
+
+**Read so far of the test parts:** column names, clocks, labels, the team's paper, and the first two rows of three files.
+
+**Rule under test:** a channel tells when a sample lies more than 10.5 standard deviations from the mean of all its earlier samples (the threshold of EXP-034, set there on other data; at least 1,000 samples, told once per 250).
+An alarm is three channels that tell within 10 minutes; the next one needs an hour without such a moment.
+
+**Faults:** labelled rows less than 2 hours apart are one fault: 7 in the thermal vacuum test. Found: an alarm from 1 minute before the first labelled row to 1 hour after it.
+
+**Pass, all four:**
+1. at least 4 of the 7 real faults found;
+2. that many by luck with a probability below 1%, given how often the rule alarms in the rest of that recording;
+3. at most one alarm a week in flight, after the first 14 days, counting only time with received frames;
+4. better than today's live alert: at least as many faults found, and fewer alarms in flight.
+
+**Also reported:** the same with any single channel; the shipped rule both ways; and a repaired version of it (`change_alert.py`), which ignores changes smaller than one step of a sensor and watches counters by how fast they rise.
+
+**Practice:**
+
+| Rule | EIRSAT-1 staged faults, found of 5 | other alarms, 16 days | ESA Mission 1, 2006 to 2007, found of 25 | other alarms, 21 months |
+|---|---|---|---|---|
+| Threshold, three channels together | 4 | 11 | 14 | 0 |
+| Threshold, any channel | 4 | 56 | 14 | 264 |
+| Shipped, any channel (today) | 0 | 100 | 14 | 195 |
+| Shipped, three together | 4 | 21 | 10 | 6 |
+| Repaired, any channel | 2 | 60 | 14 | 39 |
+| Repaired, three together | 4 | 17 | 10 | 6 |
+
+The threshold was not the first idea: the repaired rule was written first, and the simple one was better with three channels together. Thresholds of 5 to 10.5 and two to four channels gave similar counts. Most other alarms in the
+EIRSAT-1 practice are restarts and mode changes by the test team. The missed staged fault is a battery that ran low slowly.
+
+**Said in advance:** a fault that moves one or two channels, or moves slowly, cannot be found this way. Seven faults of two kinds are few, and they repeat. Several begin right after a pause in the data. In a commissioning
+phase the team switches things on for the first time, and every alarm in flight counts as false here even if it was such a moment.
+
+**What follows:** if it passes, live mode gets this alarm. If not, nothing changes. The repaired single-channel rule replaces the shipped one only if it finds at least as many faults here with fewer alarms in flight.
+
+**Result, run once:**
+
+| Rule | Real faults found, of 7 | that many by luck | Other alarms, 17 days on the ground | Alarms a week in flight (8.6 weeks of frames) |
+|---|---|---|---|---|
+| **Threshold, three channels together** | **5** | under 1 in a million | 9 | **3.7** |
+| Threshold, any channel | 4 | 0.5% | 49 | 14.3 |
+| Shipped, any channel (today) | 5 | 1.0% | 95 | 11.9 |
+| Shipped, three together | 5 | under 1 in 100,000 | 20 | 2.6 |
+| Repaired, any channel | 5 | 0.1% | 62 | 11.8 |
+| Repaired, three together | 5 | under 1 in 100,000 | 22 | 2.6 |
+
+Marks 1, 2 and 4 are met, mark 3 is not: FAIL. All five alarms came within a minute of the first labelled row. The two missed faults are the radio bus in one of its repeats, and the battery and radio bus together in a stretch
+where similar faults had come before.
+
+**Why the false alarms:** 26 of the 32 alarms in flight come from the same four solar panel temperature sensors. In a single frame all four read 0, and the next frame is normal again: a lost reading, not a change of the satellite.
+Of the other six, three are restarts of a payload, one a payload's settings changed, one the power currents and one the radio and attitude modes.
+
+**The repaired rule** met its own condition, but narrowly in flight (101 alarms against 102). On the ground it gave 62 other alarms against 95, on ESA Mission 1 39 against 195, with the same faults found.
+
+---
+
 ## EXP-048: Two real satellites followed live, NOAA's GOES-18 and GOES-19
 
 **Date:** 2026-12-23

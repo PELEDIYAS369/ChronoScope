@@ -36,6 +36,7 @@ import numpy as np
 import pandas as pd
 
 from src.chronoscope.pilot.config import PilotConfig, PilotError
+from src.chronoscope.pilot.state import replace, when_free
 
 NUMERIC_SHARE = 0.99
 LOCK_FILE = "writer.lock"
@@ -238,7 +239,7 @@ class Store:
             raise PilotError(f"no telemetry store at {self.root}; run 'pilot ingest' first")
 
     def _read_meta(self) -> dict:
-        meta = json.loads(self._meta_path.read_text(encoding="utf-8"))
+        meta = json.loads(when_free(lambda: self._meta_path.read_text(encoding="utf-8")))
         fmt = meta.get("format", 1)
         if fmt > FORMAT:
             raise PilotError(f"{self.root} was written by a newer ChronoScope (store format {fmt}); update "
@@ -298,19 +299,21 @@ class Store:
 
     def configure(self, cfg: PilotConfig) -> None:
         for k in ("name", "units", "status", "numeric", "limits", "groups", "known_events", "event_notes", "unusual", "unchanged",
-                  "operating"):
+                  "operating", "keep_data"):
             self.meta[k] = getattr(cfg, k)
         self.save()
 
     def save(self) -> None:
         tmp = self._meta_path.with_suffix(".tmp")
         tmp.write_text(json.dumps(self.meta, indent=1, default=str), encoding="utf-8")
-        os.replace(tmp, self._meta_path)
+        replace(tmp, self._meta_path)
 
     def append(self, batch: dict[str, pd.Series]) -> int:
         """Add samples; returns how many timestamps are new."""
-        new, replaced = 0, []
+        new, replaced, cut = 0, [], self.cut()
         for name, s in batch.items():
+            if cut is not None:  # an old file read again must not bring back what prune() deleted
+                s = s[pd.DatetimeIndex(s.index) >= cut]
             # samples of one channel that share a timestamp: only the last is kept, so count them
             self.same_time += int(pd.Index(s.index[~pd.isna(s.to_numpy())]).duplicated().sum())
             df = split_values(s)
@@ -330,6 +333,39 @@ class Store:
             self.meta["trash"] = replaced + left
             self.save()
         return new
+
+    def cut(self) -> pd.Timestamp | None:
+        """
+        With ``keep_data`` in the mapping file, the time before which samples are no longer kept; else None.
+
+        Counted back from the newest sample, so that an archive that ended years ago is not deleted for its age, but
+        from this computer's clock if that is earlier: one sample dated 2099 must not delete everything.
+        """
+        keep, last = self.meta.get("keep_data"), self.last_time()
+        if not keep or last is None:
+            return None
+        return min(last, pd.Timestamp.now(tz="UTC").tz_localize(None)) - pd.Timedelta(keep)
+
+    def prune(self) -> int:
+        """
+        Delete the chunks that lie wholly before ``cut()``; how many samples that were.
+
+        Whole files only, so up to a chunk more than asked for stays, and nothing is rewritten. Each channel keeps its
+        last chunk. As in ``append``, the files go at the next write, so that a reader of the last meta.json can finish.
+        """
+        cut = self.cut()
+        if cut is None:
+            return 0
+        gone = []
+        for name, chunks in self.meta["chunks"].items():
+            n = min(bisect.bisect_left([c["last"] for c in chunks], _ns(cut)), max(len(chunks) - 1, 0))
+            if n:
+                gone += chunks[:n]
+                self.meta["chunks"][name] = chunks[n:]
+        if gone:
+            self.meta["trash"] = self.meta.get("trash", []) + [c["file"] for c in gone]
+            self.save()
+        return sum(c["rows"] for c in gone)
 
     def _merge(self, name: str, cid: str, df: pd.DataFrame) -> tuple[int, list[str]]:
         """Merge sorted, de-duplicated samples into the channel's chunks; (new timestamps, files replaced)."""
@@ -398,7 +434,7 @@ class Store:
         path.parent.mkdir(exist_ok=True)
         tmp = path.with_suffix(".tmp")
         df.to_parquet(tmp, index=False)
-        os.replace(tmp, path)
+        replace(tmp, path)
         return {"file": file, **figures(df)}
 
     def _delete(self, file: str) -> bool:

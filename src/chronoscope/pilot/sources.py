@@ -521,6 +521,12 @@ def fetch_satnogs(cfg: PilotConfig, start: pd.Timestamp | None, stop: pd.Timesta
     yield {c: s.dropna() for c, s in df.items()}
 
 
+def prune(store: Store, log=print) -> None:
+    """Delete what ``keep_data`` no longer keeps, and say so."""
+    if n := store.prune():
+        log(f"deleted {n:,} samples from before {store.cut():%Y-%m-%d}, as keep_data ({store.meta['keep_data']}) asks")
+
+
 # --------------------------------------------------------------------------- #
 # All of them
 # --------------------------------------------------------------------------- #
