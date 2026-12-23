@@ -133,11 +133,11 @@ class Channel:
         first = i - blocks * n
         at = np.arange(0, blocks * n, n)
         ok = np.diff(self.count[first:i + 1:n]) == 0
-        past = np.maximum.reduceat(self.v[first:i], at) - np.minimum.reduceat(self.v[first:i], at)
-        best = rarity(float(np.ptp(self.v[i:j])), past[ok])
-        for e in self.errors:
+        high, low = np.maximum.reduceat(self.v[first:i], at)[ok], np.minimum.reduceat(self.v[first:i], at)[ok]
+        best = rarity(float(np.ptp(self.v[i:j])), high - low)
+        for e, least in zip(self.errors, (0.0, float(high.max() - low.min()) if len(high) else 0.0)):
             top = np.maximum.reduceat(e[first:i], at)[ok]
-            best = max(best, rarity(float(e[i:j].max()), top[top >= 0]))
+            best = max(best, rarity(float(e[i:j].max()), top[top >= 0], least))
         return best
 
 

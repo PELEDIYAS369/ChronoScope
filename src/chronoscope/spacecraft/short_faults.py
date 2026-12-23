@@ -43,12 +43,12 @@ def score(v: np.ndarray, a: int, b: int) -> float:
     return best
 
 
-def plant_score(v: np.ndarray, a: int, b: int, known: np.ndarray | None = None, by_range: bool = False) -> float:
+def plant_score(v: np.ndarray, a: int, b: int, known: np.ndarray | None = None, by_range: bool = True) -> float:
     """EXP-041's score: ``score``'s two sizes and how far the channel moved (highest minus lowest value) in the fault.
 
     ``known`` marks samples of known faults: past stretches that touch one are left out.
-    ``by_range`` (EXP-054): how far outside its envelope a channel went counts in widths of its past range. Without it, a
-    channel that never left its envelope in the past gets a score that depends on its unit: bytes come before seconds.
+    ``by_range`` (EXP-054): how far outside its envelope a channel went counts in widths of its past range. Without it (as
+    in EXP-041 to EXP-053), a channel that never left its envelope before gets a score that depends on its unit.
     """
     lo, n = max(0, a - MAX_PAST), b - a
     v, a = np.asarray(v[lo:b], float), a - lo

@@ -36,6 +36,8 @@ Read this first in every session. Update it at the end. The detailed record is i
 - **Trouble that comes back over days (EXP-052), failed:** on 31 problems of a wind farm not used before, the named part was among the first three for 9, no better than chance; 16 were needed. Most of these troubles last for minutes and
   10-minute averages hide them. Comparing all the returns of a trouble (EXP-053) failed too: 8 of 19 in the two years after, 10 were needed, and `pilot rank` also gets 8. In practice it had been 47 of 70. Nothing changed in the
   product. This question now waits for data with a sample every minute or faster and real repair reports.
+- **Only minutes of history (EXP-054), one pass and one fail:** 430 faults put into two running computer systems, a value every second. A defect was found: in a short history the short-event score could depend on a channel's unit. The
+  repaired score has the right service among the first three for 88% instead of 57% and is now used (DEC-052); older tests keep their results. But a plain z-score gets 93%, so `pilot rank` still asks for about four days of history.
 - **Real data as they arrive (EXP-048), delay passed:** two NOAA satellites followed live for 40 minutes, 114 channels. Samples were 2 to 5 minutes old on arrival (5-minute channels up to 9), reports followed their
   data after 9 to 12 seconds, no sample was lost. Whether the ranking finds real solar flares is counted until 2026-12-30. Late data no longer repeat a message (DEC-050).
 - **"Seen before?" (EXP-036, DEC-044), passed on one satellite's own past events:** the most similar one had the same main cause for 47 of 52 (Mission 1) and

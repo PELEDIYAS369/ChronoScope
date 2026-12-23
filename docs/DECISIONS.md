@@ -6,6 +6,25 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-052: Count steps outside the usual range in widths of that range
+
+**Date:** 2026-12-23
+**Status:** Proposed
+
+**Decision:** in the score for events of at most 2 hours (DEC-046), how far a channel went outside its recent range counts from the width of its past range on, not from the largest such step of the past alone. The early answer uses the
+same rule. The old rule stays available for the experiments that used it (`plant_score(..., by_range=False)`).
+
+**Why:** a channel that never left its recent range in the past had no such step to compare with. The division then used a tiny constant, and the score depended on the unit: memory in bytes came before delay in seconds. On 430 faults in two
+computer systems not used before, the right service was among the first three for 88% instead of 57% (EXP-054). The older tests keep their results.
+
+**Rejected:**
+- *A plain z-score, or the shift of the mean:* better on the computer systems (93% and 91%), far worse on the test plant (24 and at most 27 of 58 first, against 39).
+- *Answer with minutes of history:* the written mark was missed, because the z-score was clearly ahead. `pilot rank` still asks for about four days.
+
+**Limits:** with a start marked a minute late, 28 instead of 30 early answers were right on the plant's newer attacks. A channel that had never changed at all still gets a very high score, whatever its unit.
+
+---
+
 ## DEC-051: Repair the single-channel live alert; no alarm for several channels together
 
 **Date:** 2026-12-23

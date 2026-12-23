@@ -65,7 +65,7 @@ def scores(v: np.ndarray, a: int, w: int = WINDOW) -> dict[str, np.ndarray]:
     spread = ((total[np.minimum(at + n, a)] - total[at]) / n).std(0)
     return {
         "new": np.array([plant_score(v[:, c], a, b, by_range=True) for c in range(v.shape[1])]),
-        "shipped": np.array([plant_score(v[:, c], a, b) for c in range(v.shape[1])]),
+        "shipped": np.array([plant_score(v[:, c], a, b, by_range=False) for c in range(v.shape[1])]),
         "shift": np.where(live, np.abs(now.mean(0) - mean) / np.maximum(spread, 1e-9), 0.0),
         "z": np.where(live, np.abs(now - mean).max(0) / np.maximum(sd, 1e-9), 0.0),
         "baro": ((now - middle) / width).max(0),

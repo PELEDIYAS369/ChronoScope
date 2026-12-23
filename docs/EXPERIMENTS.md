@@ -14,7 +14,8 @@ Format: most recent experiments at the top. Number them sequentially
 ## EXP-054: Which part failed, with a value every second and only minutes of history?
 
 **Date:** 2026-12-23
-**Status:** PLANNED. Pass marks and code are pushed before the test systems are downloaded.
+**Status:** COMPLETE. Question 1 (is the repaired score better than the shipped one?): PASS, the right service was among the first three for 88% of 430 faults, against 57%. Question 2 (good enough to offer an answer with minutes of
+history?): FAIL, a plain z-score gets 93%. Plan and code were pushed (b892492) before the test systems were downloaded; run once. The repair goes into the product (DEC-052); the minimum history of about four days stays.
 
 **Why:** `pilot rank` refuses to answer with less than about four days of history. A team that has just connected its system, or has just restarted it, has minutes or hours. The long-event tests (EXP-051 to EXP-053) were
 also limited by 10-minute averages; here every channel has one value a second.
@@ -66,6 +67,40 @@ With the full history of days the repair changes nothing on HAI 22.04: 49 and 54
 nothing changes.
 
 **FREEZE RECORD, 2026-12-23 (before any test set was downloaded):** `src/chronoscope/spacecraft/short_history.py` and `plant_score(..., by_range=True)` in `short_faults.py`.
+
+**Result, run once.** 430 judged faults in two systems not used before, none left out, 6 to 12 minutes of history. A random order has the right service among the first three for 16%.
+
+| Score, 60 seconds | First | First three | Lead of the repaired score in the first three (95% interval) |
+|---|---|---|---|
+| **Repaired** | 60% | **88%** | |
+| As shipped | 33% | 57% | +31 points (25 to 37) |
+| Largest z-score | 76% | 93% | -5 (-8 to -3) |
+| Shift of the mean | 76% | 91% | -3 (-6 to -1) |
+| BARO, as written in the plan | 48% | 83% | +4 (0 to +9) |
+| BARO over the whole time, as written in the plan | 28% | 71% | +17 (11 to 23) |
+
+| First three | RE1-SS, 125 | RE1-TT, 125 | RE2-SS, 90 | RE2-TT, 90 | RE2-OB, 90 (not judged) |
+|---|---|---|---|---|---|
+| **Repaired** | 97% | 76% | 98% | 81% | 100% |
+| As shipped | 70% | 30% | 98% | 34% | 96% |
+| Largest z-score | 100% | 87% | 98% | 86% | 94% |
+
+At 30 seconds: repaired 66% and 90%, shipped 38% and 67%, z-score 74% and 91%.
+
+- **Question 1: PASS.** The lead is clear, and the repaired score is not behind in any set. The gain is on RE1-SS and on Train Ticket; on RE2-SS there was nothing to gain in the first three.
+- **Question 2: FAIL,** mark 3. 88% is above the 70% that was asked, and more than five times chance, but the z-score is ahead with an interval that is all on its side.
+
+**A correction found after the run:** BARO was recomputed too simply. The published program first turns memory into megabytes and drops channels that hardly ever change. With that, BARO gets 80% and 93% in 60 seconds, and 71% and 89% over the
+whole time (on RE2-TT 61% and 79%; 67% and 82% are published). So the published method is ahead of the repaired score too, and mark 4 was met only because of the simpler version. The verdict stays the same. It is the same weakness
+as in our score: without its preparation, BARO depends on the units.
+
+**Checked afterwards, on data used before,** repaired against shipped: HAI 22.04 the same (49 and 54 of 58); HAI 23.05 the same with the exact start, and with a start marked a minute late 28 instead of 30 right early answers, first
+answers 39 instead of 40 of 51; ship engine the same (13 of 13 with the load allowed for); ESA Mission 1 the same (46 of 46).
+
+**What it means:** with a history of days the repair hardly changes an order. It matters when the store is new and for channels that hardly ever moved before. On computer systems, simple comparisons order better than ours; on the test
+plant with 20 minutes of history it is the other way round (first: z-score 24 of 58, ours 39). Why: a computer fault lifts a noisy level and keeps it there, while the plant's channels jump or move in ways the average does not show.
+
+**Next:** a score that knows which of the two kinds of channel it looks at, chosen on the used sets and tested on RCAEval's RE3 (90 faults in the program code, not opened) and on a second plant.
 
 ---
 
