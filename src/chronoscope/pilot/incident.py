@@ -45,6 +45,7 @@ from src.chronoscope.pilot import incident_verify as iv
 from src.chronoscope.pilot.config import PilotError
 from src.chronoscope.pilot.ranking import RankResult
 from src.chronoscope.pilot.store import Store
+from src.chronoscope.version import describe
 
 KEY_ENV = "CHRONOSCOPE_PACKAGE_KEY"
 EVIDENCE_CHANNELS = 10
@@ -172,15 +173,6 @@ def input_fingerprints(store: Store) -> dict:
             "meta_sha256": _file_sha256(meta) if meta.exists() else None, "channels": channels}
 
 
-def _version() -> str:
-    from importlib import metadata
-
-    try:
-        return metadata.version("chronoscope")
-    except metadata.PackageNotFoundError:
-        return "source checkout"
-
-
 # --------------------------------------------------------------------------- #
 # Package
 # --------------------------------------------------------------------------- #
@@ -208,7 +200,7 @@ def write_package(store: Store, r: RankResult, folder: str | Path, *, secret: by
     manifest = {
         "format": iv.FORMAT,
         "created_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "software": {"chronoscope": _version(), "python": platform.python_version()},
+        "software": {"chronoscope": describe(), "python": platform.python_version()},
         "incident": {"store": store.meta.get("name", store.root.name), "start": _iso(r.start),
                      "end": _iso(r.end), "baseline_days": baseline_days,
                      "unusual_channels": sum(x.flagged for x in r.ranked),

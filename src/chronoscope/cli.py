@@ -17,6 +17,7 @@ from typing import Any
 
 import structlog
 from src.chronoscope.controller import ChronoScopeController
+from src.chronoscope.version import Version
 
 logger = structlog.get_logger(__name__)
 
@@ -228,6 +229,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="ChronoScope: spacecraft anomaly triage, plus telemetry replay and audit tools",
         epilog="Satellite pilot kit: chronoscope pilot --help",
     )
+    parser.add_argument("--version", action=Version)
     subparsers = parser.add_subparsers(dest="command", help="Commands")
 
     # status

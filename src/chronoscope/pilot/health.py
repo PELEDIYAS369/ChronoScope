@@ -19,6 +19,7 @@ import pandas as pd
 from src.chronoscope.pilot.config import PilotError
 from src.chronoscope.pilot.sources import now
 from src.chronoscope.pilot.state import write_json
+from src.chronoscope.version import describe as software
 
 STATUS_FILE = "watch.json"
 SLACK = pd.Timedelta(minutes=2)  # how much later than its interval a round may start
@@ -64,7 +65,7 @@ class Heartbeat:
 
     def __init__(self, store, interval: float, log=print):
         self.store, self.log, self.path, self.cannot_write = store, log, store.root / STATUS_FILE, False
-        self.note = {"started": _t(now()), "interval_seconds": interval, "rounds": 0, "in_round": False,
+        self.note = {"started": _t(now()), "software": software(), "interval_seconds": interval, "rounds": 0, "in_round": False,
                      "round_started": None, "round_ended": None, "round_seconds": None, "new_samples": None,
                      "newest_sample": None, "problems_in_a_row": 0, "last_problem": None, "last_good_round": None,
                      "stopped": None}
@@ -170,6 +171,8 @@ def describe(st: dict) -> str:
     if st.get("newest_sample"):
         lines.append(f"Newest sample: {st['newest_sample']} ({ago(t - _ts(st['newest_sample']))} old); "
                      f"the last round stored {st['new_samples'] or 0:,} new sample(s).")
+    if st.get("software"):
+        lines.append(f"It runs ChronoScope {st['software']}.")
     p = st.get("last_problem")
     lines.append(f"Last problem: {p['time']}: {p['message']}" if p else "Last problem: none.")
     lines += [f"- {r}" for r in st["reasons"]]

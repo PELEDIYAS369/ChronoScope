@@ -34,7 +34,8 @@ pip install https://github.com/PELEDIYAS369/ChronoScope/archive/refs/heads/main.
 ```
 
 With Git installed, `pip install "git+https://github.com/PELEDIYAS369/ChronoScope"` does the same. Check it with
-`chronoscope pilot --help`. ChronoScope is not on PyPI: a plain `pip install chronoscope` gets an unrelated
+`chronoscope pilot --help`; `chronoscope --version` says exactly which one you have (please add it to any question
+or problem report). ChronoScope is not on PyPI: a plain `pip install chronoscope` gets an unrelated
 package with the same name, so always install from the GitHub address as above.
 
 **Updating later:** run the same `pip install` line, then once more with `--force-reinstall --no-deps` after `install`.
