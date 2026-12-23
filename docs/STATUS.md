@@ -56,7 +56,7 @@ Read this first in every session. Update it at the end. The detailed record is i
   The shipped alert was repaired for coarse sensors and counters (DEC-051): on 11 years of Mission 1 it found the same 43 of 79 anomalies with 147 instead of 446 other alarms. A good sign on data used before, not a pass.
 - **A frozen sensor (EXP-043), automatic alert failed:** on ESA Mission 2, 4 of 13 incidents matched an ESA label on the same channel, and half were needed. Not in live mode. A team can set
   the longest time a channel may keep one value (`channels.unchanged`, DEC-047), and `pilot rehearse` names limits that would have stayed quiet.
-- **Version 0.2.0, the first numbered one:** merged (PR #96), not published as a release yet, so the install lines name its commit. Meant for trials. What it does and does not do is in [CHANGELOG.md](../CHANGELOG.md).
+- **Version 0.2.0, the first numbered one:** [published](https://github.com/PELEDIYAS369/ChronoScope/releases/tag/v0.2.0) on 2026-12-23, meant for trials. What it does and does not do is in [CHANGELOG.md](../CHANGELOG.md).
 - **Users:** none yet. No pilot, no operator data.
 
 ## Integrations (what an operator can plug in today)
@@ -120,7 +120,6 @@ for causes: also 3W. HAI 23.05, the marine engine set and the wind farms Kelmars
 - Open question: keep the live feed's "dscovr" id (it now carries SOLAR-1's data, named in each packet) or rename it,
   which breaks stored sessions and dashboards (DEC-034). Find where SOLAR-1's definitive data will be archived.
 - All six operator gaps are merged (PRs #34 to #39).
-- Publish 0.2.0 ([RELEASING.md](RELEASING.md)), then put the install lines back to its tag.
 - Still missing before it can be sold: a written commercial licence, checked by a lawyer; one team that has used it on its own data;
   a security review by someone outside.
 - A free pilot longer than the Free Trial licence allows a company (less than 32 days) needs a short written pilot licence first.
