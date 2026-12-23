@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from html import escape
 from pathlib import Path
 
@@ -58,7 +59,15 @@ def explanation(r: RankResult) -> str:
             f"own history ({top.detail}).{others} Start looking there; it may be a symptom rather than the cause.")
 
 
+def early_note(r: RankResult) -> str:
+    """What an early answer says about itself."""
+    return (f"Early answer, from the first {(r.end - r.start) / pd.Timedelta(minutes=1):.0f} minutes after the marked time; it may change. "
+            f"The full one follows once data up to {_t(r.full)} UTC are in.")
+
+
 def summary(r: RankResult) -> str:
+    if r.full is not None:
+        return f"{early_note(r)} {summary(replace(r, full=None))}"
     n = sum(x.flagged for x in r.ranked)
     when = f"Between {_t(r.window[0])} and {_t(r.window[1])} UTC"
     if not n:
@@ -258,7 +267,7 @@ def html(store: Store, r: RankResult) -> str:
 def write_report(store: Store, r: RankResult, folder: str | Path) -> tuple[Path, Path]:
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
-    stem = f"anomaly_{r.start:%Y%m%dT%H%M%S}"
+    stem = f"anomaly_{r.start:%Y%m%dT%H%M%S}" + ("_early" if r.full is not None else "")
     md, page = folder / f"{stem}.md", folder / f"{stem}.html"
     md.write_text(markdown(store, r), encoding="utf-8")
     page.write_text(html(store, r), encoding="utf-8")

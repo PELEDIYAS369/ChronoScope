@@ -72,6 +72,7 @@ class RankResult:
     skipped: dict[str, str] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
     past: list[tuple[pd.Timestamp, pd.Timestamp]] = field(default_factory=list)  # known events that ended before
+    full: pd.Timestamp | None = None  # set in an early answer: the full one looks at the data up to this time
     past_scores: dict[str, np.ndarray] = field(default_factory=dict)  # channel -> its score in each of them (negative: it went down), or NaN
 
     @property

@@ -16,7 +16,8 @@ Format: most recent experiments at the top. Number them sequentially
 (EXP-044 and EXP-045 are the numbers of a separate research study that is not in this file yet.)
 
 **Date:** 2026-12-23
-**Status:** PLAN, written before the code and before the recordings were downloaded.
+**Status:** COMPLETE: PASS on all four conditions. After 2 minutes 32 of 51 attacks had an answer, 31 of them right. Plan pushed (fd5d4f3) and code frozen (699e213) before the recordings were
+downloaded; run once. Live mode now gives this early answer (DEC-048).
 
 **Why:** live mode answers 30 minutes after a marked time when no end is given. By then the operator has often looked already, and in a fault that spreads the first channel is no longer the only odd one.
 An answer has to be causal: only samples that exist at that moment may be used.
@@ -52,6 +53,24 @@ fault to the data being enough; the time until the data arrive comes on top.
 
 **FREEZE RECORD, 2026-12-23 (before any recording of HAI 23.05 was downloaded):** `src/chronoscope/spacecraft/early_answer.py`. Its scores equal `short_faults.plant_score` (unit test). On HAI 21.03 it gives 49 early
 answers, 48 right, and 14 early answers at 250 ordinary moments. At 30 minutes it finds 47 right, not 46: the draft behind the table above compared with stretches on a fixed grid.
+
+**Result, HAI 23.05, 51 attacks, run once:**
+
+| Condition | Needed | Got | |
+|---|---|---|---|
+| Attacks with an early answer | at least half | 32 of 51 (63%), all from the first 2 minutes | met |
+| Early answers right | at least 80% | 31 of 32 (97%) | met |
+| First answer against the one at 30 minutes | CI above -0.15 | 41 against 42 right; difference -0.02, CI -0.06 to 0.00 | met |
+| Early answers at 100 ordinary moments | at most 10 | 3 | met |
+
+Also: the first channel alone was right in 35 first answers, 33 at 30 minutes. A z-score at 2 minutes finds 23 of 51. With the mark 60 seconds late: 30 early answers, all right, 40 right in total.
+Inside the controller: 2 of 7 got an early answer, 5 of 7 first answers were right.
+
+**What it does not do:** 19 attacks got no early answer, and only 10 of those were right at 30 minutes. Most of the misses are slow or small changes in the cooling and temperature loops (P1-CC, P1-TC).
+
+**Found afterwards:** the four files of normal operation were not all recorded before the attacks; some are from days after them. So the past that a score was compared with was not strictly the past, although no sample after
+the 2 minutes of an attack's own file was used. The plan did not say this, and the earlier HAI tests have the same layout. Repeated with only the recordings made before each test file (a later look, not the test):
+30 early answers, 29 right; 41 right against 41 at 30 minutes; 4 of 100 ordinary moments. All four conditions still hold. `pilot rank` gives the same scores as the experiment on the five attacks compared.
 
 ---
 

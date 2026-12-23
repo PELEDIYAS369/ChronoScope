@@ -382,6 +382,10 @@ for that time arrive later (another file, or stored telemetry from a later pass)
 chronoscope pilot mark --store mysat_store --time 2026-03-01T12:00:00Z
 ```
 
+**An early answer.** The full report needs data up to the end of the problem, 30 minutes after the marked time if you give no end. While it waits, the watch looks at the first 2, then 5, then 10 minutes.
+As soon as a channel stands out it writes `anomaly_..._early.html` and sends it, marked "early, may change". The full report follows. On staged attacks at a test plant with one sample a second, 31 of 32 early answers
+were right (EXP-046); it was not tested on your satellite. If nothing stands out, or the data arrive all at once after a pass, you get only the full report.
+
 Lines marked `UNVALIDATED ALERT` are simple range checks. Do not rely on them. A number is flagged when it falls
 outside `channels.limits`, or, for a channel without limits, more than 10% beyond its range over the previous
 `--baseline-days` (365 by default); a status word is flagged the first time it appears. Without limits, a channel needs
@@ -530,8 +534,8 @@ notify:
 - Servers with certificates from your organisation's own authority: add `ca_file:` to the webhook, grafana, yamcs or
   email target (see "Encrypted connections" above).
 - **Before the first anomaly**, `pilot try --config mysat.yaml --send-test` sends every target a test message and
-  says which ones failed and why. The test is marked as one: webhook `status` is `"test"` (otherwise `"written"`,
-  or `"updated with data that arrived late"`), the Grafana annotation is tagged `test`, and the Yamcs event has
+  says which ones failed and why. The test is marked as one: webhook `status` is `"test"` (otherwise `"early"`
+  for an early answer, `"written"`, or `"updated with data that arrived late"`), the Grafana annotation is tagged `test`, and the Yamcs event has
   severity INFO.
   Tested on real Grafana, Yamcs and SMTP (Mailpit, STARTTLS with a login) servers; Slack with a stand-in only.
 

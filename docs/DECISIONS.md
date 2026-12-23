@@ -6,10 +6,30 @@ Format: most recent decisions at the top.
 
 ---
 
-## DEC-047: A team can set how long a channel may keep the same value
+## DEC-048: Live mode gives a first answer within minutes when a channel already stands out
 
 **Date:** 2026-12-23
 **Status:** Proposed
+
+**Decision:** after a time is marked, `pilot watch` ranks the channels with the data from its first 2, then 5, then 10 minutes, as those arrive. The first time a channel is over the 3.29 level it writes and
+sends an early answer, `anomaly_..._early.html`, with `status` `"early"`. The answer says that it may change. The full report comes as before, once data up to the end (30 minutes if none was given) are in.
+If nothing stands out in 10 minutes, only the full report comes. When all data are in already, there is no early answer.
+
+**Why:** the wait was 30 minutes whatever the fault did. In EXP-046, on attacks that were never opened before, 31 of 32 early answers were right, and the first answer was as good as the one at 30 minutes.
+
+**Rejected:**
+- *Answer at 2 minutes always:* at that time 19 of 51 attacks had no channel over the level, and an answer there would be a guess.
+- *Replace the full report:* faults that build up slowly show only later, and the early answer rests on one plant.
+- *Compare the early answer with past events:* that comparison was never tested on 2 minutes of data.
+
+**Limits:** the test had one sample a second and a mark at the true start or 60 seconds after it. A channel that sends a sample every 5 minutes cannot show anything in 2. A team gets one more message per marked time.
+
+---
+
+## DEC-047: A team can set how long a channel may keep the same value
+
+**Date:** 2026-12-23
+**Status:** Accepted (merged, PR #89)
 
 **Decision:** `channels.unchanged` in the mapping file holds a time per channel, such as `{batt_temp: 2h}`. Live mode alerts once when the channel has sent the same value for longer
 (`src/chronoscope/pilot/unchanged.py`). A gap longer than the limit starts the count again. `pilot rehearse` says how often each limit would have alerted on the team's own history, and names limits that
