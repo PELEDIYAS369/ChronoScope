@@ -20,6 +20,7 @@ data have arrived. Alarms within 30 minutes of a marked time are taken as the sa
         GET  /activity      who is signed in, and who marked problems, answered alerts or made packages
     Each person can have a token of their own, full or read-only: 'pilot people' (people.py).
     Dashboards can use a second, read-only token (CHRONOSCOPE_READ_TOKEN): GET only, it cannot mark alarms.
+    With --tls-cert and --tls-key it speaks https, for people on other computers.
     Browser consoles on another address (OpenMCT) need --allow-origin https://that.address
 """
 
@@ -41,6 +42,7 @@ from src.chronoscope.pilot.people import SHARED, SHARED_READ, activity, find, no
 from src.chronoscope.pilot.sources import _auth, _call, _iso, _json, _session, now
 from src.chronoscope.pilot.state import read_lines, write_text
 from src.chronoscope.pilot.store import Store
+from src.chronoscope.pilot.tls import Server
 from src.chronoscope.pilot.watch import mark, marked
 
 SAME = pd.Timedelta(minutes=30)
@@ -355,7 +357,27 @@ def check_origins(origins) -> tuple[str, ...]:
     return tuple(out)
 
 
-def listen(store: Store, host: str, port: int, fleet_json=None, origins=()) -> None:
+CERT_ENV, KEY_ENV, KEY_PASSWORD_ENV = "CHRONOSCOPE_TLS_CERT", "CHRONOSCOPE_TLS_KEY", "CHRONOSCOPE_TLS_KEY_PASSWORD"
+RENEWED = 60.0  # seconds between looks at the certificate files
+
+
+def server_tls(cert=None, key=None) -> Server | None:
+    """The team's certificate from the options, else from the environment (for the service setups); None: plain http."""
+    cert, key = cert or os.environ.get(CERT_ENV), key or os.environ.get(KEY_ENV)
+    if not cert and not key:
+        return None
+    if not cert or not key:
+        raise PilotError(f"https needs both --tls-cert and --tls-key (or {CERT_ENV} and {KEY_ENV})")
+    return Server(cert, key, os.environ.get(KEY_PASSWORD_ENV) or None, "--tls-cert")
+
+
+def _keep_fresh(tls: Server, stop: threading.Event, log) -> None:
+    while not stop.wait(RENEWED):
+        if said := tls.refresh():
+            log(f"https: {said}")
+
+
+def listen(store: Store, host: str, port: int, fleet_json=None, origins=(), tls: Server | None = None, log=print) -> None:
     import uvicorn
 
     token = os.environ.get(TOKEN_ENV, "")
@@ -364,8 +386,24 @@ def listen(store: Store, host: str, port: int, fleet_json=None, origins=()) -> N
     read = os.environ.get(READ_TOKEN_ENV, "")
     if read and (len(read) < MIN_TOKEN or read == token):
         raise PilotError(f"{READ_TOKEN_ENV} must be at least {MIN_TOKEN} characters and differ from {TOKEN_ENV}")
-    uvicorn.run(build_app(store, token, fleet_json, check_origins(origins), read), host=host, port=port,
-                log_level="warning")
+    if tls is None and host not in ("127.0.0.1", "localhost", "::1"):
+        log("Warning: this page is http only. If other computers use it, their tokens cross the network unencrypted: "
+            "use --tls-cert and --tls-key, or put an https proxy in front.")
+    config = uvicorn.Config(build_app(store, token, fleet_json, check_origins(origins), read), host=host, port=port, log_level="warning")
+    config.load()
+    stop = threading.Event()
+    if tls is not None:
+        config.ssl = tls.context
+        threading.Thread(target=_keep_fresh, args=(tls, stop, log), daemon=True).start()
+    try:
+        server = uvicorn.Server(config)
+        server.run()
+        if not server.started:
+            raise SystemExit(3)
+    except KeyboardInterrupt:  # as uvicorn.run does
+        pass
+    finally:
+        stop.set()
 
 
 # -- Yamcs -------------------------------------------------------------------- #

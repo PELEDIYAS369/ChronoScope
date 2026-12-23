@@ -35,3 +35,13 @@ sudo systemctl start chronoscope-watch@demosat chronoscope-listen@demosat
 until_ok page
 [ "$(cs check --store $s | head -1)" = "$before" ]
 echo "restored and running: $before"
+
+t=/etc/chronoscope/tls; sudo install -d -m 750 -o root -g chronoscope $t
+sudo openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=localhost -addext subjectAltName=DNS:localhost \
+  -keyout $t/server.key -out $t/server.pem 2>/dev/null
+sudo chown root:chronoscope $t/*; sudo chmod 640 $t/*
+printf 'CHRONOSCOPE_TLS_CERT=%s/server.pem\nCHRONOSCOPE_TLS_KEY=%s/server.key\nCHRONOSCOPE_HOST=0.0.0.0\n' $t $t | sudo tee -a /etc/chronoscope/demosat.env >/dev/null
+sudo systemctl restart chronoscope-listen@demosat
+until_ok sudo curl -fsS --cacert $t/server.pem -H "Authorization: Bearer 0123456789abcdef-test" https://localhost:18787/health
+if page 2>/dev/null; then echo "http should not answer"; exit 1; fi
+echo "web page over https"

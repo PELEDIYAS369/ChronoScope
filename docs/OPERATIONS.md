@@ -27,9 +27,10 @@ docker compose up -d --build
 docker compose ps                          # "healthy" after the first round
 ```
 
-The web page is at `http://127.0.0.1:8787/`, for this computer only. For others, put an https proxy in front of it.
+The web page is at `http://127.0.0.1:8787/`, for this computer only. For others, see
+[Others on the network](#others-on-the-network).
 More settings for `.env`: `INTERVAL` (seconds, 60), `KEEP_BACKUPS` (14), `CONFIG_DIR`, `DATA_DIR`, `BACKUP_DIR` (put
-this one on another disk), `LISTEN_ON` (`127.0.0.1:8787`). Telemetry files that the mapping file reads must be under
+this one on another disk), `LISTEN_ON` (`127.0.0.1:8787`), `CERT_DIR` (`./certs`). Telemetry files that the mapping file reads must be under
 `config/`, or added as another volume.
 
 Nightly backup, in `crontab -e`:
@@ -99,6 +100,29 @@ page, its token and the log are.
   to keep samples ([settings](PILOT_QUICKSTART.md)). Make a backup before you switch it on: what it deletes does not come back.
 - A backup that failed: `systemctl --failed`, or the last lines of `backup.log`
   (Windows: `logs\mysat-backup.log`).
+
+## Others on the network
+
+The web page starts for this computer only, over http. Before anybody opens it from another computer, give it a certificate
+for this computer's name from your organisation's authority, so that tokens and answers cross the network encrypted. Put these in
+`secrets.env` (Docker) or `mysat.env` (Linux service, Windows) and restart the web page:
+
+```
+CHRONOSCOPE_TLS_CERT=/etc/chronoscope/tls/chronoscope.pem
+CHRONOSCOPE_TLS_KEY=/etc/chronoscope/tls/chronoscope.key
+CHRONOSCOPE_HOST=0.0.0.0
+```
+
+- **Certificate:** a PEM file, followed by any intermediate certificates. A key with a passphrase needs
+  `CHRONOSCOPE_TLS_KEY_PASSWORD` too. The account that runs the web page must be able to read both files, and nobody else the key:
+  `chown root:chronoscope` and `chmod 640` on Linux. On Windows, put them in `C:\ProgramData\ChronoScope\config`.
+- **Docker:** put both files in `deploy/docker/certs/` (or set `CERT_DIR` in `.env`) and name them as `/certs/...`. Leave
+  `CHRONOSCOPE_HOST` out and set `LISTEN_ON=0.0.0.0:8787` in `.env`. After a change run `docker compose up -d --force-recreate listen`.
+- **Renewal:** replace both files. The running page takes them over within about a minute. If they cannot be used, it keeps the old
+  certificate and says so in its log.
+- **Then** open `https://NAME:8787/`, with the name in the certificate. Plain http no longer answers, also for your monitoring,
+  Grafana and Open MCT. On this computer use `https://localhost:8787/` only if the certificate lists that name.
+- Open the port in the computer's firewall, only for the networks that need it. An https proxy in front works as well.
 
 ## People come and go
 

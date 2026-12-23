@@ -73,7 +73,9 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--cycles", type=int, help="Stop after this many rounds.")
     s.add_argument("--out", type=Path, help="Folder for reports (default: STORE/reports).")
     s = add("listen", "Receive Grafana alerts, so that a running watch writes a report for each.")
-    s.add_argument("--host", default="127.0.0.1", help="Address to listen on (default: this computer only).")
+    s.add_argument("--host", help="Address to listen on (default: CHRONOSCOPE_HOST, else 127.0.0.1, this computer only; 0.0.0.0: others too).")
+    s.add_argument("--tls-cert", help="Your certificate for https (PEM, with any intermediate ones; default: CHRONOSCOPE_TLS_CERT).")
+    s.add_argument("--tls-key", help="Its key (PEM; default: CHRONOSCOPE_TLS_KEY; a passphrase goes in CHRONOSCOPE_TLS_KEY_PASSWORD).")
     s.add_argument("--port", type=int, default=8787)
     s.add_argument("--fleet", type=Path, help="A fleet.json from 'pilot fleet', served at GET /fleet.")
     s.add_argument("--open", action="store_true", help="Open the web page in this computer's browser.")
@@ -392,15 +394,19 @@ def _run(args: argparse.Namespace) -> int | None:
         print(json.dumps(st, indent=1) if args.json else describe(st))
         return 0 if st["ok"] else 1
     elif args.cmd == "listen":
-        from src.chronoscope.pilot.alarms import listen
+        import os
 
-        print(f"Web page: http://{args.host}:{args.port}/  (sign in with your own token from 'pilot people', or CHRONOSCOPE_HOOK_TOKEN)\n"
-              f"Grafana webhook: http://{args.host}:{args.port}/grafana. Ctrl-C stops.")
+        from src.chronoscope.pilot.alarms import listen, server_tls
+
+        tls, host = server_tls(args.tls_cert, args.tls_key), args.host or os.environ.get("CHRONOSCOPE_HOST") or "127.0.0.1"
+        http = "https" if tls else "http"
+        print(f"Web page: {http}://{host}:{args.port}/  (sign in with your own token from 'pilot people', or CHRONOSCOPE_HOOK_TOKEN)\n"
+              f"Grafana webhook: {http}://{host}:{args.port}/grafana. Ctrl-C stops.")
         if args.open:
             import webbrowser
 
-            threading.Timer(1.5, webbrowser.open, [f"http://127.0.0.1:{args.port}/"]).start()
-        listen(store, args.host, args.port, args.fleet, args.allow_origin)
+            threading.Timer(1.5, webbrowser.open, [f"{http}://{'localhost' if tls else '127.0.0.1'}:{args.port}/"]).start()
+        listen(store, host, args.port, args.fleet, args.allow_origin, tls)
     elif args.cmd == "people":
         from src.chronoscope.pilot import people as pp
 

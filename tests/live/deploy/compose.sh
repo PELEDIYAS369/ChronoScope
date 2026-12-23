@@ -3,7 +3,7 @@
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/../../.." && pwd); w=$(mktemp -d)
 [ ! -e "$repo/deploy/docker/secrets.env" ] || { echo "deploy/docker/secrets.env exists; not overwriting it"; exit 1; }
-mkdir -p "$w"/{config,data,backups}
+mkdir -p "$w"/{config,data,backups,certs}
 cp "$repo"/examples/pilot/demosat.{yaml,csv} "$w/config/"
 export SATELLITE=demosat CONFIG_DIR=$w/config DATA_DIR=$w/data BACKUP_DIR=$w/backups INTERVAL=5
 export RUN_AS="$(id -u):$(id -g)" LISTEN_ON=127.0.0.1:18787
@@ -31,3 +31,12 @@ docker compose up -d
 until_ok page
 [ "$(docker compose exec -T watch chronoscope pilot check --store /data/store | head -1)" = "$before" ]
 echo "restored and running: $before"
+
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=localhost -addext subjectAltName=DNS:localhost \
+  -keyout "$w/certs/server.key" -out "$w/certs/server.pem" 2>/dev/null
+export CERT_DIR=$w/certs
+printf 'CHRONOSCOPE_TLS_CERT=/certs/server.pem\nCHRONOSCOPE_TLS_KEY=/certs/server.key\n' >> secrets.env
+docker compose up -d --force-recreate listen
+until_ok curl -fsS --noproxy '*' --cacert "$w/certs/server.pem" -H "Authorization: Bearer 0123456789abcdef-test" https://localhost:18787/health
+if page 2>/dev/null; then echo "http should not answer"; exit 1; fi
+echo "web page over https"

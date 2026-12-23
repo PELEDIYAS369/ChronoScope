@@ -47,6 +47,7 @@ chronoscope_demo_report.*
 
 # deploy/docker: a team's own settings and data
 /deploy/docker/secrets.env
+/deploy/docker/certs/
 /deploy/docker/config/
 /deploy/docker/data/
 /deploy/docker/backups/
