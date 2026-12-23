@@ -43,8 +43,7 @@ Read this first in every session. Update it at the end. The detailed record is i
   The shipped alert was repaired for coarse sensors and counters (DEC-051): on 11 years of Mission 1 it found the same 43 of 79 anomalies with 147 instead of 446 other alarms. A good sign on data used before, not a pass.
 - **A frozen sensor (EXP-043), automatic alert failed:** on ESA Mission 2, 4 of 13 incidents matched an ESA label on the same channel, and half were needed. Not in live mode. A team can set
   the longest time a channel may keep one value (`channels.unchanged`, DEC-047), and `pilot rehearse` names limits that would have stayed quiet.
-- **Users:** none yet. No pilot, no operator data. Storm-study reports went to six CubeSat teams on 2026-12-07, with no offer; who and when is in E:\ChronoScope-outreach\OUTREACH_LOG.md (not in git). Outreach to four Indian operators sent 2026-12-11. Requests for criticism of the method went to nine university
-  researchers on 2026-12-14, with no offer; who is in the same private log.
+- **Users:** none yet. No pilot, no operator data.
 
 ## Integrations (what an operator can plug in today)
 
@@ -104,15 +103,11 @@ for causes: also 3W. HAI 23.05 and the marine engine set are used up for ranking
 - Open question: keep the live feed's "dscovr" id (it now carries SOLAR-1's data, named in each packet) or rename it,
   which breaks stored sessions and dashboards (DEC-034). Find where SOLAR-1's definitive data will be archived.
 - All six operator gaps are merged (PRs #34 to #39).
-- Pilot emails went to four Indian space companies on 2026-12-11 (from the project's Gmail; who is in E:\ChronoScope-outreach\OUTREACH_LOG.md, not in git).
-  If one replies: the free pilot is longer than the 32-day Free Trial licence allows for a company, so agree a
-  short written pilot licence first (LICENSE: other commercial use needs one).
+- The free pilot is longer than the 32-day Free Trial licence allows for a company, so agree a short written pilot
+  licence first (LICENSE: other commercial use needs one).
 - Get one team to run `pilot try`, then `pilot ingest`, on their own packets, database or stream; report what breaks.
 - If a team shares a labelled archive with numeric channels: plan the next heads-up feed test on it (DEC-032) before reading it.
-- Researcher feedback (sent 2026-12-14): record any criticism, and any change it leads to, in DECISIONS.md or
-  EXPERIMENTS.md. The first reply came the same day: the data is now called ESA-AD and both dataset papers are
-  cited (DEC-033), and EXP-018's comparison has a dated clarification. One point about ESA-AD's channel labels
-  waits for the researcher's clarification before anything changes. One follow-up to the others around
-  2027-01-11 if there's no reply, approved first.
+- Researcher feedback: record any criticism, and any change it leads to, in DECISIONS.md or EXPERIMENTS.md. So far the
+  data is called ESA-AD and both dataset papers are cited (DEC-033), and EXP-018's comparison has a dated clarification.
 - Technical write-up for outside readers: [WRITEUP.md](WRITEUP.md) (2026-12-19), linked from the README. When a
   headline number changes in EXPERIMENTS.md, update it there too.
