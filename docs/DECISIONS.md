@@ -37,6 +37,9 @@ content policy under which nothing can run. Evidence packages, the only request 
 **Rejected:**
 - *Guess and warn:* a warning is easy to miss, and the wrong result looks like a real one.
 - *A setup wizard with questions:* it cannot be repeated or checked by a colleague. The mapping file can.
+
+---
+
 ## DEC-057: Short events are ordered by what the other channels do not explain
 
 **Date:** 2026-12-24
