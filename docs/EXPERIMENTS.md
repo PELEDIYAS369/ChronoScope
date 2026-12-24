@@ -11,6 +11,45 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-060: No loss on GPS: the repaired order on six kinds of sensor failure
+
+**Date:** 2026-12-24
+**Status:** PLANNED. Plan and code are pushed before any failure is ranked or looked at.
+
+**Why:** in EXP-059 the new order found fewer GPS troubles than the one before, 67% against 83% of 21. A gain elsewhere should not cost this.
+
+**What was found on the used flights (161 troubles, all 40 with GPS):**
+- The loss is smaller than it looked: 75% against 82% on 40 troubles. The new order gains 4 of them and loses 7.
+- The explanation given in EXP-059, that GPS values hide each other, does not hold. Leaving out channels that measure the same thing brings GPS to 78% at most and costs mechanical troubles.
+- Most of the lost ones are troubles in which no channel is unusual by itself (scores near or below 1). Then there is nothing to explain, and the new order goes by noise.
+
+**The repair:** if no channel reaches 1.3 by itself (what a channel does in 1 of 20 ordinary stretches), the order stays as shipped. Practice, first three: GPS 82%, external position 64%, altitude 61%, mechanical 83%, as before the repair except for GPS. Any level
+from 1.0 to 1.6 gives nearly the same. Unchanged on both sets of plant attacks (54 of 58, 47 of 51).
+
+**Test data, once:** BASiC (zenodo 8195068, CC BY 4.0): 70 flights of ArduCopter in its simulator, ten in each group: GPS, remote control, accelerometer, gyroscope, compass and barometer failure, and no failure. Real autopilot code, **simulated drone and sensors.**
+
+**Read so far:** the settings of the simulator with their times, and the channel names. One flight without a failure was read as a table. No failure was looked at.
+
+**How it is counted:** the event is the first 30 seconds after the simulator was first told to fail a sensor. A channel of that sensor is among the first three. In the gyroscope flights an accelerometer is made to fail too, 5 to 18 seconds earlier, so both count there.
+The six sensors count the same. The past is up to 20 earlier flights, each up to its own failure, then the same flight up to the failure. Ten samples a second, 104 channels. The simulator's settings are not among the channels.
+
+**Compared with:** the shipped order (version 0.2.0), the new order without the repair, z of the mean, largest z, BARO and chance.
+
+**Question 1, GPS. Pass:** the repaired order finds at least as many GPS failures as the shipped one.
+
+**Question 2, all six sensors. Pass:** the repaired order is at least as often right as the shipped one.
+
+Both have to pass before the new order goes into `pilot rank`.
+
+**Said in advance:**
+- Ten GPS failures are few. This can show a clear loss, not a small one.
+- These failures are staged, in a simulator. Real troubles are harder (EXP-058).
+- This drone has two inertial units, three compasses and two barometers, so channels that measure the same thing are common here. That is a hard case for the new order.
+
+**FREEZE RECORD, 2026-12-24:** `src/chronoscope/spacecraft/drone_sensors.py`, `src/chronoscope/spacecraft/unexplained.py`.
+
+---
+
 ## EXP-059: The cause, or a part that only reacts to it? Real drone flights
 
 **Date:** 2026-12-24

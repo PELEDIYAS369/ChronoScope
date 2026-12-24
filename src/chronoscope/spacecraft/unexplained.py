@@ -19,6 +19,7 @@ LAGS = (1, 5, 30)  # samples; chosen on HAI 22.04, CATS and a distillation plant
 RIDGE = 1e-3
 CLIP = 20.0  # standard deviations
 MOST_ROWS = 40_000
+STANDS_OUT = 1.3  # EXP-060: a channel does this much in 1 of 20 ordinary stretches; without one there is nothing to explain
 
 
 def left_over(v: np.ndarray, normal: np.ndarray, others_now: bool = True, rng: np.random.Generator | None = None) -> np.ndarray:
@@ -68,3 +69,9 @@ def scores(v: np.ndarray, a: int, b: int, avoid: np.ndarray, starts: np.ndarray 
     rest = left_over(v[:b], normal, others_now)
     with ThreadPoolExecutor(min(4, os.cpu_count() or 1)) as pool:
         return np.array(list(pool.map(lambda c: plant_score(rest[:, c], a, b, avoid[:b]), range(v.shape[1]))))
+
+
+def order(rest: np.ndarray, alone: np.ndarray) -> np.ndarray:
+    """The scores to put channels in order by: ``rest`` (what the others do not explain), but ``alone`` where no channel stands out
+    by itself. Small differences between ordinary channels are then left as they are."""
+    return rest if len(alone) and alone.max() >= STANDS_OUT else alone

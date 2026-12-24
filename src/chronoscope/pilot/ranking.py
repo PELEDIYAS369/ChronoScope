@@ -35,7 +35,7 @@ from src.chronoscope.spacecraft.seen_before import direction
 from src.chronoscope.spacecraft.short_faults import MAX_PAST as MAX_SAMPLES
 from src.chronoscope.spacecraft.short_faults import plant_score
 from src.chronoscope.spacecraft.status_channels import indicators
-from src.chronoscope.spacecraft.unexplained import LAGS, scores
+from src.chronoscope.spacecraft.unexplained import LAGS, STANDS_OUT, scores
 
 FLAG = 3.29  # EXP-012's frozen flag threshold
 TOO_SHORT = ("No score reaches the 3.29 flag level. The history is short for an event of this length, so only a change far beyond anything seen "
@@ -342,7 +342,8 @@ def rank(store: Store, start, end=None, *, baseline_days: float | None = None, c
         with ThreadPoolExecutor(min(4, os.cpu_count() or 1)) as pool:
             for f, (short, detail) in zip(found, pool.map(lambda f: _short_score(used[f.channel], start, end, known, f.kind, condition), found)):
                 f.short, f.detail = short, detail or f.detail
-    rest = _not_explained(used, start, end, known) if finer and explain and not condition else {}
+    stands_out = finer and max(f.short for f in found) >= STANDS_OUT  # otherwise there is nothing to explain (EXP-060)
+    rest = _not_explained(used, start, end, known) if stands_out and explain and not condition else {}
     for f in found:
         f.rest = rest.get(f.channel)
         note = (f"unusual by itself ({f.short:.2f}), but the other channels explain it, perhaps only a reaction" if f.reacts else
