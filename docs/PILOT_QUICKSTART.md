@@ -534,7 +534,7 @@ chronoscope pilot listen --store mysat_store
 ```
 
 **Quickest look:** `python -m src.chronoscope.cli pilot demo` (from the repository folder) replays the invented
-example satellite live, with a two-minute fault after about a minute, runs `pilot watch` and `pilot listen`,
+example satellite live, with a one-minute fault after 15 seconds, runs `pilot watch` and `pilot listen`,
 and opens the web page already signed in. Watch a channel turn red and the report appear; click a channel
 for its chart.
 
