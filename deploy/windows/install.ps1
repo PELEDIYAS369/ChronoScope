@@ -109,6 +109,7 @@ foreach ($job in 'watch', 'listen') { Start-ScheduledTask -TaskPath $folder -Tas
 # -- say how it went
 $exe = "$Root\app\Scripts\chronoscope.exe"
 Write-Host "Waiting for the first round (up to 2 minutes)..."
+$ErrorActionPreference = 'Continue'   # under Stop, Windows PowerShell ends here at the first "no store yet"
 for ($i = 0; $i -lt 24; $i++) {
     Start-Sleep 5
     & $exe pilot status --store "$Root\stores\$Name" *> $null

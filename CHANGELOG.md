@@ -8,12 +8,15 @@ Before 1.0, a new middle number (0.2 to 0.3) may change commands, settings or th
 
 ## Not released yet
 
+- **Short events are ordered by what the other channels do not explain.** A part that only reacts no longer comes before the one that failed so often: on 198 troubles of real drones the right system was among the first three for 64% instead of 52%, and on 60 sensor failures of a simulated drone for 80% instead of 25%.
+  A channel that is unusual only because the others are gets the note "perhaps only a reaction". Reports on short events can come out in another order than with 0.2.0, and take up to twice as long with weeks of data every second.
 - **`pilot start`, one command for a first try:** it looks at a CSV or Parquet file, writes the mapping file, imports the data and tests the
   ranking on a list of your past problems. [docs/FIRST_TRY.md](docs/FIRST_TRY.md) is the guide.
 - **Dates such as 03/02/2026 are refused** where a time is typed or listed, because countries read them differently. They used to be read with the month first,
   without a word. In a list of anomalies they are accepted when one clear date (13/02/2026) settles the order.
 - `pilot blind` stops before ranking when an anomaly is outside the telemetry, takes `--timezone`, and writes the channel names to copy from.
 - CSV files with decimal commas (`source.decimal`) and other encodings (`source.encoding`).
+- The Windows installer waits up to 2 minutes for the first import, as it says; on a slow computer it could stop after 5 seconds with an error.
 - `pilot demo` works after a normal install; it needed a copy of the repository before.
 - **After a security check of the code:** names from the data can no longer become links or calls to everyone in Slack messages, stop an e-mail with a
   line break, or add a line to `alerts.log`; reports cannot run scripts at all; evidence packages are made one at a time and not on a

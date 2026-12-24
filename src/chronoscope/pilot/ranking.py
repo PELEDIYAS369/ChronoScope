@@ -11,11 +11,14 @@ Validated on years of dense history only; ``warnings`` says when the data fall s
 Events of at most SHORT are put in order by EXP-041's score instead, which looks at every sample from the given start to
 the given end (EXP-042: the tampered loop was among the first three more often). The 5-minute score stays in ``score``:
 the comparison with past events is calibrated on it. With ``channels.operating`` the part of each number that follows the
-machine's load is taken out first, and a slow shift counts too (EXP-047).
+machine's load is taken out first, and a slow shift counts too (EXP-047). Without it, the order goes by what the other
+channels do not explain (EXP-059), so that a part that only reacts does not come before the one that failed.
 """
 
 from __future__ import annotations
 
+import os
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -32,6 +35,7 @@ from src.chronoscope.spacecraft.seen_before import direction
 from src.chronoscope.spacecraft.short_faults import MAX_PAST as MAX_SAMPLES
 from src.chronoscope.spacecraft.short_faults import plant_score
 from src.chronoscope.spacecraft.status_channels import indicators
+from src.chronoscope.spacecraft.unexplained import LAGS, STANDS_OUT, scores
 
 FLAG = 3.29  # EXP-012's frozen flag threshold
 TOO_SHORT = ("No score reaches the 3.29 flag level. The history is short for an event of this length, so only a change far beyond anything seen "
@@ -47,6 +51,10 @@ DEFAULT_LENGTH = pd.Timedelta(minutes=30)
 BEFORE = pd.Timedelta(minutes=30)  # a slow shift is measured from this long before the start
 MAX_MOVES = 1_000_000  # samples before a short event that its description looks at
 SHORT = pd.Timedelta(hours=2)  # events up to this long are ordered by the finer score
+MAX_CELLS = 60_000_000  # samples times series that the channels are explained from: about half a gigabyte
+MAX_SERIES = 400  # more channels and states than this are not explained by each other
+ROWS_PER_TERM = 5  # normal samples for every number that is learned
+GAP = 10  # samples: nobody sent anything for this long
 
 
 @dataclass
@@ -60,15 +68,28 @@ class ChannelResult:
     onset_late: pd.Timestamp | None = None  # first bin beyond everything in the reference sample
     up: float = 1.0  # -1 if it went down; status channels always 1
     short: float | None = None  # the finer score; only in events of at most SHORT
+    rest: float | None = None  # the finer score of what the other channels do not explain
 
     @property
     def shown(self) -> float:
         """The score that the order goes by."""
-        return self.score if self.short is None else self.short
+        return next(x for x in (self.rest, self.short, self.score) if x is not None)
+
+    @property
+    def reacts(self) -> bool:
+        """Unusual against its own history, but much less so once the other channels are taken out. The margin is there because
+        very large moves are cut off before that, which alone costs a part of the score."""
+        return self.rest is not None and self.short >= FLAG > self.rest and self.short - self.rest >= 1
+
+    @property
+    def misfit(self) -> bool:
+        """As usual against its own history, but not what the other channels lead one to expect."""
+        return self.rest is not None and self.rest >= FLAG > self.short
 
     @property
     def flagged(self) -> bool:
-        return self.shown >= FLAG
+        """Unusual alone, or once the other channels are taken out."""
+        return self.shown >= FLAG or (self.short is not None and self.short >= FLAG)
 
 
 @dataclass
@@ -95,6 +116,11 @@ class RankResult:
     def finer(self) -> bool:
         """Ordered by the finer score for short events."""
         return bool(self.ranked) and self.ranked[0].short is not None
+
+    @property
+    def explained(self) -> bool:
+        """Ordered by what the other channels do not explain."""
+        return bool(self.ranked) and self.ranked[0].rest is not None
 
 
 def _describe(kind: str, s: pd.Series, a: pd.Timestamp, b: pd.Timestamp) -> str:
@@ -160,10 +186,44 @@ def _short_score(series: list[pd.Series], start: pd.Timestamp, end: pd.Timestamp
     return best, "" if kind == "status" else text  # a status channel's states say more than its 0/1 series
 
 
+def _not_explained(series: dict[str, list[pd.Series]], start: pd.Timestamp, end: pd.Timestamp, known: list) -> dict[str, float]:
+    """EXP-059's score per channel: its finer score after everything is taken out that the other channels now and all
+    channels just before explain. Empty where there is too little to learn that from."""
+    columns = [(c, q) for c, qs in series.items() for q in qs]
+    steps = [np.median(np.diff(q.index[-10_000:].asi8)) for _, q in columns if len(q) > max(LAGS)]
+    if len(columns) < 2 or len(columns) > MAX_SERIES or not steps or min(steps) <= 0:
+        return {}
+    unit = columns[0][1].index.unit
+    step = pd.Timedelta(int(min(steps)), unit)
+    # every sample of the fastest channel, counted from the start of the event; the others keep their last value
+    before = min(int((start - min(q.index[0] for _, q in columns)) / step), MAX_SAMPLES, MAX_CELLS // len(columns))
+    at = pd.DatetimeIndex(start + step * np.arange(-before, int((end - start) / step) + 1)).as_unit(unit)
+    b = len(at)
+    v, last = np.empty((b, len(columns)), dtype=np.float32), np.full(b, np.iinfo(np.int64).min)
+    for k, (_, q) in enumerate(columns):
+        x, p = q.to_numpy(float), q.index.searchsorted(at, "right") - 1
+        middle = np.median(x[-10_000:])  # so that a large number keeps its small changes
+        v[:, k] = x[np.maximum(p, 0)] - middle
+        last = np.where(p >= 0, np.maximum(last, q.index.asi8[np.maximum(p, 0)]), last)
+    busy = at.asi8 - last > GAP * step.value // pd.Timedelta(1, unit).value
+    ends = np.flatnonzero(busy[:-1] & ~busy[1:]) + 1  # where the data come back
+    for x, y in known:
+        busy[at.searchsorted(x):at.searchsorted(y, "right")] = True
+    busy[before:] = False
+    if (~busy[:before]).sum() < ROWS_PER_TERM * (len(columns) * (1 + len(LAGS)) + 1):
+        return {}
+    out: dict[str, float] = {}
+    for (c, q), s in zip(columns, scores(v, before, b, busy, ends[ends < before])):
+        silent = q.index.searchsorted(start) == q.index.searchsorted(end, "right")
+        out[c] = max(out.get(c, 0.0), 0.0 if silent else float(s))
+    return out
+
+
 def rank(store: Store, start, end=None, *, baseline_days: float | None = None, compare: bool = True,
-         finer: bool = True) -> RankResult:
+         finer: bool = True, explain: bool = True) -> RankResult:
     """``compare``: also score the known events that ended before ``start``, for pilot/seen.py.
-    ``finer``: order events of at most SHORT by the finer score; off where no fault time is given (pilot/fleet.py)."""
+    ``finer``: order events of at most SHORT by the finer score; off where no fault time is given (pilot/fleet.py).
+    ``explain``: in those, take out what the other channels explain; off in early answers, which were tested without it."""
     start = utc(start)
     end = utc(end) if end is not None else start + DEFAULT_LENGTH
     if end < start:
@@ -223,7 +283,7 @@ def rank(store: Store, start, end=None, *, baseline_days: float | None = None, c
         else:
             res.warnings.append(f"channels.operating names {c}, which has no numbers here, so it was not allowed for.")
     res.operating = list(condition)
-    found = []
+    found, used = [], {}
     for c, (kind, full) in loaded.items():
         if c in condition:
             res.skipped[c] = "operating condition (channels.operating), not ranked"
@@ -272,13 +332,23 @@ def rank(store: Store, start, end=None, *, baseline_days: float | None = None, c
             continue
         res.past_scores[c] = before
         seen = np.unique(((s.loc[:a - pd.Timedelta(1)].index - t0) // rc.BIN).to_numpy())
-        short, detail = _short_score(series, start, end, known, kind, condition) if finer else (None, "")
-        found.append(ChannelResult(c, kind, float(best), len(seen) / n_dev, onset, detail or _describe(kind, full, a, b), late, up,
-                                   short))
+        used[c] = series
+        found.append(ChannelResult(c, kind, float(best), len(seen) / n_dev, onset, _describe(kind, full, a, b), late, up))
     if not found:
         raise PilotError(f"no channel has both data between {a} and {b} UTC and history before it")
     order = rc.ranking(np.array([f.score for f in found]), np.ones(len(found), dtype=bool), np.random.default_rng(rc.SEED))
     res.ranked = [found[i] for i in order]
+    if finer:
+        with ThreadPoolExecutor(min(4, os.cpu_count() or 1)) as pool:
+            for f, (short, detail) in zip(found, pool.map(lambda f: _short_score(used[f.channel], start, end, known, f.kind, condition), found)):
+                f.short, f.detail = short, detail or f.detail
+    stands_out = finer and max(f.short for f in found) >= STANDS_OUT  # otherwise there is nothing to explain (EXP-060)
+    rest = _not_explained(used, start, end, known) if stands_out and explain and not condition else {}
+    for f in found:
+        f.rest = rest.get(f.channel)
+        note = (f"unusual by itself ({f.short:.2f}), but the other channels explain it, perhaps only a reaction" if f.reacts else
+                f"not unusual by itself ({f.short:.2f}), but it does not fit the other channels" if f.misfit else "")
+        f.detail = "; ".join(x for x in (f.detail, note) if x)
     if finer:
         res.ranked.sort(key=lambda f: -f.shown)  # equal ones stay in the order of the 5-minute score
         res.steps = late_steps({c: s.loc[t0:] for c, (_, s) in loaded.items() if c not in res.skipped}, start, end, known)
