@@ -6,7 +6,7 @@ the failures, is in [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md).
 Before 1.0, a new middle number (0.2 to 0.3) may change commands, settings or the store; the entry says so under
 "Before you update". A new last number (0.2.0 to 0.2.1) only repairs.
 
-## Not released yet
+## 0.3.0 (2026-12-24)
 
 - **`pilot start`, one command for a first try:** it looks at a CSV or Parquet file, writes the mapping file, imports the data and tests the
   ranking on a list of your past problems. [docs/FIRST_TRY.md](docs/FIRST_TRY.md) is the guide.
@@ -18,6 +18,13 @@ Before 1.0, a new middle number (0.2 to 0.3) may change commands, settings or th
 - **After a security check of the code:** names from the data can no longer become links or calls to everyone in Slack messages, stop an e-mail with a
   line break, or add a line to `alerts.log`; reports cannot run scripts at all; evidence packages are made one at a time and not on a
   nearly full disk; impossible years are refused instead of failing. The details are in [docs/security/THREAT_MODEL.md](docs/security/THREAT_MODEL.md).
+  This was the developer's own check, not a review from outside.
+
+**Before you update**
+
+- Back up first (`pilot backup`). Stores, mapping files and tokens stay as they are.
+- A date such as 03/02/2026 in a mapping file or a command now stops with a message: write 2026-02-03 or 2026-03-02.
+- A program that asks for evidence packages over the web gets the answer 429 while another one is being made, and 507 when the disk is nearly full.
 
 ## 0.2.0 (2026-12-23)
 
