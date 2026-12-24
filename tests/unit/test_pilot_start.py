@@ -125,7 +125,7 @@ def test_one_row_per_sample_in_a_packed_folder(tmp_path):
     d = tmp_path / "days"
     d.mkdir()
     for i, part in enumerate(np.array_split(np.arange(len(long)), 2)):
-        with gzip.open(d / f"{i}.csv.gz", "wt") as fh:
+        with gzip.open(d / f"{i}.csv.gz", "wt", newline="") as fh:
             long.iloc[part].to_csv(fh, index=False)
     (d / "readme.md").write_text("x")
     f = st.look(d / "0.csv.gz")
