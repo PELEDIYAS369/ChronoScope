@@ -66,6 +66,8 @@ def utc(value) -> pd.Timestamp:
         raise PilotError(f"cannot read the time {value!r}; write it like 2026-03-01T12:00:00Z") from e
     if t is pd.NaT:
         raise PilotError("a time is empty")
+    if not 1700 <= t.year <= 2250:  # further out, adding a few days to it can fail
+        raise PilotError(f"the year of {value!r} is not possible here")
     return t.tz_convert("UTC").tz_localize(None) if t.tzinfo else t
 
 

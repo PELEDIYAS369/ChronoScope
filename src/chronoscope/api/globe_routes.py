@@ -627,7 +627,7 @@ async function loadData() {
   try {
     const res = await keyFetch('/globe/data');
     if (!res.ok) throw new Error('HTTP ' + res.status);
-    globeData = await res.json();
+    globeData = plain(await res.json());
     placeAssets(globeData);
   } catch(e) {
     console.error('Data load failed', e);

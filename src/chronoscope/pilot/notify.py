@@ -32,6 +32,7 @@ import os
 import smtplib
 import time
 from email.message import EmailMessage
+from html import escape
 from pathlib import Path
 from urllib.parse import quote, urlparse
 
@@ -129,6 +130,11 @@ def test_answer(satellite: str) -> dict:
 
 
 def headline(a: dict) -> str:
+    """One line, also when a name in the data has a line break, which an e-mail subject may not have."""
+    return " ".join(_headline(a).split())
+
+
+def _headline(a: dict) -> str:
     if a["status"] == "test":
         return f"ChronoScope test: answers about {a['satellite'] + ' ' if a['satellite'] else ''}anomalies will arrive here"
     if a["status"] == ALERT:
@@ -202,7 +208,18 @@ def sign(secret: str, stamp: str, body: bytes) -> str:
     return "sha256=" + hmac.new(secret.encode(), stamp.encode() + b"." + body, hashlib.sha256).hexdigest()
 
 
+def _plain(x):
+    """The texts with &, < and > written so that Slack and Grafana show them: names in the data must not become links,
+    or call everyone in the channel (<!channel>)."""
+    if isinstance(x, dict):
+        return {k: _plain(v) for k, v in x.items()}
+    if isinstance(x, list):
+        return [_plain(v) for v in x]
+    return escape(x, quote=False) if isinstance(x, str) else x
+
+
 def send_slack(t: dict, a: dict, session) -> None:
+    a = _plain(a)
     if a["status"] in ("test", ALERT, PROBLEM, SOLVED):
         more = "\n" + "\n".join([*_alert_lines(a), f"_{a['caveat']}_"]) if a["status"] == ALERT else ""
         said = f"*{headline(a)}*\n{a['summary']}{more}"
@@ -235,7 +252,7 @@ def send_grafana(t: dict, a: dict, session) -> None:
     ms = lambda s: int(pd.Timestamp(s).value // 1_000_000)  # noqa: E731
     body = {"time": ms(a["anomaly_start"]), "timeEnd": ms(a["anomaly_end"]),
             "tags": list(t.get("tags", ["chronoscope", "anomaly"])) + ([a["status"]] if a["status"] in ("test", ALERT, PROBLEM, SOLVED) else []),
-            "text": text(a).replace("\n", "<br>")}
+            "text": text(_plain(a)).replace("\n", "<br>")}
     if t.get("dashboard_uid"):
         body["dashboardUID"] = t["dashboard_uid"]
     _post(t, session, _url(t).rstrip("/") + "/api/annotations", json.dumps(body).encode(),
