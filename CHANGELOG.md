@@ -16,6 +16,7 @@ Before 1.0, a new middle number (0.2 to 0.3) may change commands, settings or th
   without a word. In a list of anomalies they are accepted when one clear date (13/02/2026) settles the order.
 - `pilot blind` stops before ranking when an anomaly is outside the telemetry, takes `--timezone`, and writes the channel names to copy from.
 - CSV files with decimal commas (`source.decimal`) and other encodings (`source.encoding`).
+- The Windows installer waits up to 2 minutes for the first import, as it says; on a slow computer it could stop after 5 seconds with an error.
 - `pilot demo` works after a normal install; it needed a copy of the repository before.
 - **After a security check of the code:** names from the data can no longer become links or calls to everyone in Slack messages, stop an e-mail with a
   line break, or add a line to `alerts.log`; reports cannot run scripts at all; evidence packages are made one at a time and not on a
