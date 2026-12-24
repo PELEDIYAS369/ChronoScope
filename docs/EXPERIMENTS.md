@@ -14,7 +14,8 @@ Format: most recent experiments at the top. Number them sequentially
 ## EXP-059: The cause, or a part that only reacts to it? Real drone flights
 
 **Date:** 2026-12-24
-**Status:** PLANNED. Plan and code are pushed before any flight of the test days is ranked.
+**Status:** COMPLETE: PASS, both questions. A channel of the system that failed is among the first three for 64%, the shipped score has 52%. The whole gain is in mechanical and electrical troubles. Built into `pilot rank` for events of at most
+2 hours (DEC-057). Plan and code were pushed (9fac001) before any flight of the test days was ranked; run once.
 
 **Why:** in a controlled machine everything reacts to a trouble, and the reactions can be larger than the cause. On a real plant (EXP-058) this hid the right place. A team that is sent to a part that only reacted loses time.
 
@@ -66,6 +67,45 @@ these flights has GPS.
 - 25 mechanical and 21 GPS troubles are few.
 
 **FREEZE RECORD, 2026-12-24:** `src/chronoscope/spacecraft/unexplained.py`, `src/chronoscope/spacecraft/drone_troubles.py`.
+
+### Result, run once
+
+198 troubles on 58 flight days. 13 were left out: too little before the trouble (12), no channel of the system (1).
+
+| The four kinds count the same | First | First three | Lead of the new score, first three (95%) |
+|---|---|---|---|
+| **New** | 40% | **64%** (54 to 72) | |
+| Shipped | 29% | 52% | 12 points (2 to 21) |
+| Past alone | 32% | 54% | 10 (4 to 16) |
+| z of the mean | 14% | 41% | 23 (10 to 38) |
+| Largest z | 16% | 36% | 28 (14 to 38) |
+| BARO | 19% | 28% | 36 (25 to 44) |
+| Chance | 18% | 41% | 22 (12 to 31) |
+
+- **Question 1: PASS.** Better than the shipped score, and the interval is above zero.
+- **Question 2: PASS.** Better than each of the three simple methods.
+
+| First three, by kind | Troubles | New | Shipped | z of the mean | Largest z | BARO | Chance |
+|---|---|---|---|---|---|---|---|
+| Mechanical or electrical | 25 | 88% | 30% | 28% | 40% | 4% | 77% |
+| Global position | 21 | 67% | 83% | 52% | 67% | 57% | 46% |
+| Altitude | 42 | 55% | 53% | 40% | 14% | 17% | 12% |
+| External position | 110 | 45% | 41% | 42% | 22% | 35% | 30% |
+
+### Looked at afterwards (not a test)
+
+- **The gain rests on 25 mechanical troubles.** Without them the shipped score is slightly ahead, 59% against 56%. Counting every trouble the same, the new score has 55%, the shipped one 47%.
+- **It does not simply name motors all the time.** A mechanical channel is among its first three for 88% of the mechanical troubles and for 19 to 38% of the others. The shipped score has 32% and 23 to 31%: it cannot tell them apart.
+- **GPS got worse,** 14 of 21 instead of 17 or 18. GPS values explain each other, so what is left of each is small.
+- **For external position it is 45%, not much above chance.** The position estimate is calculated from these sensors and often comes first.
+- **No harm on data used before:** on the test plant (HAI 22.04) the right loop is among the first three for 54 of 58 as before, on the newer attacks (HAI 23.05) for 47 of 51 instead of 43. On 130 computer faults it is 104 instead of 106.
+- **Through `pilot rank`, 21 plant attacks:** the attacked point itself is among the first three for 13 instead of 9, and a channel is marked unusual in 18 instead of 11. At 16 ordinary moments both mark one in 2.
+- **The note "perhaps only a reaction"** (unusual alone, and at least 1 lower and no longer unusual once the others are taken out) came up 27 times on all drone troubles, practice included. 5 of the 27 were channels of the system that failed after all, so it is a hint and no more.
+- **The healthy twin of a broken sensor can look broken too,** because the two no longer agree. `pilot rank` then says that it is as usual by itself but does not fit the other channels.
+
+**What it means:** taking out what the other channels explain helps on real troubles that nobody staged, most where a part pulls many others along. It names the system that failed, not the reason. One kind of machine.
+
+**What to beat:** 64% on another machine with natural troubles, without losing on sensors that measure the same thing (GPS). Idea: explain a channel only from other systems, where a team names its subsystems.
 
 ---
 

@@ -31,7 +31,7 @@ def _store(folder, operating=("load",), load_step="1min", last=60):
 
 def test_a_slow_fault_that_the_load_hides(tmp_path):
     st, _ = _store(tmp_path, operating=())
-    before = {x.channel: x.shown for x in rank(st, AT).ranked}
+    before = {x.channel: x.shown for x in rank(st, AT, explain=False).ranked}
     st.meta["operating"] = ["load"]
     r = rank(st, AT)
     assert r.ranked[0].channel == "cooler" and r.ranked[0].shown > 2 > before["cooler"] + 1
@@ -71,7 +71,7 @@ def test_a_name_without_numbers_is_said_and_long_events_stay_as_they_were(tmp_pa
 
 def test_a_load_that_starts_after_the_fault_is_not_used(tmp_path):
     st, data = _store(tmp_path, operating=())
-    plain = {x.channel: x.shown for x in rank(st, AT).ranked}
+    plain = {x.channel: x.shown for x in rank(st, AT, explain=False).ranked}
     st.append({"late_load": data["load"].loc[AT + 5 * MIN:]})
     st.meta["operating"] = ["late_load"]
     assert {x.channel: x.shown for x in rank(st, AT).ranked} == plain

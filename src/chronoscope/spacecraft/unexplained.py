@@ -8,6 +8,9 @@ little of it is left; the cause does not follow from anything. The short-event s
 
 from __future__ import annotations
 
+import os
+from concurrent.futures import ThreadPoolExecutor
+
 import numpy as np
 
 from src.chronoscope.spacecraft.short_faults import plant_score
@@ -24,17 +27,20 @@ def left_over(v: np.ndarray, normal: np.ndarray, others_now: bool = True, rng: n
     ``others_now`` False: from the past alone."""
     rows = np.flatnonzero(normal)
     rows = rows[rows >= max(LAGS)]
-    out = np.zeros(v.shape)
+    out = np.zeros(v.shape, dtype=np.float32)
     if not len(rows):
         return out
     if len(rows) > MOST_ROWS:
         rows = np.sort((rng or np.random.default_rng(0)).choice(rows, MOST_ROWS, replace=False))
-    mean, sd = v[rows].mean(0), v[rows].std(0)
-    z = np.clip((v - mean) / np.where(sd > 1e-9 * np.maximum(np.abs(mean), 1), sd, 1.0), -CLIP, CLIP)
+    z = np.empty(v.shape, dtype=np.float32)  # one channel at a time: a long history fills the memory otherwise
+    for c in range(v.shape[1]):
+        x = np.asarray(v[:, c], float)
+        mean, sd = x[rows].mean(), x[rows].std()
+        z[:, c] = np.clip((x - mean) / (sd if sd > 1e-9 * max(abs(mean), 1) else 1.0), -CLIP, CLIP)
     lags = (0, *LAGS) if others_now else LAGS
 
     def known(i: np.ndarray) -> np.ndarray:
-        return np.concatenate([z[i - lag] for lag in lags] + [np.ones((len(i), 1))], axis=1)
+        return np.concatenate([z[i - lag] for lag in lags] + [np.ones((len(i), 1))], axis=1, dtype=float)
 
     x, n = known(rows), v.shape[1]
     square = x.T @ x
@@ -60,4 +66,5 @@ def scores(v: np.ndarray, a: int, b: int, avoid: np.ndarray, starts: np.ndarray 
     for s in (0, *(starts if starts is not None else ())):
         normal[s:s + max(LAGS)] = False
     rest = left_over(v[:b], normal, others_now)
-    return np.array([plant_score(rest[:, c], a, b, avoid[:b]) for c in range(v.shape[1])])
+    with ThreadPoolExecutor(min(4, os.cpu_count() or 1)) as pool:
+        return np.array(list(pool.map(lambda c: plant_score(rest[:, c], a, b, avoid[:b]), range(v.shape[1]))))

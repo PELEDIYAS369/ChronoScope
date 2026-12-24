@@ -301,7 +301,7 @@ def _early(cfg: PilotConfig, store: Store, out: Path, start: pd.Timestamp, end: 
             return
         tried[str(start)] = n + 1
         try:
-            res = rank(store, start, start + step, baseline_days=baseline_days, compare=False)
+            res = rank(store, start, start + step, baseline_days=baseline_days, compare=False, explain=False)
             if not any(x.flagged for x in res.ranked):
                 continue
             res.full = end

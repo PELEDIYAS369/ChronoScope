@@ -6,6 +6,11 @@ the failures, is in [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md).
 Before 1.0, a new middle number (0.2 to 0.3) may change commands, settings or the store; the entry says so under
 "Before you update". A new last number (0.2.0 to 0.2.1) only repairs.
 
+## Not released yet
+
+- **Short events are ordered by what the other channels do not explain.** A part that only reacts no longer comes before the one that failed so often: on 198 troubles of real drones the right system was among the first three for 64% instead of 52%.
+  A channel that is unusual only because the others are gets the note "perhaps only a reaction". Reports on short events can come out in another order than with 0.2.0, and take up to twice as long with weeks of data every second.
+
 ## 0.2.0 (2026-12-23)
 
 The first numbered release. Every copy before it called itself 0.1.0.

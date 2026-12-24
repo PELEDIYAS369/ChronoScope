@@ -138,7 +138,7 @@ def test_late_data_send_a_message_only_when_the_answer_changes(tmp_path):
     assert len(s.answers) == 1 or queued() == 1
     slow(12)  # now a second channel stands out
     s.to(31)
-    assert queued() == 2 and {t["channel"] for t in s.answers[-1]["top"][:2]} == {"slow", "c2"}
+    assert queued() == 2 and {"slow", "c2"} < {t["channel"] for t in s.answers[-1]["top"][:3]}  # c4 is the twin of "slow"
     n = len(s.answers)
     slow(25)  # more of the same: the report and the API follow, no third message
     s.to(31)
