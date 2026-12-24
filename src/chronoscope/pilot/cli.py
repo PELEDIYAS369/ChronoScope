@@ -122,7 +122,7 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--channel", help="Only this channel (default: every unusual-change alert within 30 minutes of the time).")
     s.add_argument("--undo", action="store_true", help="Take the mark back.")
     s = sub.add_parser("demo", help="Try it in one step: the example satellite replayed live, on the web page.",
-                       description="Replay the invented example satellite live (with a fault after a minute), "
+                       description="Replay the invented example satellite live (with a fault after a few seconds), "
                                    "run 'pilot watch' and 'pilot listen', and open the web page, already signed in.")
     s.add_argument("--store", type=Path, default=Path("demo_store"), help="Folder for the example store.")
     s.add_argument("--port", type=int, default=8787)
@@ -293,13 +293,9 @@ def _demo(args: argparse.Namespace) -> None:
                                "--interval", "1"]))
     store, cfg, stop = Store(args.store), load_config(config), threading.Event()
 
-    def quiet(msg):  # a round every few seconds: show only what matters
-        if "new samples" not in str(msg) and "(new lines)" not in str(msg):
-            print(msg)
-
     def run_watch():
         with store.writer():
-            watch(cfg, store, args.store / "reports", interval=5, log=quiet, sleep=stop.wait)
+            watch(cfg, store, args.store / "reports", interval=5, log=demo.console(), sleep=stop.wait)
 
     threading.Thread(target=run_watch, daemon=True).start()
     threading.Thread(target=demo.run_feeder, args=(demo.Feeder(feed_dir), args.store, stop), daemon=True).start()
@@ -308,7 +304,8 @@ def _demo(args: argparse.Namespace) -> None:
         token = secrets.token_urlsafe(18)
         os.environ[TOKEN_ENV] = token
     url = f"http://127.0.0.1:{port}/#token={token}"  # after '#': the browser keeps it, no server sees it
-    print(f"\nLive replay running: a new sample every 2 s, a 2-minute fault after about a minute, then its report."
+    print(f"\nLive replay running: a new sample every 2 s. In {demo.FAULT_AFTER} s a fault starts and lasts {demo.FAULT_FOR} s; "
+          "its report follows within a few seconds."
           f"\nOpen this address (it signs you in):\n  {url}\nCtrl-C stops.")
     if not args.no_browser:
         threading.Timer(1.5, webbrowser.open, [url]).start()

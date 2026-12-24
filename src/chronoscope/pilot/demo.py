@@ -6,7 +6,7 @@
 ``pilot demo``: the invented example satellite, replayed live, so the web page can be seen working.
 
 The example's 26 days of history are shifted to end now. Then a new sample of every channel is appended to
-the file every few seconds, as a ground station would. After a minute a fault starts (the radio heats up and
+the file every few seconds, as a ground station would. After 15 seconds a fault starts (the radio heats up and
 the battery voltage sags below its limit); when it is over, its time is marked, and the running watch writes
 the report, which recognises the same fault from the example's history, with an
 invented cause and fix. The radio's alert can be marked harmless on the page. All of it is invented data, made only to
@@ -29,6 +29,7 @@ EXAMPLE = Path(__file__).resolve().parent / "example"  # the same files as examp
 FEED = "feed.csv"
 TIME = "time_utc"
 FMT = "%Y-%m-%d %H:%M:%S"
+FAULT_AFTER, FAULT_FOR = 15, 60  # seconds: long enough to see normal data first, short enough to wait for the report
 FAULT = pd.Timestamp("2026-01-25 14:00"), pd.Timestamp("2026-01-25 16:00")  # the example's own fault (make_demosat.py)
 PAST_FAULT = """known_events:
   - start: "{}"
@@ -116,7 +117,7 @@ class Feeder:
 
 
 def run_feeder(feeder: Feeder, store_root: Path, stop: threading.Event, every: float = 2.0,
-               fault_after: float = 60, fault_for: float = 120, log=print, clock=None) -> None:
+               fault_after: float = FAULT_AFTER, fault_for: float = FAULT_FOR, log=print, clock=None) -> None:
     """Append a sample every ``every`` seconds; mark the fault once it is over, so the watch reports it."""
     from src.chronoscope.pilot.watch import mark
 
@@ -134,6 +135,30 @@ def run_feeder(feeder: Feeder, store_root: Path, stop: threading.Event, every: f
             marked = True
             log(f"{now:%H:%M:%S} UTC demo: fault over and marked; the report follows within a few seconds")
         stop.wait(every)
+
+
+def console(log=print):
+    """
+    A log function for the demo's window: rounds without news stay out, and an alarm that comes again with every new
+    sample is shown once for its channel and kind. ``alerts.log`` and the page still have every alert.
+    """
+    from src.chronoscope.pilot.watch import PREFIX
+
+    seen: set[tuple[str, bool]] = set()
+
+    def show(msg) -> None:
+        text = str(msg)
+        if "new samples" in text or "(new lines)" in text:
+            return
+        if text.startswith(PREFIX):
+            key = text.partition(" UTC ")[2].partition(": ")[0], "is outside" in text  # an unusual change, then the limit
+            if key in seen:
+                return
+            seen.add(key)
+            text += "  (shown once here; every alert is on the page)"
+        log(text)
+
+    return show
 
 
 class _Root:  # mark() needs only the store's folder
