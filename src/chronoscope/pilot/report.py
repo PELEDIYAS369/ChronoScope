@@ -198,6 +198,9 @@ a{color:var(--data)}
 .data{fill:none;stroke:var(--data);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
 .mark{stroke:var(--ink);stroke-width:1.5;stroke-dasharray:4 3}
 """
+# Nothing in a report may run or load, even if a name from the data ever got past the escaping
+REPORT_POLICY = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+POLICY = f'<meta http-equiv="Content-Security-Policy" content="{REPORT_POLICY}">'
 HEAD = ["#", "Channel", "Score", "First unusual (UTC)", "What it did"]
 
 
@@ -245,7 +248,7 @@ def html(store: Store, r: RankResult) -> str:
         return escape(str(x))
 
     title = f"{e(store.meta['name'])}: anomaly at {_t(r.start)} UTC"
-    out = ['<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" '
+    out = ['<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">' + POLICY + '<meta name="viewport" '
            f'content="width=device-width,initial-scale=1"><title>{title}</title><style>{CSS}</style></head><body>',
            f"<h1>{title}</h1>"]
     h, seen = hints(store, r), seen_before(store, r)

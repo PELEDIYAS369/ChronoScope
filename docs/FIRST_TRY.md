@@ -1,0 +1,95 @@
+# First try: test ChronoScope on your own past problems
+
+You give it telemetry and the times of problems you already understand. It names the channels that behaved most unusually at
+each of those times, and you compare them with what was really affected. That tells you whether it is any use on **your** machine.
+
+- **Time:** about 30 minutes, most of it finding the times of your past problems.
+- **Your data stay on your computer.** Nothing is sent anywhere.
+- **What it does not do:** it does not find the cause, and its live alerts are not validated.
+- **Cost:** free for universities, public research labs, government teams and personal use, for noncommercial work. A company may try it for up to 31 days
+  ([LICENSE](../LICENSE)).
+
+## 1. Install it
+
+You need [Python](https://www.python.org/downloads/) 3.11 or newer (on Windows tick "Add python.exe to PATH" while installing) and
+ChronoScope **0.3.0 or newer**: [how to install it](PILOT_QUICKSTART.md#1-install-5-minutes). `chronoscope --version` shows what you have.
+
+## 2. Practise on an invented satellite (2 minutes)
+
+```
+chronoscope pilot start --example
+```
+
+It ranks one invented problem and says what to do next. Follow its two steps once, so that you know how the test goes.
+
+## 3. Get your two files ready
+
+**Telemetry**, as CSV or Parquet: one file, or a folder of files written the same way. One column per channel, or one row per sample
+with a name and a value. It needs a line with column names, and date and time in one column. At least 5 days before the first problem; months are better.
+Excel workbooks: save the sheet as "CSV UTF-8" first.
+
+**Past problems**, as a CSV file named `problems.csv`, for example:
+
+```
+id,start,end
+wheel stop,2026-03-01 12:05,2026-03-01 14:00
+heater,2026-04-11 03:20,2026-04-11 05:00
+```
+
+- Take **all** problems of the time your telemetry covers, not only the clear ones. Ten or more, if you have them: fewer prove nothing.
+- Write the year first. `end` may be empty.
+- **Leave out which channels were affected.** You fill that in after ChronoScope has answered, so that the test is fair.
+- If a problem grew over days, give its last day.
+
+## 4. Run it
+
+```
+chronoscope pilot start telemetry.csv --problems problems.csv
+```
+
+If your times are not in UTC and do not say their zone, add for example `--timezone Europe/Paris`. It counts for both files.
+
+It first shows how it reads your file:
+
+```
+  time      column 'Time': '01/02/2026 00:00' is read as 01 February 2026, 00:00:00 UTC. It has no time zone, so UTC is assumed
+  layout    one column per channel. 6 channels: Batt V, Batt T, I panel, Gyro, Radio T, Mode
+```
+
+**Check the time line.** A wrong day or zone spoils the whole test. When a file can be read in two ways it stops and names the option that settles it.
+
+Then it imports the data and ranks every problem once. Do not look at the answers yet.
+
+## 5. Say what was really affected, and compare
+
+Open `form.csv` in the folder it names and fill the last column, `channels`. Write several as `a; b; c`. The exact names are in `channels.csv` beside it. Leave a cell
+empty if nobody knows. Then run the `pilot score` line that was printed, and open `result.html`.
+
+| You see | It means |
+|---|---|
+| ChronoScope 8 of 10 | For 8 of 10 problems an affected channel was among the first three |
+| z-score 5 of 10 | What a very simple method gets on the same data. If it does as well, you do not need ChronoScope for this |
+| luck about 2.1 | What guessing would get |
+
+A bad result is a result. We would like to hear about it as much as about a good one: chronoscope.ai@gmail.com. Send numbers only, no telemetry.
+
+## If you get stuck
+
+| Message | What to do |
+|---|---|
+| the times can be read in two ways | Add `--time-format "%d/%m/%Y %H:%M:%S"` (day first) or `"%m/%d/%Y %H:%M:%S"` (month first), written as in your file |
+| cannot find a column with dates and times | `--time-column "NAME"`. If date and time are in two columns, join them into one |
+| most times are there more than once | One row per sample: `--channel-column "NAME" --value-column "NAME"` |
+| problems are outside the telemetry | A date or the time zone is wrong, or there are no data for that time: take the line out |
+| NOT ENOUGH HISTORY | It needs about 5 days before a problem |
+| too many different texts, will not be ranked | That column is free text or a second time. It is ignored |
+| exists. A fair test is run once | The test has been run. To start over, delete the folder it made, and say in your result that it was a second run |
+
+It wrote what it understood to `mapping.yaml` in its folder. To change something there, for example a mode that is stored as 0, 1, 2, edit it, delete the `store` folder
+beside it and run the same line again **before** you use `--problems`.
+
+## If it was useful
+
+- A report on one moment, with charts: `chronoscope pilot report --store FOLDER/store --time 2026-03-01T12:05:00Z` (UTC).
+- Databases, ground systems, live mode, messages: [PILOT_QUICKSTART.md](PILOT_QUICKSTART.md). Day and night: [OPERATIONS.md](OPERATIONS.md).
+- What was tested, failures included: [SCOREBOARD.md](SCOREBOARD.md).

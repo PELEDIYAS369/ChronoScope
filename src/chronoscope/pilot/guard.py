@@ -55,6 +55,12 @@ class Seen(NamedTuple):
     over: str | None = None
 
 
+def room(root) -> tuple:
+    """The disk's usage (total, used, free) and how many free bytes count as nearly full."""
+    d = shutil.disk_usage(root)
+    return d, min(DISK_SHARE * d.total, DISK_MOST)
+
+
 class Guard:
     def __init__(self, store: Store, config: str | Path, log=print, backups: str | Path | None = None, tls: Server | None = None):
         self.store, self.path, self.log, self.tls = store, Path(config), log, tls
@@ -117,8 +123,7 @@ class Guard:
         return Seen(f"Live mode is down, so new data are not checked. 'pilot watch': {down[0]}", down[1])
 
     def _disk(self, t: pd.Timestamp) -> Seen:
-        d = shutil.disk_usage(self.store.root)
-        low = min(DISK_SHARE * d.total, DISK_MOST)
+        d, low = room(self.store.root)
         if d.free < low:
             return Seen(f"The disk with the store is nearly full: {d.free / 1e9:,.1f} GB of {d.total / 1e9:,.0f} GB are free. When it is full, "
                         "live mode can store no new data. Make room, or set keep_data in the mapping file.", t)

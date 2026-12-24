@@ -928,7 +928,7 @@ async function ingest(source) {
   try {
     const res = await keyFetch('/dashboard/ingest/' + source, {
       method: 'POST', headers: { 'X-ChronoScope-Dashboard': '1' } });
-    const d = await res.json();
+    const d = plain(await res.json());
     if (!res.ok && d.detail) d.error = d.detail;
 
     if (d.success) {
@@ -951,7 +951,7 @@ async function refresh() {
   try {
     const res = await keyFetch('/dashboard/data');
     if (!res.ok) throw new Error('HTTP ' + res.status);
-    const d = await res.json();
+    const d = plain(await res.json());
     lastData = d;
     render(d);
     // Mark buttons green based on source_stats returned
@@ -1580,7 +1580,7 @@ async function refreshMap() {
   try {
     const res = await keyFetch('/map/data');
     if (!res.ok) throw new Error('HTTP ' + res.status);
-    const d = await res.json();
+    const d = plain(await res.json());
     renderMap(d);
     document.getElementById('refresh-btn').textContent = '↺ REFRESH';
   } catch(e) {

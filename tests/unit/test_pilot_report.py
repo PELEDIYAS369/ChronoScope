@@ -39,7 +39,7 @@ def test_report_files(tmp_path):
     assert all(x in first for x in ("What happened", "1 of 5 channels behaved unusually", "Cause hint", rp.SHORT_LIMITS))
     assert first.count("<li>") == 3 and "<li><strong>" + escape(NASTY) in first
     # self-contained, and safe whatever the channel names are
-    assert "<script" not in h and "<b>BAD" not in h and "http" not in h and "<script" not in text
+    assert "<script" not in h and "<b>BAD" not in h and "http" not in h.replace("http-equiv", "") and "<script" not in text
     row = next(x for x in text.splitlines() if x.startswith("| 1 |"))
     assert len(re.findall(r"(?<!\\)\|", row)) == 6
 
