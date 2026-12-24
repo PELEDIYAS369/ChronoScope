@@ -24,6 +24,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from src.chronoscope.pilot import dates
 from src.chronoscope.pilot.config import PilotError, utc
 from src.chronoscope.pilot.incident import _sha256, input_fingerprints
 from src.chronoscope.pilot.ranking import DEFAULT_LENGTH, RankResult, rank
@@ -36,17 +37,21 @@ FORMAT = "chronoscope-blind-1"
 TOP = 3
 FEW = 10  # anomalies; below this the result says that it proves nothing
 FORM_HEAD = ["id", "start", "end", "channels"]
-ANSWERS, FORM = "answers.json", "form.csv"
+ANSWERS, FORM, NAMES = "answers.json", "form.csv", "channels.csv"
 
 
 def _table(path: Path) -> list[dict[str, str]]:
     """Rows of a CSV with lower-case column names; Excel's semicolons and byte-order mark are fine."""
     try:
-        text = path.read_text(encoding="utf-8-sig")
-    except UnicodeDecodeError as e:
-        raise PilotError(f"{path} is not UTF-8; in Excel, save it as 'CSV UTF-8'") from e
+        raw = path.read_bytes()
     except OSError as e:
         raise PilotError(f"cannot read {path}: {e}") from e
+    if raw.startswith((b"PK", b"\xff\xfe", b"\xfe\xff")):
+        raise PilotError(f"{path} is not a CSV file; in Excel, save it as 'CSV UTF-8'")
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = raw.decode("cp1252", errors="replace")  # what Excel on Windows writes for a plain 'CSV'
     head = text.split("\n", 1)[0]
     rows = csv.DictReader(io.StringIO(text), delimiter=";" if head.count(";") > head.count(",") else ",")
     out = []
@@ -61,15 +66,38 @@ def _table(path: Path) -> list[dict[str, str]]:
     return out
 
 
-def read_events(path: str | Path) -> tuple[list[dict], bool]:
-    """(anomalies with id, start and end; whether the list already names channels)."""
-    rows = _table(Path(path))
+def _times(cells: list[str | None], path: Path, timezone: str) -> list[pd.Timestamp | None]:
+    """Times that are all written the same way; None where the cell is empty."""
+    text = pd.Series([c or None for c in cells], dtype="string")
+    if text.isna().all():
+        return [None] * len(cells)
+    how = "write them with the year first, like 2026-03-01 12:00"
+    try:
+        found = dates.readings(text, timezone, good=0.5)  # a single slip is named below
+        full = {f: t for f, t in found.items() if t.notna().all()}
+        fmt = dates.choose(full or found, text.dropna().iloc[0], how)
+        got = dates.parse_times(text, fmt, timezone)
+    except PilotError as e:
+        raise PilotError(f"{path}: {e}") from e
+    for t, x in zip(got, text):
+        if t is pd.NaT and not pd.isna(x):
+            raise PilotError(f"{path}: cannot read the time {x!r}; {how}")
+    return [None if t is pd.NaT else t for t in got]
+
+
+def read_events(path: str | Path, timezone: str = "UTC") -> tuple[list[dict], bool]:
+    """(anomalies with id, start and end; whether the list already names channels). Times without an offset are in ``timezone``."""
+    path = Path(path)
+    rows = _table(path)
     if not rows or "start" not in rows[0]:
         raise PilotError(f"{path} needs a header line with 'start' (and optionally 'id' and 'end') and one anomaly per line")
+    # start and end together, so that one clear date settles how all of them are written
+    both = _times([r["start"] for r in rows] + [r.get("end") for r in rows], path, timezone)
     out = []
-    for i, r in enumerate(rows, 1):
-        start = utc(r["start"] or None)
-        end = utc(r["end"]) if r.get("end") else start + DEFAULT_LENGTH
+    for i, (r, start, end) in enumerate(zip(rows, both, both[len(rows):]), 1):
+        if start is None:
+            raise PilotError(f"{path}, anomaly {i}: a time is empty")
+        end = end if end is not None else start + DEFAULT_LENGTH
         if end < start:
             raise PilotError(f"{path}, anomaly {i}: the end is before the start")
         out.append({"id": r.get("id") or str(i), "start": start, "end": end})
@@ -115,13 +143,25 @@ def _text(t: pd.Timestamp) -> str:
     return t.isoformat() + "Z"
 
 
-def answer(store: Store, events_file: str | Path, out: str | Path, log=print) -> dict:
+def _inside(store: Store, events: list[dict], events_file) -> None:
+    chunks = [cs for cs in store.meta["chunks"].values() if cs]
+    if not chunks:
+        raise PilotError("the store is empty")
+    first, last = pd.Timestamp(min(cs[0]["first"] for cs in chunks)), store.last_time()
+    if out := [e for e in events if e["start"] > last or e["end"] < first]:
+        raise PilotError(f"{len(out)} of the {len(events)} anomalies in {events_file} are outside the telemetry, which runs from {first:%Y-%m-%d %H:%M} "
+                         f"to {last:%Y-%m-%d %H:%M} UTC: " + ", ".join(f"{e['id']} ({e['start']:%d %B %Y, %H:%M} UTC)" for e in out[:5])
+                         + (", ..." if len(out) > 5 else "") + ". Nothing was ranked. Correct their dates, or take them off the list if there are no data for them")
+
+
+def answer(store: Store, events_file: str | Path, out: str | Path, log=print, zone: str = "UTC") -> dict:
     """Rank every anomaly once and write the sealed answers and the empty form; refuses to replace earlier answers."""
     out = Path(out)
     if old := [f for f in (ANSWERS, FORM) if (out / f).exists()]:
         raise PilotError(f"{out / old[0]} exists. A fair test is run once: score it, or use another --out folder "
                          "and say that there was an earlier run")
-    events, named = read_events(events_file)
+    events, named = read_events(events_file, zone)
+    _inside(store, events, events_file)  # before anything is ranked: a wrong date must not use up the one fair run
     out.mkdir(parents=True, exist_ok=True)  # before the long part, so that a wrong folder is noticed at once
     known = list(store.meta["known_events"])
     answers = []
@@ -149,6 +189,8 @@ def answer(store: Store, events_file: str | Path, out: str | Path, log=print) ->
         w = csv.writer(fh)
         w.writerow(FORM_HEAD)
         w.writerows([a["id"], a["start"], a["end"], ""] for a in answers)
+    with open(out / NAMES, "w", encoding="utf-8-sig", newline="") as fh:  # to copy the names from
+        csv.writer(fh).writerows([["channel"], *([c] for c in record["channels"])])
     (out / ANSWERS).write_text(json.dumps(record, indent=1, ensure_ascii=False), encoding="utf-8")
     return record
 

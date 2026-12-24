@@ -33,6 +33,14 @@ jobs:
           chronoscope pilot check --store s
           chronoscope pilot report --store s --time 2026-01-25T14:00:00Z --end 2026-01-25T16:00:00Z
           ls s/reports/*.html
+      - name: The first try of docs/FIRST_TRY.md, from an empty folder
+        shell: bash
+        run: |
+          mkdir "$RUNNER_TEMP/first" && cd "$RUNNER_TEMP/first"
+          chronoscope pilot start --example
+          python -c "p='example_chronoscope/test/form.csv'; s=open(p, encoding='utf-8-sig').read().rstrip(); open(p, 'w', encoding='utf-8').write(s + 'radio_temp; batt_voltage')"
+          chronoscope pilot score --answers example_chronoscope/test/answers.json | tee said.txt
+          grep "ChronoScope  1 of 1" said.txt
 
   docker:
     runs-on: ubuntu-latest

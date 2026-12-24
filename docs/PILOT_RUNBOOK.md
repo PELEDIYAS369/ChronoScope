@@ -89,8 +89,8 @@ Blind means that nobody here knows the right channels until our answer has been 
 5. **Report it whatever it is.** No second run with other settings. With fewer than about 10 anomalies, the result
    says itself that the sample is too small to prove anything.
 
-A team that will not send data can do all of this on its own computer, with one person running step 2 and another
-filling in the form. For a report on a single anomaly, use `pilot report`.
+A team that will not send data can do all of this on its own computer with [FIRST_TRY.md](FIRST_TRY.md), with one person running
+the test and another filling in the form. For a report on a single anomaly, use `pilot report`.
 
 If the team already told you the channels, the result is not blind. Say so.
 

@@ -7,6 +7,8 @@ behaved most unusually then, compared with their own history.
 
 **What you do not get:** the cause, or a validated alarm. See [Limits](#limits).
 
+**Only want to know whether it works on your data?** [FIRST_TRY.md](FIRST_TRY.md) is shorter: one command reads your file and tests it on your own past problems (from version 0.3.0).
+
 ## 1. Install (5 minutes)
 
 You need Python 3.11 or newer. A separate environment (venv) keeps it apart from your other Python programs.
@@ -91,7 +93,8 @@ example only shows that the tool runs; it says nothing about accuracy.
 
 ## 3. Your own data
 
-Copy `examples/pilot/demosat.yaml` and change it. Paths are relative to the mapping file.
+`chronoscope pilot start telemetry.csv` looks at your file and writes a mapping file to begin with (`mapping.yaml`). Or copy
+`examples/pilot/demosat.yaml` and change it. Paths are relative to the mapping file.
 
 **A CubeSat's housekeeping:** `examples/pilot/cubesat_housekeeping.yaml` is a template with the channels worth
 sending, by subsystem (power, attitude, comms, computer, thermal), their units, the mode channels, and subsystem
@@ -122,6 +125,7 @@ source:
 |---|---|
 | `source.time_format` | `unix_s`, `unix_ms`, `unix_us`, `unix_ns`, or a pattern such as `"%d/%m/%Y %H:%M:%S"` |
 | `source.delimiter`, `skip_rows`, `missing` | separator, lines to skip at the top, list of words that mean "no value" |
+| `source.decimal`, `encoding` | `","` for numbers like 7,6; `cp1252` for files that Excel on Windows wrote and that are not UTF-8 |
 | `channels.include`, `exclude` | channel names, `*` allowed |
 | `channels.units` | shown in reports |
 | `channels.status`, `numeric` | force a channel's kind, e.g. a mode stored as 0, 1, 2 is `status` |
@@ -727,7 +731,7 @@ It answers VALID only if every file matches, nothing was added or removed, and t
 
 Before you trust the ranking, check it on problems you already understand. Nothing leaves your computer.
 
-1. List the past anomalies in a CSV with `start`, and optionally `id` and `end` (UTC). Leave the channels out.
+1. List the past anomalies in a CSV with `start`, and optionally `id` and `end` (UTC, or give `--timezone`). Write the year first. Leave the channels out.
 2. Rank them all once. This writes `answers.json`, prints its seal (a code to note down), and makes an empty form:
 
    ```bash
@@ -745,7 +749,7 @@ Before you trust the ranking, check it on problems you already understand. Nothi
 and how many a plain z-score gets on the same data. If the z-score does as well or better on your satellite, the page
 says so. For a fair test, whoever fills in the form should not have seen the answers.
 
-- Every listed anomaly counts: one that cannot be ranked (e.g. too little history before it) is a miss.
+- Every listed anomaly counts: one that cannot be ranked (e.g. too little history before it) is a miss. Times outside the telemetry stop the run before anything is ranked.
 - All listed anomalies are left out of what counts as normal, as `known_events` are, for this run only.
 - With fewer than 10 anomalies the result proves nothing either way.
 - The seal shows that the answers were not changed after you noted it. It cannot show that nobody looked first.
