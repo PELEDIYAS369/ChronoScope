@@ -218,6 +218,22 @@ def test_live_demo_fault_is_reported(tmp_path):
     demo.prepare(store_dir, feed_dir, now)  # but rebuilds its own
 
 
+def test_live_demo_shows_an_alarm_once():
+    from src.chronoscope.pilot import demo
+
+    shown = []
+    show = demo.console(shown.append)
+    line = "UNVALIDATED ALERT 2026-03-01 10:00:{:02d} UTC {}: {} is outside your limits (6.8 to 8.4)"
+    show("UNVALIDATED ALERT 2026-03-01 09:59:55 UTC batt_voltage: unusual change, 7.2 (mean of its last 5 samples)")
+    for k in range(3):
+        show("6 new samples")
+        show(line.format(5 * k, "batt_voltage", 6.6 - k / 10))
+    show(line.format(15, "bus_voltage", 6.1))
+    show("report written: anomaly.html")
+    assert [x.split(" UTC ")[-1].split(":")[0] for x in shown] == ["batt_voltage", "batt_voltage", "bus_voltage", "report written"]
+    assert "6.6 is outside" in shown[1]
+
+
 def test_alerts_newest_first(store):
     lines = ["UNVALIDATED ALERT 2026-03-01 10:00:00 UTC batt_voltage: 6.58 is outside your limits (6.8 to 8.4)",
              "something unreadable",
