@@ -122,6 +122,13 @@ def verify_page_key(api_key: str | None = Security(API_KEY_HEADER)) -> str | Non
 # Pages put this in their script: it sends the key kept for the tab, and on a 401 asks
 # for the key once and tries again. Only the person at the page can type it.
 KEY_FETCH_JS = """
+// Names from outside (callsigns, satellites, parameters) go into the page as text, never as HTML
+function plain(x) {
+  if (typeof x === 'string') return x.replace(/[&<>"'`]/g, c => '&#' + c.charCodeAt(0) + ';');
+  if (Array.isArray(x)) return x.map(plain);
+  if (x && typeof x === 'object') return Object.fromEntries(Object.entries(x).map(([k, v]) => [plain(k), plain(v)]));
+  return x;
+}
 async function keyFetch(url, opts = {}) {
   const send = () => {
     const key = sessionStorage.getItem('chronoscopeKey');

@@ -15,6 +15,9 @@ Before 1.0, a new middle number (0.2 to 0.3) may change commands, settings or th
 - `pilot blind` stops before ranking when an anomaly is outside the telemetry, takes `--timezone`, and writes the channel names to copy from.
 - CSV files with decimal commas (`source.decimal`) and other encodings (`source.encoding`).
 - `pilot demo` works after a normal install; it needed a copy of the repository before.
+- **After a security check of the code:** names from the data can no longer become links or calls to everyone in Slack messages, stop an e-mail with a
+  line break, or add a line to `alerts.log`; reports cannot run scripts at all; evidence packages are made one at a time and not on a
+  nearly full disk; impossible years are refused instead of failing. The details are in [docs/security/THREAT_MODEL.md](docs/security/THREAT_MODEL.md).
 
 ## 0.2.0 (2026-12-23)
 

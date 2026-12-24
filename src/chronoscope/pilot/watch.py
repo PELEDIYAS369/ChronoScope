@@ -184,7 +184,8 @@ def _alert(cfg: PilotConfig, store: Store, arrived: Arrivals | None, before: dic
     for a in found:
         log(a.line)
     if found:
-        append_line(store.root / "alerts.log", "\n".join(a.line for a in found))
+        # a channel name with a line break must not add a line of its own
+        append_line(store.root / "alerts.log", "\n".join(" ".join(a.line.splitlines()) for a in found))
     try:
         notices.alerts(cfg, store, found, set(arrived.rows) | set(arrived.over), log)
     except Exception as e:  # nor may a message that cannot be made

@@ -39,6 +39,7 @@ import pandas as pd
 from src.chronoscope.pilot.config import PilotError, utc
 from src.chronoscope.pilot.health import data_age, status
 from src.chronoscope.pilot.people import SHARED, SHARED_READ, activity, find, note
+from src.chronoscope.pilot.report import REPORT_POLICY
 from src.chronoscope.pilot.sources import _auth, _call, _iso, _json, _session, now
 from src.chronoscope.pilot.state import read_lines, write_text
 from src.chronoscope.pilot.store import Store
@@ -54,6 +55,9 @@ READ_TOKEN_ENV = "CHRONOSCOPE_READ_TOKEN"  # optional: reads answers and the fle
 SEVERITY = ("WATCH", "WARNING", "DISTRESS", "CRITICAL", "SEVERE")
 NOT_ANOMALIES = {"DatasourceNoData", "DatasourceError"}  # Grafana about itself
 _lock = threading.Lock()
+_packing = threading.Lock()  # one incident package at a time: each reads weeks of data and writes a file
+HEADERS = {"X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Cache-Control": "no-store",
+           "X-Frame-Options": "DENY"}  # on every answer, errors too
 
 
 def mark_alarm(store: Store, start) -> bool:
@@ -115,13 +119,32 @@ def _answer_row(r: dict) -> dict:
     return r
 
 
+class _Headers:
+    """Adds HEADERS to every answer that does not set them itself."""
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        async def with_headers(message):
+            if message["type"] == "http.response.start":
+                there = {k.lower() for k, _ in message["headers"]}
+                message["headers"] = [*message["headers"], *((k.lower().encode(), v.encode()) for k, v in HEADERS.items()
+                                                             if k.lower().encode() not in there)]
+            await send(message)
+
+        await self.app(scope, receive, with_headers if scope["type"] == "http" else send)
+
+
 def build_app(store: Store, token: str, fleet_json=None, origins: tuple[str, ...] = (), read_token: str = ""):
     from starlette.applications import Starlette
     from starlette.exceptions import HTTPException
+    from starlette.middleware import Middleware
     from starlette.concurrency import run_in_threadpool
     from starlette.responses import HTMLResponse, JSONResponse, Response
     from starlette.routing import Route
 
+    from src.chronoscope.pilot.guard import room
     from src.chronoscope.pilot.harmless import mark as harmless_mark
     from src.chronoscope.pilot.page import PAGE_HTML, alerts_view, channels_view, make_package, series_view
 
@@ -274,13 +297,20 @@ def build_app(store: Store, token: str, fleet_json=None, origins: tuple[str, ...
         who, payload = await read(request)
         if not isinstance(payload, dict) or not payload.get("time"):
             raise HTTPException(400, 'send {"time": "...", "end": "..." (optional)}')
+        disk, low = room(store.root)
+        if disk.free < low:
+            raise HTTPException(507, "the disk with the store is nearly full; make room before making packages")
+        if not _packing.acquire(blocking=False):
+            raise HTTPException(429, "another package is being made; try again in a minute", headers={"Retry-After": "60"})
         try:
             name, body = await run_in_threadpool(make_package, store.root, payload["time"], payload.get("end"))
         except PilotError as err:
             raise HTTPException(400, str(err)) from None
+        finally:
+            _packing.release()
         note(store.root, who, "made a package", name)
         return Response(body, media_type="application/zip",
-                        headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
+                        headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
     async def alerts(request):
         """The newest unvalidated alerts from alerts.log (page.alerts_view)."""
@@ -318,16 +348,16 @@ def build_app(store: Store, token: str, fleet_json=None, origins: tuple[str, ...
             if path.name == name and path.suffix == ".html":
                 for where in (path, store.root / "reports" / path.name):  # a relative path may be from elsewhere
                     try:
-                        return HTMLResponse(where.read_bytes(), headers={"Cache-Control": "no-store"})
+                        return HTMLResponse(where.read_bytes(), headers={"Content-Security-Policy": REPORT_POLICY})
                     except OSError:
                         pass
                 raise HTTPException(404, "the report file is no longer there")
         raise HTTPException(404, "no such report")
 
     async def page(request):
-        return HTMLResponse(PAGE_HTML, headers={"Cache-Control": "no-store", "X-Frame-Options": "DENY",
-                                                "Content-Security-Policy": "default-src 'self'; style-src 'unsafe-inline'; "
-                                                "script-src 'unsafe-inline'; frame-ancestors 'none'"})
+        return HTMLResponse(PAGE_HTML, headers={"Content-Security-Policy": "default-src 'self'; style-src 'unsafe-inline'; "
+                                                "script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; "
+                                                "form-action 'none'"})
 
     routes = [Route("/", page, methods=["GET"]), Route("/channels", channels, methods=["GET"]),
               Route("/reports/{name}", report, methods=["GET"]), Route("/series/{name:path}", series, methods=["GET"]),
@@ -336,9 +366,8 @@ def build_app(store: Store, token: str, fleet_json=None, origins: tuple[str, ...
               Route("/grafana", hook, methods=["POST"]), Route("/alarm", alarm, methods=["POST"]),
               Route("/answers", answers, methods=["GET"]), Route("/fleet", fleet, methods=["GET"]),
               Route("/health", health, methods=["GET"])]
-    middleware = []
+    middleware = [Middleware(_Headers)]
     if origins:
-        from starlette.middleware import Middleware
         from starlette.middleware.cors import CORSMiddleware
 
         middleware.append(Middleware(CORSMiddleware, allow_origins=list(origins), allow_methods=["GET", "POST"],
