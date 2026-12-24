@@ -11,6 +11,64 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-059: The cause, or a part that only reacts to it? Real drone flights
+
+**Date:** 2026-12-24
+**Status:** PLANNED. Plan and code are pushed before any flight of the test days is ranked.
+
+**Why:** in a controlled machine everything reacts to a trouble, and the reactions can be larger than the cause. On a real plant (EXP-058) this hid the right place. A team that is sent to a part that only reacted loses time.
+
+**Under test:** `spacecraft/unexplained.py`. In normal operation every channel is predicted from the other channels now and from all channels 1, 5 and 30 samples earlier (a ridge regression). The shipped short-event score then runs on what is left over. A
+reaction is explained by the others; its cause is not.
+
+**Test data, once:** UAV-SEAD (arXiv 2602.13900, huggingface.co aykutkabaoglu/uav-flight-anomaly-dataset, CC BY 4.0): logs of real PX4 drones. Experts marked the troubles and sorted them by the system that failed. Nobody staged them.
+Flights with one kind of trouble, a marked stretch and a date: 343 on 90 days. Every third day with troubles is for practice (132 flights, 30 days), the rest is the test (211 flights, 60 days).
+
+**Read so far:** the labels of all flights, and values of flights without trouble and of the practice days. No flight of the test days has been ranked or looked at.
+
+**How it is counted:** a channel of the system that failed is among the first three.
+
+| System that failed | Its channels |
+|---|---|
+| External position | visual odometry, vision position, optical flow |
+| Global position | GPS |
+| Altitude | distance sensor, barometer |
+| Mechanical or electrical | accelerometers, gyroscopes, motor outputs, battery |
+
+Position and attitude estimates, set points, controls, the pilot's sticks and the compass belong to none of them, so naming one is a miss. The four kinds count the same, however often they came. The trouble is the first marked stretch, at least one second.
+The past is up to 20 earlier flights without trouble of the same drone, then the same flight up to the trouble; at least five times as long as the trouble. Ten samples a second.
+
+**Compared with:** the score as shipped (DEC-052), the z-score of the mean, the largest z-score and BARO's score. Side count without a mark: the prediction from the past alone.
+
+**Question 1, is it better than today's version? Pass:** more often right than the shipped score, with a 95% interval above zero (whole flight days drawn). Only then does it go into `pilot rank`.
+
+**Question 2, is it worth more than simple methods? Pass:** more often right than each of the three others, with 95% intervals above zero.
+
+**Practice, first three:**
+
+| | New | Shipped | Past alone | z of the mean | Largest z | BARO | Chance |
+|---|---|---|---|---|---|---|---|
+| Practice days, 128 troubles | 68% | 52% | 59% | 35% | 23% | 22% | 40% |
+| Attacks on a plant, HAI 22.04, the attacked point | 76% | 47% | 76% | | | | |
+| Faults of a test plant, CATS, the root cause | 96% | 88% | 98% | | | | |
+| Troubles of a real plant, EXP-058 | 23% | 19% | 23% | | | | |
+
+The three plants are used data. There "new" ran with 1, 3 and 10 samples.
+
+**Counted before, at 60 moments of flights without trouble:** a channel of external position, altitude or the mechanical system is named by luck for 33% (new), 36% (shipped), 28% (z of the mean), 31% (largest z) and 28% (BARO). Hardly any of
+these flights has GPS.
+
+**Said in advance:**
+- The plan was first to predict from the past alone. The other channels' values now were added after the practice days.
+- The marks are "not intended to define exact anomaly onset or offset times", say the authors.
+- The label names a system, not a part. Motors, gyroscopes and accelerometers are about a quarter of all channels, so for mechanical troubles luck is worth a lot (chance 77%).
+- A label rests on people looking at the same logs. A hit means "names the system that the experts named".
+- 25 mechanical and 21 GPS troubles are few.
+
+**FREEZE RECORD, 2026-12-24:** `src/chronoscope/spacecraft/unexplained.py`, `src/chronoscope/spacecraft/drone_troubles.py`.
+
+---
+
 ## EXP-058: Troubles of a real plant that nobody put there
 
 **Date:** 2026-12-23
