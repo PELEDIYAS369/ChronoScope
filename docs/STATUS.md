@@ -45,7 +45,8 @@ Read this first in every session. Update it at the end. The detailed record is i
   47%. The good results so far come mostly from faults that were put there. Heaters and valves that react crowd the list; that explains part of it.
   On those newer computer systems, with a day of history, the shipped score has the right service in the first three for 78%, a z-score for 66% and BARO for 71%.
 - **Cause or reaction (EXP-059, DEC-057), passed on real drones:** the order of short events now goes by what the other channels do not explain. On 198 troubles that nobody staged, the system that failed is among the first three for 64%,
-  the version before has 52%, simple methods 28 to 41%, chance 41%. The gain is in mechanical and electrical troubles only; GPS troubles got worse. No loss on the test plant or on computer faults.
+  the version before has 52%, simple methods 28 to 41%, chance 41%. The gain is in mechanical and electrical troubles only. No loss on the test plant or on computer faults.
+  GPS troubles got worse at first. Now the old order stays where no channel stands out, and GPS is level with it (80% of 40, used data). Tested on 60 sensor failures of a **simulated** drone (EXP-060), passed: GPS 10 of 10 like before, all six sensors 80% instead of 25%.
 - **Real data as they arrive (EXP-048), delay passed:** two NOAA satellites followed live for 40 minutes, 114 channels. Samples were 2 to 5 minutes old on arrival (5-minute channels up to 9), reports followed their
   data after 9 to 12 seconds, no sample was lost. Whether the ranking finds real solar flares is counted until 2026-12-30. Late data no longer repeat a message (DEC-050).
 - **"Seen before?" (EXP-036, DEC-044), passed on one satellite's own past events:** the most similar one had the same main cause for 47 of 52 (Mission 1) and

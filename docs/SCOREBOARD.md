@@ -2,7 +2,7 @@
 
 One row per job that ChronoScope does. Every new version is compared with the best result here before it goes in. The numbers come from [EXPERIMENTS.md](EXPERIMENTS.md), failures included.
 
-**Last updated:** 2026-12-24, up to EXP-059 (EXP-048: first part).
+**Last updated:** 2026-12-24, up to EXP-060 (EXP-048: first part).
 
 | Job | Best so far | The simple method next to it | The next version has to beat |
 |---|---|---|---|
@@ -12,7 +12,8 @@ One row per job that ChronoScope does. Every new version is compared with the be
 | The same with at least a day of history, computers | 78% of 388 faults in the first three, first for 67%, EXP-056 (measured, not a mark of its plan) | z-score: 66%, first 55%. BARO: 71%, first 48% | 78% and 67% on systems not used yet, written down as a mark before |
 | Which signal of a machine's control was changed, mostly on or off | 49 of 100 faults on a lathe in the first three, EXP-056 | z-score: 25 | 49 on another machine |
 | Which sensor did the plant's own experts name? (natural troubles of minutes to 2 hours) | **Failed.** 23% of 22 places in a distillation plant in the first three, EXP-058; 25% at ordinary moments | largest z-score 47%, z-score of the mean 39%, BARO 23% | 60%, and more than the largest z-score, on another plant |
-| Which system failed, when everything else reacts to it? (natural troubles of seconds to minutes) | **Passed.** The system in the first three for 64% of 198 troubles of real drones, first for 40%, EXP-059. Mechanical 88%, GPS 67%, altitude 55%, external position 45% | version before 52%, z-score of the mean 41%, largest z-score 36%, BARO 28%; chance 41% | 64% on another machine, with GPS-like sensors that measure the same thing at 83% again |
+| Which system failed, when everything else reacts to it? (natural troubles of seconds to minutes) | **Passed.** The system in the first three for 64% of 198 troubles of real drones, first for 40%, EXP-059. Mechanical 88%, GPS 67%, altitude 55%, external position 45% | version before 52%, z-score of the mean 41%, largest z-score 36%, BARO 28%; chance 41% | 64% on another machine, with GPS not below 80% of 40 (level after the repair of EXP-060, used data) |
+| Which sensor failed? (simulated drone, six sensors, 30 seconds) | **Passed.** 80% of 60 in the first three, first for 63%, EXP-060. Remote control 0 of 10 | version before 25%, z-score of the mean 55%, largest z-score 17%; chance 23% | 80% on real flights |
 | Which signal did not follow its command? (signals with a few states) | **Passed.** The wrong signal in the first three for 66% of 54 kinds of fault, first for 28%, EXP-057: a real control with simulated sensors and valves | shipped score 25%, z-score 33%, longest rest of a signal 40% | 66% on a machine with real sensors and valves, late sensors better than 43%, and not above 5% of normal stretches with a hint |
 | The same for a slow fault under a changing load | 13 of 13 with `channels.operating`, EXP-047 | z-score: 4 of 13; without the setting 6 of 13 | 13 of 13 on another machine, with real wear instead of faults made on purpose |
 | Which part failed, when it built up over days or weeks? | **No pass.** 11 of 24 real wind turbine failures with the load allowed for, 12 with the plain mean of the whole event, EXP-051 | z-score: 10 of 24. `pilot rank` on the first day: 1, on the last day: 10 | Right for at least half, and 3 more than `pilot rank` on the last day, on failures not used yet. Best sign, on these used data: 15 of 24 when each sensor is compared with what all the others say, EXP-052 |
@@ -39,7 +40,7 @@ One row per job that ChronoScope does. Every new version is compared with the be
 | the broken part itself moves | other parts report errors for the first time ever | a counter that was always zero looks extreme, but it shows where the fault is felt: Train Ticket, 47% in the first three against 100% for a z-score, EXP-055 |
 | the first move ever is the fault itself ("pump ok" turns off) | the state of a signal does not fit the command, but both of its states are usual | each signal is judged alone; only the machine's own alarm shows it: lathe, 0 of 34 faults, EXP-056. The late-step hint has 20 to 25 of them (practice data), EXP-057 |
 | the fault was put there and stands out | the trouble grows by itself and the control reacts | heaters, valves and set points look more unusual than the trouble: a distillation plant, 23% in the first three, 41% without them, EXP-058 |
-| one part fails and pulls others along | several sensors measure the same thing and fail together | what the other channels explain is taken out, so twins explain each other: drones, mechanical 30% to 88%, GPS 83% to 67%, EXP-059 |
+| one part fails and pulls others along, or a sensor stops at one value | no channel stands out at all | what the other channels explain is taken out; with nothing unusual there is nothing to explain, so the old order stays: mechanical 30% to 88%, EXP-059; stuck sensors 0 to 100%, EXP-060 |
 | a step is missing or comes twice | it comes only a little later than usual | the wait has to stand out from the usual spread: one glitch 100%, a late sensor 43%, EXP-057 |
 | there is a sample every few seconds | there is one every 5 minutes | nothing can be seen in 2 minutes; the answer then takes as long as a few samples |
 | all channels arrive at about the same time | some arrive minutes later | the first report lacks them and is updated: a score just above the level can fall below it again, EXP-048 |

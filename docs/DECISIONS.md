@@ -15,19 +15,21 @@ Format: most recent decisions at the top.
 and the order goes by that. A channel that is unusual alone and clearly less so after this gets the note "perhaps only a reaction". One that is unusual before or after is marked unusual. Both scores are in the evidence package (`score`, `score_alone`).
 
 **Why:** in a controlled machine everything reacts to a trouble and can hide the part that failed (EXP-058). On 198 troubles of real drones the system that failed was among the first three for 64% instead of 52% (EXP-059), and nothing was lost on a test
-plant and on computer faults.
+plant and on computer faults. On 60 sensor failures of a simulated drone it was 80% instead of 25% (EXP-060).
 
 **The old order stays:**
+- where no channel reaches 1.3 by itself, because then there is nothing to explain. Without this rule GPS troubles got worse; with it they are level, 80% of 40, all on used data, and 10 of 10 in a simulator (EXP-060);
 - for early answers in live mode, which were tested with it (DEC-048);
 - when load channels are named (`channels.operating`, DEC-049);
 - with more than 400 channels and states, or fewer than five normal samples for every number to learn.
 
 **Rejected:**
 - *Predict from the past alone:* 54%, hardly better than before.
+- *Leave out channels that measure the same thing:* no real gain on GPS, and a loss on mechanical troubles.
 - *Average the old and the new order:* 51% on the practice days, no better than the old one.
 - *Name the part that moves first:* no gain in practice, as in EXP-010.
 
-**Limits:** the gain was in mechanical and electrical troubles; GPS troubles got worse. A short event on two weeks of 86 channels, a value every second, took 22 seconds instead of 12 on four processor cores.
+**Limits:** on real drones the gain was in mechanical and electrical troubles; the other kinds are about level. A short event on two weeks of 86 channels, a value every second, took 22 seconds instead of 12 on four processor cores.
 
 ---
 

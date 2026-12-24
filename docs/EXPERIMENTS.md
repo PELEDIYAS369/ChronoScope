@@ -14,7 +14,8 @@ Format: most recent experiments at the top. Number them sequentially
 ## EXP-060: No loss on GPS: the repaired order on six kinds of sensor failure
 
 **Date:** 2026-12-24
-**Status:** PLANNED. Plan and code are pushed before any failure is ranked or looked at.
+**Status:** COMPLETE: PASS, both questions. GPS 10 of 10, like the shipped order. All six sensors together 80% in the first three, the shipped order has 25%. The repair goes into `pilot rank` with the new order (DEC-057). Plan and code were
+pushed (6c98208) before any failure was ranked or looked at; run once. Simulated flights.
 
 **Why:** in EXP-059 the new order found fewer GPS troubles than the one before, 67% against 83% of 21. A gain elsewhere should not cost this.
 
@@ -47,6 +48,36 @@ Both have to pass before the new order goes into `pilot rank`.
 - This drone has two inertial units, three compasses and two barometers, so channels that measure the same thing are common here. That is a hard case for the new order.
 
 **FREEZE RECORD, 2026-12-24:** `src/chronoscope/spacecraft/drone_sensors.py`, `src/chronoscope/spacecraft/unexplained.py`.
+
+### Result, run once
+
+60 failures, none left out.
+
+| First three | Failures | Repaired | Without the repair | Shipped | z of the mean | Largest z | BARO | Chance |
+|---|---|---|---|---|---|---|---|---|
+| GPS | 10 | **100%** | 100% | 100% | 100% | 100% | 60% | 24% |
+| Accelerometer | 10 | 100% | 100% | 0% | 80% | 0% | 0% | 16% |
+| Gyroscope (and accelerometer) | 10 | 100% | 100% | 0% | 70% | 0% | 10% | 31% |
+| Barometer | 10 | 100% | 100% | 40% | 0% | 0% | 20% | 22% |
+| Compass | 10 | 80% | 90% | 10% | 80% | 0% | 0% | 24% |
+| Remote control | 10 | 0% | 0% | 0% | 0% | 0% | 0% | 22% |
+| **All six, counted the same** | 60 | **80%** | 82% | 25% | 55% | 17% | 15% | 23% |
+
+First channel right: repaired 63%, shipped 18%, z of the mean 27%.
+
+- **Question 1: PASS.** No GPS failure is lost. All ten are easy ones, every order but BARO finds them all, so this test cannot show a small loss.
+- **Question 2: PASS.** 80% against 25%.
+
+### Looked at afterwards (not a test)
+
+- **Why the shipped order fails here:** a broken sensor reports a constant value, which is not unusual by itself. The autopilot's own estimates jump and take the first places. The new order sees that the value does not fit the others.
+- **The remote control cannot be found by anybody.** In the logs looked at its channels keep their values when it fails; only the flight mode changes.
+- **The repair on all 40 real GPS troubles of EXP-059 (used data):** 80%, like the shipped order; 75% without it. On the 21 of its test days it is 74%, 67% without the repair and 84% shipped; on the 19 practice days 87%, 84% and 77%. So level overall, and too
+  few to be sure. All 326 troubles, the four kinds counted the same: 67%, shipped 52%.
+
+**What it means:** the gain of EXP-059 comes back on another autopilot and other kinds of failure, in a simulator. GPS is level with the version before.
+
+**What to beat:** 80% on these six sensors, on real flights. A signal that keeps its value although it should not is only found when others show it.
 
 ---
 
@@ -135,7 +166,7 @@ these flights has GPS.
 
 - **The gain rests on 25 mechanical troubles.** Without them the shipped score is slightly ahead, 59% against 56%. Counting every trouble the same, the new score has 55%, the shipped one 47%.
 - **It does not simply name motors all the time.** A mechanical channel is among its first three for 88% of the mechanical troubles and for 19 to 38% of the others. The shipped score has 32% and 23 to 31%: it cannot tell them apart.
-- **GPS got worse,** 14 of 21 instead of 17 or 18. GPS values explain each other, so what is left of each is small.
+- **GPS got worse,** 14 of 21 instead of 17 or 18. The first explanation, that GPS values explain each other, did not hold; EXP-060 has the reason and the repair.
 - **For external position it is 45%, not much above chance.** The position estimate is calculated from these sensors and often comes first.
 - **No harm on data used before:** on the test plant (HAI 22.04) the right loop is among the first three for 54 of 58 as before, on the newer attacks (HAI 23.05) for 47 of 51 instead of 43. On 130 computer faults it is 104 instead of 106.
 - **Through `pilot rank`, 21 plant attacks:** the attacked point itself is among the first three for 13 instead of 9, and a channel is marked unusual in 18 instead of 11. At 16 ordinary moments both mark one in 2.
@@ -144,7 +175,7 @@ these flights has GPS.
 
 **What it means:** taking out what the other channels explain helps on real troubles that nobody staged, most where a part pulls many others along. It names the system that failed, not the reason. One kind of machine.
 
-**What to beat:** 64% on another machine with natural troubles, without losing on sensors that measure the same thing (GPS). Idea: explain a channel only from other systems, where a team names its subsystems.
+**What to beat:** 64% on another machine with natural troubles, without losing on GPS (EXP-060).
 
 ---
 

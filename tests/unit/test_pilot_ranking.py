@@ -250,3 +250,11 @@ def test_what_comes_after_the_event_does_not_change_the_explaining(tmp_path):
     full = rank(_store(tmp_path / "a", data), at, end)
     cut = rank(_store(tmp_path / "b", {c: s[:end] for c, s in data.items()}), at, end)
     assert {x.channel: x.rest for x in full.ranked} == {x.channel: x.rest for x in cut.ranked}
+
+
+def test_where_nothing_stands_out_nothing_is_explained(tmp_path):
+    data, at, _ = _with_a_reaction()
+    quiet = at - pd.Timedelta("2D")
+    store = _store(tmp_path, data)
+    got = rank(store, quiet, quiet + pd.Timedelta("9min"))
+    assert max(x.short for x in got.ranked) < 1.3 and not got.explained

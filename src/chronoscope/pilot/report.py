@@ -27,7 +27,7 @@ LIMITS = [
     "Events of at most 2 hours are ordered by a finer score. On a real test plant the tampered control loop was among its first 3 for 54 of 58 "
     "staged attacks, but first for only 30 of 50 in an earlier test. On ESA's spacecraft it was checked only on data used before.",
     ("What the other channels explain is taken out of that score. On 198 real drone troubles the system that failed was then among the first 3 for 64%, "
-     "and for 52% without it. The gain was in mechanical and electrical troubles only (EXP-059)."),
+     "and for 52% without it. The gain was in mechanical and electrical troubles only (EXP-059). On 60 sensor failures of a simulated drone it was 80% and 25% (EXP-060)."),
     ("Allowing for the load (channels.operating) was tested on one ship engine with slow faults: the faulty part was among the first 3 in 13 of 13 "
      "runs, and in 6 of 13 without it (EXP-047)."),
     "Not validated on your satellite, on sparse data, or on short histories.",
