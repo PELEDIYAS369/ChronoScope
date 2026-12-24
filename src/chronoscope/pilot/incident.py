@@ -131,6 +131,7 @@ def ranking_record(r: RankResult, hints: list[str], evidence: dict[str, str]) ->
         "window": [_iso(r.window[0]), _iso(r.window[1])],
         "reference": [_iso(r.reference[0]), _iso(r.reference[1])],
         "ranked": [{"rank": i, "channel": x.channel, "kind": x.kind, "score": round(float(x.shown), 4), "score_5min": round(float(x.score), 4),
+                    "score_alone": None if x.short is None else round(float(x.short), 4), "likely_reaction": x.reacts,
                     "unusual": bool(x.flagged), "coverage": round(float(x.coverage), 4), "onset": _iso(x.onset),
                     "onset_late": _iso(x.onset_late), "detail": x.detail}
                    for i, x in enumerate(r.ranked, 1)],

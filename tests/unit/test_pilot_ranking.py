@@ -186,3 +186,75 @@ def test_a_long_event_says_that_only_its_first_day_was_looked_at(tmp_path):
     day = pd.Timedelta(days=1)
     assert not any("first 24 hours" in w for w in rank(s, AT - day, AT).warnings)
     assert "first 24 hours" in rank(s, AT - 3 * day, AT).warnings[0]
+
+
+def _with_a_reaction():
+    """"valve" fails for ten minutes and "flow", which always follows it a minute later, swings three times as far."""
+    t = pd.date_range("2024-01-01", periods=10 * 1440, freq="min")
+    at, rng = t[-600], np.random.default_rng(5)
+    valve = np.convolve(rng.normal(size=len(t)), np.ones(15) / 15, "same")
+    valve[-600:-590] += 1.2
+    noise = {c: rng.normal(size=len(t)) for c in ("a", "b", "valve", "flow")}
+    data = {"flow": 30 * np.r_[0, valve[:-1]] + 0.5 * noise["flow"], "valve": valve + 0.02 * noise["valve"], "a": noise["a"], "b": noise["b"]}
+    return {c: pd.Series(v, index=t) for c, v in data.items()}, at, at + pd.Timedelta("9min")
+
+
+def test_a_channel_that_only_reacts_comes_after_the_one_that_failed(tmp_path):
+    data, at, end = _with_a_reaction()
+    store = _store(tmp_path, data)
+    got, alone = rank(store, at, end), rank(store, at, end, explain=False)
+    assert got.explained and got.ranked[0].channel == "valve" and got.ranked[0].flagged and not got.ranked[0].reacts
+    flow = next(x for x in got.ranked if x.channel == "flow")
+    assert flow.reacts and "perhaps only a reaction" in flow.detail
+    assert not alone.explained and all(x.rest is None and x.shown == x.short for x in alone.ranked)
+    assert {x.channel: x.short for x in got.ranked} == {x.channel: x.short for x in alone.ranked}  # both scores are kept
+
+
+def test_a_very_large_move_of_one_channel_alone_is_not_called_a_reaction(tmp_path):
+    data = _series()
+    data["channel_1"].loc[AT:AT + pd.Timedelta("20min")] += 500
+    top = {x.channel: x for x in rank(_store(tmp_path, data), AT).ranked}
+    assert top["channel_1"].flagged and not top["channel_1"].reacts
+
+
+def test_the_healthy_twin_of_a_broken_sensor_is_said_to_be_as_usual_by_itself(tmp_path):
+    data, at, end = _with_a_reaction()
+    data["twin"] = data["a"] + 0.001 * data["b"].to_numpy()
+    data["a"] = data["a"].copy()
+    data["a"][at:end] += 15
+    twin = next(x for x in rank(_store(tmp_path, data), at, end).ranked if x.channel == "twin")
+    assert twin.misfit and twin.flagged and "does not fit the other channels" in twin.detail
+
+
+def test_a_gap_and_a_slower_channel_do_not_stop_the_explaining(tmp_path):
+    data, at, end = _with_a_reaction()
+    gap = slice(at - pd.Timedelta("3D"), at - pd.Timedelta("2D"))
+    data = {c: s.drop(s[gap].index) for c, s in data.items()}
+    data["a"] = data["a"][::7]
+    got = rank(_store(tmp_path, data), at, end)
+    assert got.explained and got.ranked[0].channel == "valve" and len(got.ranked) == 4
+
+
+def test_nothing_is_explained_with_too_little_to_learn_from_or_a_load_channel(tmp_path, monkeypatch):
+    data, at, end = _with_a_reaction()
+    store = _store(tmp_path, data)
+    store.meta["operating"] = ["valve"]
+    assert not rank(store, at, end).explained
+    store.meta["operating"] = []
+    monkeypatch.setattr("src.chronoscope.pilot.ranking.ROWS_PER_TERM", 10_000)
+    assert not rank(store, at, end).explained
+
+
+def test_what_comes_after_the_event_does_not_change_the_explaining(tmp_path):
+    data, at, end = _with_a_reaction()
+    full = rank(_store(tmp_path / "a", data), at, end)
+    cut = rank(_store(tmp_path / "b", {c: s[:end] for c, s in data.items()}), at, end)
+    assert {x.channel: x.rest for x in full.ranked} == {x.channel: x.rest for x in cut.ranked}
+
+
+def test_where_nothing_stands_out_nothing_is_explained(tmp_path):
+    data, at, _ = _with_a_reaction()
+    quiet = at - pd.Timedelta("2D")
+    store = _store(tmp_path, data)
+    got = rank(store, quiet, quiet + pd.Timedelta("9min"))
+    assert max(x.short for x in got.ranked) < 1.3 and not got.explained

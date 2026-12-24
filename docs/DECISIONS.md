@@ -6,7 +6,7 @@ Format: most recent decisions at the top.
 
 ---
 
-## DEC-058: Names from the data are text everywhere, and what stays open is written down
+## DEC-059: Names from the data are text everywhere, and what stays open is written down
 
 **Date:** 2026-12-24
 **Status:** Accepted (merged, PR #116)
@@ -24,7 +24,7 @@ content policy under which nothing can run. Evidence packages, the only request 
 
 ---
 
-## DEC-057: One command for a first try, and dates that countries read differently are refused
+## DEC-058: One command for a first try, and dates that countries read differently are refused
 
 **Date:** 2026-12-24
 **Status:** Accepted (merged, PR #115)
@@ -37,6 +37,30 @@ content policy under which nothing can run. Evidence packages, the only request 
 **Rejected:**
 - *Guess and warn:* a warning is easy to miss, and the wrong result looks like a real one.
 - *A setup wizard with questions:* it cannot be repeated or checked by a colleague. The mapping file can.
+## DEC-057: Short events are ordered by what the other channels do not explain
+
+**Date:** 2026-12-24
+**Status:** Accepted
+
+**Decision:** for events of at most 2 hours, `pilot rank` predicts every channel from the other channels now and from all channels 1, 5 and 30 samples earlier, learned on the normal past. The finer score (DEC-046, DEC-052) then runs on what is left over,
+and the order goes by that. A channel that is unusual alone and clearly less so after this gets the note "perhaps only a reaction". One that is unusual before or after is marked unusual. Both scores are in the evidence package (`score`, `score_alone`).
+
+**Why:** in a controlled machine everything reacts to a trouble and can hide the part that failed (EXP-058). On 198 troubles of real drones the system that failed was among the first three for 64% instead of 52% (EXP-059), and nothing was lost on a test
+plant and on computer faults. On 60 sensor failures of a simulated drone it was 80% instead of 25% (EXP-060).
+
+**The old order stays:**
+- where no channel reaches 1.3 by itself, because then there is nothing to explain. Without this rule GPS troubles got worse; with it they are level, 80% of 40, all on used data, and 10 of 10 in a simulator (EXP-060);
+- for early answers in live mode, which were tested with it (DEC-048);
+- when load channels are named (`channels.operating`, DEC-049);
+- with more than 400 channels and states, or fewer than five normal samples for every number to learn.
+
+**Rejected:**
+- *Predict from the past alone:* 54%, hardly better than before.
+- *Leave out channels that measure the same thing:* no real gain on GPS, and a loss on mechanical troubles.
+- *Average the old and the new order:* 51% on the practice days, no better than the old one.
+- *Name the part that moves first:* no gain in practice, as in EXP-010.
+
+**Limits:** on real drones the gain was in mechanical and electrical troubles; the other kinds are about level. A short event on two weeks of 86 channels, a value every second, took 22 seconds instead of 12 on four processor cores.
 
 ---
 

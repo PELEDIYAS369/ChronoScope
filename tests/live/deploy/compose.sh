@@ -24,13 +24,14 @@ until_ok sh -c "[ \"\$(docker inspect -f '{{.State.StartedAt}}' \$(docker compos
 until_ok page; echo "started again after its process ended"
 
 docker compose run --rm -T backup
-before=$(docker compose exec -T watch chronoscope pilot check --store /data/store | head -1)
+# sed reads to the end; after head -1 closes the pipe, docker compose exec can end with 255
+before=$(docker compose exec -T watch chronoscope pilot check --store /data/store | sed -n 1p)
 docker compose stop -t 30
 mv "$w/data/store" "$w/lost"
 docker compose run --rm -T --no-deps -v "$w/backups:/backups:ro" watch pilot restore "/backups/$(ls "$w/backups")" --store /data/store
 docker compose up -d
 until_ok page
-[ "$(docker compose exec -T watch chronoscope pilot check --store /data/store | head -1)" = "$before" ]
+[ "$(docker compose exec -T watch chronoscope pilot check --store /data/store | sed -n 1p)" = "$before" ]
 echo "restored and running: $before"
 
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=localhost -addext subjectAltName=DNS:localhost \

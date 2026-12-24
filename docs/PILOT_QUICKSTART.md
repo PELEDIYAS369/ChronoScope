@@ -186,6 +186,10 @@ Trouble that comes back for minutes and is gone in between is not covered: on 31
 sample by sample, so give `--end` if you know it. Times that are 5 to 15 minutes too wide did little harm in our practice data; a start that is a few
 minutes too late did more. Check the first three channels: the very first is often next to the cause, not the cause itself (EXP-041, EXP-042).
 
+What the other channels explain is taken out of these scores, so that a part that only reacts does not come before the one that failed. A channel that is unusual only because the others are gets the note "perhaps only a reaction". Take it as a hint: on
+real drones it was wrong for 5 of 27 (EXP-059). "Not unusual by itself, but it does not fit the other channels" can mean the healthy twin of a broken sensor. Sensors that measure the same thing explain each other, so if all of them fail
+together, look at them as a group.
+
 **A machine whose load changes:** every reading moves with the load, and that hides a small or slow fault. Name the channels that say what the machine was asked to do, at most six:
 `operating: [engine_speed, load]` under `channels:`, then run `pilot ingest` again. For events of at most 2 hours ChronoScope then takes out what follows them, and also looks for a slow shift since the half hour before.
 On a real ship engine the faulty part was among the first three channels in 13 of 13 runs, against 6 without the setting (EXP-047). Name only what is commanded or set, not a reading that a fault could change:
@@ -534,7 +538,7 @@ chronoscope pilot listen --store mysat_store
 ```
 
 **Quickest look:** `python -m src.chronoscope.cli pilot demo` (from the repository folder) replays the invented
-example satellite live, with a two-minute fault after about a minute, runs `pilot watch` and `pilot listen`,
+example satellite live, with a one-minute fault after 15 seconds, runs `pilot watch` and `pilot listen`,
 and opens the web page already signed in. Watch a channel turn red and the report appear; click a channel
 for its chart.
 

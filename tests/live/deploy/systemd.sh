@@ -27,14 +27,14 @@ until_ok sh -c '[ "$(systemctl show -p NRestarts --value chronoscope-watch@demos
 until_ok page; echo "started again after a kill"
 
 sudo systemctl start chronoscope-backup@demosat
-before=$(cs check --store $s | head -1)
+before=$(cs check --store $s | sed -n 1p)
 sudo systemctl stop chronoscope-watch@demosat chronoscope-listen@demosat
 if cs status --store $s; then echo "status should say stopped"; exit 1; fi
 sudo mv $s $s.lost
 cs restore "$(sudo sh -c 'ls /var/backups/chronoscope/*.zip')" --store $s
 sudo systemctl start chronoscope-watch@demosat chronoscope-listen@demosat
 until_ok page
-[ "$(cs check --store $s | head -1)" = "$before" ]
+[ "$(cs check --store $s | sed -n 1p)" = "$before" ]
 echo "restored and running: $before"
 
 t=/etc/chronoscope/tls; sudo install -d -m 750 -o root -g chronoscope $t
