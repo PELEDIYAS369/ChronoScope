@@ -11,6 +11,44 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-065: A sensor is in trouble for hours or days. Does the ranking name it?
+
+**Date:** 2026-12-26
+**Status:** PLANNED. Plan and code are pushed before any reading is scored; run once.
+
+**Why:** on troubles noted for longer than two hours EXP-064 had the right sensor among the first three for 35% only, against 82% for shorter ones.
+
+**What was found first:** that 35% was not what `pilot rank` does. EXP-063 and EXP-064 scored the first two hours of a long trouble with the order for short events. `pilot rank` orders events longer than two hours by the method of EXP-012, over the first 24 hours. Measured
+on the same river and lakes, with the whole length of the trouble known, that order has the right sensor among the first three for 54% (232 river troubles) and 48% (23 lake notes). Why it misses the rest: it asks only for one large jump or one new extreme. A dirty
+sensor shows neither: it becomes restless, or its level moves away from the others, and it does so for days.
+
+**The repair (`spacecraft/long_troubles.py`):** a sum of four rarities, each compared with the channel's own past: the order in use (first day), the order for short events on the first two hours, how much the channel moves from sample to sample over the whole trouble, and how
+far its mean has moved from an equally long stretch just before, after everything is taken out that the other channels show at the same moment.
+
+**Practice, on data used before,** first three, about 200 combinations of nine parts looked at, so these numbers are optimistic:
+
+| | Cases | Order now | With the repair | First two hours only | Largest z | z of the mean | BARO |
+|---|---|---|---|---|---|---|---|
+| River (EXP-063), all years, longer than two hours | 232 | 54% | 66% | 57% | 35% | 27% | 45% |
+| Lakes (EXP-064), at most three sensors, longer than two hours | 23 | 48% | 70% | 52% | 52% | 39% | 35% |
+
+ESA Mission 1, all 68 anomalies longer than two hours (both halves, used before): 64 with the repair, 63 with the order now. Nothing is lost there. EXP-051 to EXP-053 (wind farms, all failed) were not run again: their data give 10-minute averages.
+
+**Data: Cache la Poudre River, Colorado** (CSU ROSS High-Frequency Water Quality Sensor Dataset, doi 10.4211/hs.63ede02dd7da44a5a3040fd9ad14ab15, CC BY 4.0). Depth, temperature, conductivity, oxygen, pH, ORP, turbidity, chlorophyll and dissolved organic matter, a value
+every 15 minutes, as the sensors sent it (`value_raw`). Technicians looked at every value by hand and wrote down what was wrong with it. The test is on 2019 to 2022, 5 to 7 stations, 50 sensors. 2024 and 2025 (16 stations) stay unopened for the next test.
+
+**The troubles:** every mark longer than two hours that says drift, malfunction, fouling, wiper, wrong calibration, oxygen noise or air pressure fault and is not "pass". Marks less than six hours apart are one trouble, and a day without a mark must come before. Not used: marks
+that concern the whole instrument (buried, out of the water, frozen, not in use) and marks that say only that something looks odd (suspect data, slope violation). The past is the last 120, 60 or 30 days, the longest in which the sensor sent at least 80%. Of a trouble longer than two weeks the first
+two weeks are looked at. Other sensors under a mark at the time are left out.
+
+**Read so far:** the marks and which values are there. 549 troubles can be used, on 46 sensors in 101 weeks, half of them longer than 5.75 hours and a tenth longer than 57 hours, about 25 sensors at a time.
+
+**Question 1, does it name the sensor? Pass (both):** among the first three for at least half; and more often than with every simple method (z of the mean, largest z, BARO), with 95% intervals above zero (whole weeks drawn).
+
+**Question 2, is the repair better? Pass:** more often than with the order now, with a 95% interval above zero.
+
+**Also reported, without a mark:** by length, by kind of sensor, values that must not be used against values to be used with care, and only the first trouble of each sensor and year, since the same sensor can fail again for the same reason.
+
 ## EXP-064: Real sensors fail in three lakes. Does the ranking name the right one?
 
 **Date:** 2026-12-26
