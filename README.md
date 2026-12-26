@@ -345,6 +345,7 @@ yourself: `docs/CHECK_IT_YOURSELF.md`.
 | BASiC ([zenodo.org/records/8195068](https://zenodo.org/records/8195068), CC BY 4.0) | 70 flights of ArduCopter in its simulator, with failures of six sensors | ✅ EXP-060 |
 | EIRSAT-1 telemetry ([zenodo.org/records/15256385](https://zenodo.org/records/15256385), CC BY 4.0) | Housekeeping of a real CubeSat, about 200 channels: ground tests with staged and real faults, and four months in orbit | ✅ EXP-049 |
 | NOAA GOES-18 and GOES-19 ([services.swpc.noaa.gov/json/goes](https://services.swpc.noaa.gov/json/goes/), public) | 114 live channels of two weather satellites: X-rays, extreme ultraviolet, magnetic field, particles | ✅ EXP-048, first part; `scripts/goes_feed.py` |
+| NOAA real-time solar wind ([services.swpc.noaa.gov/json/rtsw](https://services.swpc.noaa.gov/json/rtsw/), public) | The same solar wind measured by SOLAR1, ACE and IMAP, 21 channels, one value a minute | 🟡 Being recorded; EXP-061 is judged in January 2027 |
 | NASA ISS Live (public feed) | About 300 live International Space Station channels, recorded around the clock; no anomaly labels | 🟡 Recorder in place ([DEC-037](docs/DECISIONS.md), [notes](docs/ISS_LIVE_DATA.md)); no data yet: the feed has sent nothing since recording began (EXP-028). An older 11-day recording by others (August 2025) reads in the pilot kit (EXP-030) |
 
 ### Citing the spacecraft datasets

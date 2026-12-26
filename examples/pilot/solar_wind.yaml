@@ -1,0 +1,16 @@
+# The solar wind near the L1 point, measured by three spacecraft at once (SOLAR1, ACE and IMAP): 21 channels, one value a minute.
+# From the repository's folder, at least once a day because NOAA keeps only the last 24 hours:
+#   python scripts/solar_wind_feed.py save --days solar_wind_days
+# Then:
+#   python scripts/solar_wind_feed.py feed --days solar_wind_days --out examples/pilot/solar_wind/feed.csv
+#   chronoscope pilot ingest --store solar_wind_store --config examples/pilot/solar_wind.yaml
+name: Solar wind, three spacecraft (NOAA)
+source:
+  type: csv
+  path: solar_wind/feed.csv       # next to this file; written by scripts/solar_wind_feed.py
+  layout: long
+  time_column: time_utc
+  channel_column: channel
+  value_column: value
+channels:
+  include: ["*"]

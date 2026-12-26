@@ -51,3 +51,4 @@ chronoscope_demo_report.*
 /deploy/docker/config/
 /deploy/docker/data/
 /deploy/docker/backups/
+examples/pilot/solar_wind/
