@@ -1,5 +1,5 @@
 """
-EXP-068: can ``pilot rank`` say when its answer can be trusted? Every answer gets a label: sure, likely or not sure.
+EXP-070: can ``pilot rank`` say when its answer can be trusted? Every answer gets a label: sure, likely or not sure.
 
     python -m src.chronoscope.spacecraft.sure_answers --root gamut --count            # how many troubles can be used; no reading is judged
     python -m src.chronoscope.spacecraft.sure_answers --root gamut --json out.json    # run once
@@ -262,7 +262,7 @@ def count(root: Path) -> dict:
 
 
 def main(argv: list[str] | None = None) -> None:
-    p = argparse.ArgumentParser(description="EXP-068: is a sure answer right?")
+    p = argparse.ArgumentParser(description="EXP-070: is a sure answer right?")
     p.add_argument("--root", type=Path)
     p.add_argument("--count", action="store_true")
     p.add_argument("--json", type=Path)

@@ -11,7 +11,7 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
-## EXP-068: Can ChronoScope say when its answer can be trusted?
+## EXP-070: Can ChronoScope say when its answer can be trusted?
 
 **Date:** 2026-12-26
 **Status:** FAIL on both questions. Run once.
@@ -79,7 +79,7 @@ the longest in which the sensor sent at least 80%. Of a trouble longer than two 
 Of all alerts 18% are right. When the ranking at that moment has the alerting sensor in front with the label "sure", 17 of 30 are right; sure or likely, 56 of 92. Of 240 rules with other limits only two reached 90% on at least 20 alerts, with 22 and 23 of them, nearly all at one river. The best rule with at least 60 alerts had 67%. So no new data were spent on a test.
 Storms and floods move natural sensors beyond everything seen before, and that is not a failure.
 
-**How it was run:** the first start, with four workers, was stopped by the computer after two minutes because the memory was full, before it gave any number. It was started again with two workers and the same code.
+**How it was run:** the plan was pushed as EXP-068 and renumbered afterwards, since that number was taken by other work. The first start, with four workers, was stopped by the computer after two minutes because the memory was full, before it gave any number. It was started again with two workers and the same code.
 
 **To beat next:** 77% right among 6% of the answers, or 68% among a third, at another place. These data are now used up.
 
