@@ -11,6 +11,59 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-061: Three spacecraft measure the same solar wind. Which one is wrong?
+
+**Date:** 2026-12-26
+**Status:** RUNNING, judged once after 2027-01-01 06:00 UTC. Plan and code were pushed on 2026-12-26, before any of the test days happened.
+
+**Why:** the best results so far come from recordings of machines. This is a live source, about 5 minutes old, and the first in which the same thing is measured three times, so a wrong channel can be told from a real change: a real change
+reaches all three.
+
+**Data:** NOAA's real-time solar wind (services.swpc.noaa.gov/json/rtsw, public): SOLAR1, ACE and IMAP, seven quantities each (magnetic field and its three parts, speed, density, temperature), 21 channels, one value a minute. NOAA keeps the last 24
+hours only. `scripts/solar_wind_feed.py` saves them to the branch `solar-wind-data`, by itself every few hours (`.github/workflows/solar-wind.yml`). Recorded without a longer hole from 2026-12-25 04:46 UTC, and one earlier day.
+
+**Test days:** 2026-12-29 06:00 to 2027-01-01 06:00 UTC, so that every event has at least four days before it, which is what `pilot rank` asks for. If all three spacecraft send at fewer than 40 of the drawn moments, the end moves by whole days until there are 40.
+
+**Part A, faults put into the new data (decides).** One channel is broken for 30 minutes: shifted, drifting away, stuck at its last value, or noisy, 5 times the usual distance between the spacecraft. 3 spacecraft, 7 quantities, 4 kinds, four times each: 336 faults at
+random moments at which all three send. Everything else in the data stays as NOAA sent it. Scored as `pilot rank` does it, with the data up to the end of the 30 minutes.
+
+**Part B, real disagreements (counted, no pass mark).** One spacecraft's middle value over 30 minutes is at least 5 usual distances away, and at least 3 times as far as the other two are from each other. Nobody knows here who is right, only who is alone.
+
+**Compared with:** the order used up to version 0.2.0, z of the mean, largest z, and the vote: how far each spacecraft is from the mean of the other two, in its own usual distances. The vote is made for this one question and is told which channels measure the
+same thing. ChronoScope is not told. Chance: 1 of 3 for the spacecraft, 14% for the channel among the first three. Side count: the new order without the repair of EXP-060.
+
+**Question 1, does it carry over to this source? Pass (both):**
+1. the broken channel is among the first three for at least 64%, the best result on real machines so far (EXP-059);
+2. the first channel belongs to the broken spacecraft more often than with either z-score, with 95% intervals above zero (whole 6-hour blocks drawn).
+
+**Question 2, is it better than the rule made for this? Pass:** the first channel belongs to the broken spacecraft more often than with the vote, with a 95% interval above zero.
+
+**Practice, on 23 and 25 December (2 days, at most 2 days of past), faults of size 5:**
+
+| | ChronoScope | Up to 0.2.0 | z of the mean | Largest z | Vote |
+|---|---|---|---|---|---|
+| 25 December, a quiet day: right spacecraft first | 60% | 61% | 36% | 53% | 60% |
+| Broken channel among the first three | 58% | 60% | 24% | 37% | 60% |
+| 23 December, a stormy day: right spacecraft first | 51% | 45% | 38% | 47% | 40% |
+| Broken channel among the first three | 40% | 40% | 20% | 31% | 37% |
+
+By kind on the quiet day, right spacecraft first, ChronoScope and the vote: noise 98% and 42%, shift 68% and 88%, drift 49% and 79%, stuck 25% and 33%. At size 10 ChronoScope has 71%, at size 2 46%.
+
+**Said in advance:**
+- On this practice both questions would have failed. More history should help, since a rare event needs many ordinary ones to compare with; how much is not known.
+- A value that is stuck for half an hour while the wind is steady cannot be seen by anybody.
+- The faults are staged. Staged faults are easier than real ones (EXP-058).
+- The three are not at the same place. ACE saw the wind of 23 December about 10 minutes after SOLAR1, and all 10 real disagreements of the practice days are ACE's. So a disagreement in part B can be the wind and not the instrument.
+- ACE's density hardly follows that of the other two (correlation 0.1). That is in the past as well, so it does not count as a fault.
+- IMAP is silent for about 6 hours a day, and none of the drawn moments lie there.
+- NOAA may correct values later. The last value seen counts.
+
+**What follows:** nothing in the product changes with this test. It says what the next improvement has to beat.
+
+**FREEZE RECORD, 2026-12-26:** `src/chronoscope/spacecraft/solar_wind.py`; the command is `python -m src.chronoscope.spacecraft.solar_wind --feed feed.csv --since 2026-12-29T06:00 --until 2027-01-01T06:00 --json exp061.json`.
+
+---
+
 ## EXP-060: No loss on GPS: the repaired order on six kinds of sensor failure
 
 **Date:** 2026-12-24
