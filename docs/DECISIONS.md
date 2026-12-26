@@ -6,6 +6,19 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-062: The score for a jump out of a calm spell is not used
+
+**Date:** 2026-12-26
+**Status:** Accepted
+
+**Decision:** `pilot rank` stays as it is after DEC-061. The score of EXP-064 (`out_of_calm`) stays in the code for the record of the test and is not called by the product.
+
+**Why:** in practice it lifted real river failures from 62% to 70%. On 50 new real failures in three lakes the gain was 2 points, with an interval from minus 6 to plus 11, and it was behind when a whole instrument failed. The mark, written down before, was a gain above zero.
+
+**What the same test showed:** the order in use has the right sensor among the first three for 64% of those failures, against 48% for the best simple method.
+
+---
+
 ## DEC-061: Short events also look for a channel that stands still
 
 **Date:** 2026-12-26

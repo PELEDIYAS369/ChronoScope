@@ -157,7 +157,7 @@ def stillness(v: np.ndarray, a: int, b: int, avoid: np.ndarray) -> np.ndarray:
 
 
 def out_of_calm(v: np.ndarray, a: int, b: int, avoid: np.ndarray) -> np.ndarray:
-    """EXP-064: the score per channel of moving away from its last value before the event, counted in its usual step of the CALM samples
+    """EXP-064 (not shown to be better, not in use): the score per channel of moving away from its last value before the event, counted in its usual step of the CALM samples
     before, compared with every earlier stretch as long as the event. A channel that had wild days in the past hides a jump that comes
     out of a calm spell from ``plant_score``."""
     n, blocks, out = b - a, a // (b - a), np.zeros(v.shape[1])

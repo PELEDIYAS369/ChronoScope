@@ -14,7 +14,8 @@ Format: most recent experiments at the top. Number them sequentially
 ## EXP-064: Real sensors fail in three lakes. Does the ranking name the right one?
 
 **Date:** 2026-12-26
-**Status:** PLAN. Method, code and pass marks are pushed before any reading from the lakes is looked at or scored. Run once.
+**Status:** COMPLETE: question 1 PASS, question 2 FAIL. The sensor that its keepers wrote down is among the first three for 66% of 50 real failures; chance is 7%, the best simple method 48%. The repair is not shown to be better: the order already in use has 64%.
+It is not used. Plan and code were pushed (11685f9) before any reading was scored; run once.
 
 **Why:** EXP-063's second question failed. On 201 real sensor failures the right sensor was among the first three for 57%, and BARO was better at single spikes (93% against 66%).
 
@@ -53,6 +54,28 @@ side. Sensors under any note at the time are left out. Batteries, clocks and wip
 **Question 1, does ChronoScope name the sensor? Pass (both):** the named sensor is among the first three for at least 64%, the best on troubles nobody staged (EXP-059); and more often than with every simple method (z of the mean, largest z, BARO), with 95% intervals above zero (whole weeks drawn).
 
 **Question 2, is the repair better? Pass:** more often than with the order now, with a 95% interval above zero. With 50 failures this needs a clear gain.
+
+**Result, about 58 sensors at a time:**
+
+| | With the repair | Order now | z of the mean | Largest z | BARO | Chance |
+|---|---|---|---|---|---|---|
+| First three, 50 failures | **66%** | **64%** | 36% | 48% | 26% | 7% |
+| First | 52% | 50% | 26% | 30% | 14% | 2% |
+| Noted for up to 2 hours (33) | 82% | 82% | 45% | 61% | 30% | 8% |
+| Noted for longer (17) | 35% | 29% | 18% | 24% | 18% | 6% |
+| Whole instrument (18, no mark) | 50% | 61% | 33% | 50% | 61% | 33% |
+
+- **Question 1, PASS:** 66% is above 64%. The lead over the largest z-score is 18 points (4 to 33), over the z-score of the mean 30 (14 to 46), over BARO 40 (24 to 56).
+- **Question 2, FAIL:** the lead over the order now is 2 points (minus 6 to plus 11). On whole instruments the repair is behind. The gain of the practice did not carry over: the practice river has many turbidity storms, and most of its gain came from them.
+
+**What it says about `pilot rank` as it is:** the order in use was a side count here, not the question. Its 64% (32 of 50) is the first good result on real sensor failures that people wrote down, after 57% in the river.
+
+**Short troubles and long ones:** a note of up to two hours is right for 82%. Of a longer note only the first two hours are looked at, and there it is 35%. Many of the long notes begin at midnight or describe fouling and spikes that come and go for days, so the first
+two hours may hold nothing unusual.
+
+**Limits:** 50 failures are few; one more or less is 2 points. The mark was passed by one failure. The lakes are near each other and run by one team.
+
+**To beat next:** 64% with the order now, above all on troubles that last for days (35%), and whole instruments (61%). The weather station log of the same team (about 50 notes) was read but its data were not opened.
 
 ## EXP-063: A real sensor fails by itself, often by standing still. Does the ranking name it?
 
