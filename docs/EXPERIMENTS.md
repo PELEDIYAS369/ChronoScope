@@ -14,7 +14,7 @@ Format: most recent experiments at the top. Number them sequentially
 ## EXP-068: Any input in one language. Are its chances kept?
 
 **Date:** 2026-12-26
-**Status:** PLAN. Written and pushed with the code before any test data was opened.
+**Status:** COMPLETE: test 1 PASS, test 2 FAIL (8 of 12 questions, 9 were needed), test 3 PASS, test 4 PASS. Plan and code were pushed (6104204) before the tests; each was run once. The chances are kept on average, but the most confident forecasts of what a machine does next were far too high.
 
 **Why:** the developer wants one plain-text language that any input is turned into (screenshots, photos, very large space images, videos, tables, machine logs), questions answered from it, and chances that are
 honest: of all things given 50%, about half should happen. `src/chronoscope/universal/` is a first version. A chance is worth something only if it is kept, so that is what is tested.
@@ -35,6 +35,29 @@ honest: of all things given 50%, about half should happen. `src/chronoscope/univ
 
 **Limits known before:** the pages are clean and rendered by one browser; photos of paper are harder. The catalogue is itself the work of a program, not the truth. Penmanshiel has the same make of turbine and the same owner as Kelmarsh; EXP-052 and EXP-053
 used its logs for another question.
+
+**Result:**
+
+| Test | Cases | Gap, or right | Needed | |
+|---|---|---|---|---|
+| 1, lines read in 16 screenshots | 1,231 | 3.0 points | at most 5 | PASS |
+| 2, questions the pages answer | 12 | 8 | at least 9 | **FAIL** |
+| 2, questions they do not answer, called "not known" | 8 | 8 | at least 7 | pass |
+| 3, bright objects in 55 million pixels | 2,826 | 1.1 points | at most 5 | PASS |
+| 3, catalogue objects found | 2,532 | 98.5% | at least 95% | pass |
+| 4, same problem back within 1, 7, 30 days | 2,078, 2,060, 1,980 | 9.1, 9.5, 7.8 points | at most 10 | PASS |
+| 4, lead over always giving the same share, 7 days (Brier) | 2,060 | 0.027 (0.010 to 0.047) | above 0 | pass |
+
+- **Words:** lines without one mistake: 88% on dark pages, 85% light, 80% large serif, 66% small and compressed.
+- **Questions:** three of the four misses were "not known" although the page said it: the question used other words, or its answer was spread over two lines. One answer was wrong: for "How do I create a virtual environment?" it gave the heading above the command.
+- **Sky:** a box moved to a wrong place holds a catalogue entry by accident in 11% of cases, so "right" is a little flattered.
+- **What happens next, where it was good:** when it said about 54% for 7 days, 53% came true (271 cases).
+- **Where it was not:** when it said 94% for 1 day, 34% came true (41 cases); when it said 74% for 7 days, 14% did (73 cases). A problem that kept coming back was fixed, and the forecast noticed too late.
+- **Against the plain share of the same problem:** better for 30 days (0.020, range 0.013 to 0.027), not certain for 7 days (0.005, -0.002 to 0.011), worse for 1 day (-0.006, -0.011 to -0.001).
+
+**Read before the test:** the text of the four pages, to write the questions; the first lines of the catalogue. The Hubble file was downloaded whole, but only its left half was used in practice.
+
+**To beat next:** 8 of 12 questions; and on another farm no class of forecasts with 40 cases or more that is off by more than 20 points.
 
 ## EXP-066: Sensor troubles of more than two days. Does it help to compare with the day before?
 
