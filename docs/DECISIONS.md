@@ -6,6 +6,25 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-063: Events longer than two hours are ordered by the whole event
+
+**Date:** 2026-12-26
+**Status:** Accepted with the merge of its pull request
+
+**Decision:** in events longer than two hours `pilot rank` orders the channels by a sum of four rarities: the 5-minute score of the first day (as before), the order for short events on the first two hours, how restless a channel is over the whole event, and how far it has
+moved away from the other channels. Up to two weeks are looked at, and 120 days before.
+
+**Why:** the 5-minute score looks for one jump or one new extreme on the first day. A dirty or drifting sensor often shows neither. On 549 real troubles in a river not used before the right sensor is among the first three for 52% instead of 45% (EXP-065). No loss on used data: 64 of 68 long
+anomalies of ESA Mission 1, 63 before.
+
+**What does not change:** what is called unusual (the 5-minute score, 3.29), the comparison with past events, early answers, and fleet reports, where no time of the fault is given.
+
+**What it does not do:** troubles of more than two days are right for 35% only. The report says so and suggests marking the last day as well.
+
+**Rejected:** the four parts one by one, and the sum without the last one, which was level in the river and behind in the lakes. About 200 combinations were looked at on used data.
+
+---
+
 ## DEC-062: The score for a jump out of a calm spell is not used
 
 **Date:** 2026-12-26

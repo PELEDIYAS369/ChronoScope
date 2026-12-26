@@ -14,6 +14,9 @@ Before 1.0, a new middle number (0.2 to 0.3) may change commands, settings or th
 - **A sensor that is stuck at one value is found far more often.** Short events now also count how unusual it is for a channel to stand still. On 175 freezes put into real river sensors the stuck one is among the first three for 75% instead of 17%. Such a channel gets the
   note "its value stands still for unusually long". Sensors that often rest gain nothing, and on 201 real sensor failures of all kinds the result is unchanged, 57%.
 
+- **In events longer than two hours the whole event counts, not only its first day.** On 549 real sensor troubles in a river the right sensor is among the first three for 52% instead of 45%. The score shown for such an event is now a sum of four and larger than before; what is
+  called unusual still goes by the 5-minute score (`score_5min` in the JSON file). Reports on long events can come out in another order, and take longer. Beyond two days the right sensor is among the first three for 35% only.
+
 ## 0.3.0 (2026-12-24)
 
 - **Short events are ordered by what the other channels do not explain.** A part that only reacts no longer comes before the one that failed so often: on 198 troubles of real drones the right system was among the first three for 64% instead of 52%, and on 60 sensor failures of a simulated drone for 80% instead of 25%.

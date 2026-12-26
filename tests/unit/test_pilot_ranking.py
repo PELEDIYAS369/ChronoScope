@@ -3,7 +3,7 @@ import pandas as pd
 import pytest
 
 from src.chronoscope.pilot.config import PilotError
-from src.chronoscope.pilot.ranking import check, rank
+from src.chronoscope.pilot.ranking import FLAG, check, rank
 from src.chronoscope.pilot.store import Store
 from src.chronoscope.spacecraft import root_channel as rc
 from src.chronoscope.spacecraft.esa_adb import ESAMission
@@ -152,12 +152,53 @@ def test_a_short_event_is_ordered_by_what_happened_between_its_start_and_end(tmp
     assert shown == sorted(shown, reverse=True)
 
 
-def test_an_event_of_more_than_two_hours_keeps_the_five_minute_order(tmp_path):
+def test_an_event_of_more_than_two_hours_is_ordered_by_the_whole_event(tmp_path):
     data, at, _ = _with_a_short_swing()
     store, long = _store(tmp_path, data), pd.Timedelta("121min")
     assert rank(store, at, at + pd.Timedelta("120min")).finer
     got = rank(store, at, at + long)
-    assert not got.finer and all(x.short is None and x.shown == x.score for x in got.ranked)
+    assert got.long and not got.finer and all(x.short is None and x.shown == x.whole >= x.score for x in got.ranked)
+    assert [x.whole for x in got.ranked] == sorted((x.whole for x in got.ranked), reverse=True)
+    assert all(x.flagged == (x.score >= FLAG) for x in got.ranked)
+    for plain in (rank(store, at, at + long, finer=False), rank(store, at, at + long, explain=False)):  # no time given, or an early answer
+        assert not plain.long and all(x.shown == x.score for x in plain.ranked)
+
+
+def _restless_after_a_day(n_days=30):
+    """Six channels that move together; from the second day of the event on, c3 trembles far inside its usual range."""
+    rng, i = np.random.default_rng(3), pd.date_range(AT - pd.Timedelta(days=n_days), AT + pd.Timedelta(days=4), freq="5min")
+    common = np.sin(np.arange(len(i)) * 2 * np.pi / 288) * 3
+    data = {f"c{k}": pd.Series(common + rng.normal(0, 0.1, len(i)), index=i) for k in range(6)}
+    late = data["c3"].index >= AT + pd.Timedelta(days=1.2)
+    data["c3"][late] += rng.normal(0, 0.8, late.sum())
+    return data
+
+
+def test_a_trouble_that_begins_after_the_first_day_is_found(tmp_path):
+    store, end = _store(tmp_path, _restless_after_a_day()), AT + pd.Timedelta(days=4)
+    got = rank(store, AT, end)
+    assert got.ranked[0].channel == "c3" and got.ranked[0].whole > got.ranked[0].score + 3
+    assert got.window[1] == AT + pd.Timedelta(days=1)  # the 5-minute score and the plots still go by the first day
+    first = {x.channel: x.score for x in got.ranked}
+    assert first == {x.channel: x.score for x in rank(store, AT, end, finer=False).ranked}
+    assert "looks at all of it" in got.warnings[0]
+
+
+def test_what_comes_after_a_long_event_does_not_change_its_order(tmp_path):
+    data, end = _restless_after_a_day(), AT + pd.Timedelta(days=2)
+    cut = {c: s[:end] for c, s in data.items()}
+    (tmp_path / "a").mkdir(), (tmp_path / "b").mkdir()
+    a, b = rank(_store(tmp_path / "a", data), AT, end), rank(_store(tmp_path / "b", cut), AT, end)
+    assert [(x.channel, x.whole) for x in a.ranked] == [(x.channel, x.whole) for x in b.ranked]
+
+
+def test_a_status_channel_and_a_silent_one_in_a_long_event(tmp_path):
+    data = _restless_after_a_day()
+    data["mode"] = pd.Series("on", index=data["c0"].index)
+    data["mode"][AT + pd.Timedelta(days=2):] = "safe"
+    data["c5"] = data["c5"][:AT + pd.Timedelta(hours=3)]
+    got = {x.channel: x for x in rank(_store(tmp_path, data), AT, AT + pd.Timedelta(days=4)).ranked}
+    assert got["mode"].whole > got["mode"].score and np.isfinite([x.whole for x in got.values()]).all()
 
 
 def test_a_known_event_does_not_make_the_next_one_look_normal(tmp_path):
@@ -181,7 +222,7 @@ def test_a_status_channel_and_one_without_samples_in_a_short_event(tmp_path):
     assert "never seen before: safe" in got["mode"].detail
 
 
-def test_a_long_event_says_that_only_its_first_day_was_looked_at(tmp_path):
+def test_a_long_event_says_what_was_looked_at(tmp_path):
     s = _store(tmp_path, _series())
     day = pd.Timedelta(days=1)
     assert not any("first 24 hours" in w for w in rank(s, AT - day, AT).warnings)

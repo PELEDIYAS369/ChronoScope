@@ -14,6 +14,8 @@ the comparison with past events is calibrated on it. With ``channels.operating``
 machine's load is taken out first, and a slow shift counts too (EXP-047). Without it, the order goes by what the other
 channels do not explain (EXP-059), so that a part that only reacts does not come before the one that failed.
 A channel that stands still for unusually long counts as well (EXP-063).
+
+Longer events are put in order by a sum of four scores that look at the whole event, not only its first day (EXP-065).
 """
 
 from __future__ import annotations
@@ -31,6 +33,7 @@ from src.chronoscope.pilot.steps import late_steps
 from src.chronoscope.pilot.store import Store
 from src.chronoscope.spacecraft import root_channel as rc
 from src.chronoscope.spacecraft.esa_adb import AnomalyEvent
+from src.chronoscope.spacecraft.long_troubles import restless, shifted, standard
 from src.chronoscope.spacecraft.operating import adjusted_score, left_over
 from src.chronoscope.spacecraft.seen_before import direction
 from src.chronoscope.spacecraft.short_faults import MAX_PAST as MAX_SAMPLES
@@ -43,6 +46,9 @@ TOO_SHORT = ("No score reaches the 3.29 flag level. The history is short for an 
              "before could reach it: this does not mean that nothing happened. The order is then the best hint there is.")
 FIRST_DAY = ("This event is longer than a day, and only its first 24 hours were looked at. If the trouble grew slowly, mark the last day instead: "
              "on real wind turbine failures that built up over days or weeks, the first day pointed at the failed part in 1 of 24, the last day in 10.")
+WHOLE_EVENT = ("This event is longer than a day. The order looks at all of it (up to two weeks), but what is called unusual, and the plots, go by the first 24 hours. "
+               "On real river sensor failures of more than two days the failed sensor was among the first three for 35% (EXP-065). If the trouble grew slowly, "
+               "mark its last day as well and compare.")
 GUARD = 24  # bins around a known event kept out of the reference, as in EXP-012
 MIN_WINDOWS = 100
 MAX_STATES = 50
@@ -55,6 +61,9 @@ SHORT = pd.Timedelta(hours=2)  # events up to this long are ordered by the finer
 MAX_CELLS = 60_000_000  # samples times series that the channels are explained from: about half a gigabyte
 MAX_SERIES = 400  # more channels and states than this are not explained by each other
 ROWS_PER_TERM = 5  # normal samples for every number that is learned
+LONG_STEP = rc.BIN  # an event longer than SHORT is looked at in steps of this, or of the fastest channel if that is slower
+LONG_PAST = 120 * DAY  # and compared with this much time before it
+LONG_MOST = 14 * DAY  # of a longer event only this much is looked at
 LATE = 3  # times a channel's usual step without a new sample at the end of an event: its data are late
 GAP = 10  # samples: nobody sent anything for this long
 
@@ -73,10 +82,13 @@ class ChannelResult:
     rest: float | None = None  # the finer score of what the other channels do not explain
     steady: float = 0.0  # the score of a steady difference to the channels that measure nearly the same (EXP-062)
     still: float = 0.0  # the score of standing still for unusually long (EXP-063)
+    whole: float | None = None  # the sum of four scores over the whole event; only in events longer than SHORT (EXP-065)
 
     @property
     def shown(self) -> float:
         """The score that the order goes by."""
+        if self.whole is not None:
+            return self.whole
         return max(self.steady, self.still, next(x for x in (self.rest, self.short, self.score) if x is not None))
 
     @property
@@ -92,7 +104,9 @@ class ChannelResult:
 
     @property
     def flagged(self) -> bool:
-        """Unusual alone, or once the other channels are taken out."""
+        """Unusual alone, or once the other channels are taken out. In a longer event the 5-minute score decides: only for that the level is known."""
+        if self.whole is not None:
+            return self.score >= FLAG
         return self.shown >= FLAG or (self.short is not None and self.short >= FLAG)
 
 
@@ -120,6 +134,11 @@ class RankResult:
     def finer(self) -> bool:
         """Ordered by the finer score for short events."""
         return bool(self.ranked) and self.ranked[0].short is not None
+
+    @property
+    def long(self) -> bool:
+        """Ordered by the sum of four scores over the whole event."""
+        return bool(self.ranked) and self.ranked[0].whole is not None
 
     @property
     def explained(self) -> bool:
@@ -190,17 +209,18 @@ def _short_score(series: list[pd.Series], start: pd.Timestamp, end: pd.Timestamp
     return best, "" if kind == "status" else text  # a status channel's states say more than its 0/1 series
 
 
-def _side_by_side(series: dict[str, list[pd.Series]], start: pd.Timestamp, end: pd.Timestamp, known: list) -> tuple | None:
+def _side_by_side(series: dict[str, list[pd.Series]], start: pd.Timestamp, end: pd.Timestamp, known: list, least: pd.Timedelta | None = None, most: pd.Timedelta | None = None) -> tuple | None:
     """All channels at the same times, for ``_explained_by``: (values, first sample of the event, samples that are not normal,
-    where the data come back after a gap, channels whose data stop before the end of the event, channels with a hole in the event). None where there is too little to learn from."""
+    where the data come back after a gap, channels whose data stop before the end of the event, channels with a hole in the event). None where there is too little to learn from.
+    ``least``: the smallest step between two times. ``most``: how far back to go."""
     columns = [(c, q) for c, qs in series.items() for q in qs]
     steps = [np.median(np.diff(q.index[-10_000:].asi8)) for _, q in columns if len(q) > max(LAGS)]
     if len(columns) < 2 or len(columns) > MAX_SERIES or not steps or min(steps) <= 0:
         return None
     unit = columns[0][1].index.unit
-    step = pd.Timedelta(int(min(steps)), unit)
+    step = max(pd.Timedelta(int(min(steps)), unit), least or pd.Timedelta(0))
     # every sample of the fastest channel, counted from the start of the event; the others keep their last value
-    before = min(int((start - min(q.index[0] for _, q in columns)) / step), MAX_SAMPLES, MAX_CELLS // len(columns))
+    before = min(int((start - min(q.index[0] for _, q in columns)) / step), MAX_SAMPLES, MAX_CELLS // len(columns), int(most / step) if most else MAX_SAMPLES)
     at = pd.DatetimeIndex(start + step * np.arange(-before, int((end - start) / step) + 1)).as_unit(unit)
     b = len(at)
     v, last = np.empty((b, len(columns)), dtype=np.float32), np.full(b, np.iinfo(np.int64).min)
@@ -259,6 +279,38 @@ def _not_explained(series: dict[str, list[pd.Series]], start: pd.Timestamp, end:
     return _explained_by(_rest, series, start, end, _side_by_side(series, start, end, known))
 
 
+def _best(series: dict[str, list[pd.Series]], values: np.ndarray) -> dict[str, float]:
+    """The largest value per channel; a status channel has one for every state."""
+    out: dict[str, float] = {}
+    for c, x in zip([c for c, qs in series.items() for _ in qs], values):
+        out[c] = max(out.get(c, 0.0), float(x))
+    return out
+
+
+def _first_hours(series: dict[str, list[pd.Series]], kinds: dict[str, str], start: pd.Timestamp, known: list) -> dict[str, float]:
+    """The score that short events are ordered by, for the first two hours of a longer one."""
+    end = start + SHORT
+    with ThreadPoolExecutor(min(4, os.cpu_count() or 1)) as pool:
+        alone = dict(zip(series, pool.map(lambda c: _short_score(series[c], start, end, known, kinds[c], {})[0], series)))
+    grid = _side_by_side(series, start, end, known)
+    rest = _explained_by(_rest, series, start, end, grid) if max(alone.values()) >= STANDS_OUT else {}
+    steady, still = _explained_by(_steady, series, start, end, grid), _explained_by(_still, series, start, end, grid)
+    return {c: max(steady.get(c, 0.0), still.get(c, 0.0), rest.get(c, alone[c])) for c in series}
+
+
+def _whole_event(series: dict[str, list[pd.Series]], kinds: dict[str, str], start: pd.Timestamp, end: pd.Timestamp, known: list) -> dict[str, float]:
+    """EXP-065, what comes on top of the 5-minute score in an event longer than SHORT: the score of the first two hours, how restless the
+    channel is over the whole event, and how far it has moved from the other channels. Empty where there is too little to learn from."""
+    grid = _side_by_side(series, start, end, known, LONG_STEP, LONG_PAST)
+    if grid is None:
+        return {}
+    v, before, busy = grid[:3]
+    z = standard(v.astype(float), before)
+    hours = _first_hours(series, kinds, start, known)
+    over = [_best(series, f(z, before, busy)) for f in (restless, shifted)]
+    return {c: hours[c] + sum(x[c] for x in over) for c in series}
+
+
 def rank(store: Store, start, end=None, *, baseline_days: float | None = None, compare: bool = True,
          finer: bool = True, explain: bool = True) -> RankResult:
     """``compare``: also score the known events that ended before ``start``, for pilot/seen.py.
@@ -269,10 +321,12 @@ def rank(store: Store, start, end=None, *, baseline_days: float | None = None, c
     if end < start:
         raise PilotError("the end of the anomaly is before its start")
     a, b = rc.event_window(AnomalyEvent("pilot", "Anomaly", (), start, end))
+    long = finer and explain and end - start > SHORT
+    last = max(b, min(end, start + LONG_MOST)) if long else b
     loaded, firsts = {}, []
     for c in store.channels:
-        kind, s = store.load(c, end=b)
-        if len(s):
+        kind, s = store.load(c, end=last)
+        if len(s.loc[:b]):
             firsts.append(s.index[0])
             loaded[c] = (kind, s)
     if not loaded:
@@ -296,8 +350,6 @@ def rank(store: Store, start, end=None, *, baseline_days: float | None = None, c
     starts = {w: rc.null_starts(nominal, w, warmup)}
 
     res = RankResult(start, end, (a, b), (t0, a))
-    if end - start > rc.CAP:
-        res.warnings.append(FIRST_DAY)
     spans = []  # first and last bin and window end of every past event
     if compare:
         for x, y in sorted({(utc(x), utc(y)) for x, y in store.meta["known_events"]})[-MAX_PAST:]:
@@ -323,12 +375,12 @@ def rank(store: Store, start, end=None, *, baseline_days: float | None = None, c
         else:
             res.warnings.append(f"channels.operating names {c}, which has no numbers here, so it was not allowed for.")
     res.operating = list(condition)
-    found, used = [], {}
+    found, used, longer = [], {}, {}
     for c, (kind, full) in loaded.items():
         if c in condition:
             res.skipped[c] = "operating condition (channels.operating), not ranked"
             continue
-        s = full.loc[t0:]
+        s = full.loc[t0:b]
         x = s.loc[a:b]
         if x.empty:
             res.skipped[c] = "no data in the window"
@@ -373,6 +425,8 @@ def rank(store: Store, start, end=None, *, baseline_days: float | None = None, c
         res.past_scores[c] = before
         seen = np.unique(((s.loc[:a - pd.Timedelta(1)].index - t0) // rc.BIN).to_numpy())
         used[c] = series
+        if long:
+            longer[c] = indicators(full.loc[t0:]) if kind == "status" and full.loc[t0:].nunique() <= MAX_STATES else [full.loc[t0:]] if kind != "status" else series
         found.append(ChannelResult(c, kind, float(best), len(seen) / n_dev, onset, _describe(kind, full, a, b), late, up))
     if not found:
         raise PilotError(f"no channel has both data between {a} and {b} UTC and history before it")
@@ -396,6 +450,12 @@ def rank(store: Store, start, end=None, *, baseline_days: float | None = None, c
         if f.still >= FLAG:
             note = "; ".join(x for x in (note, "its value stands still for unusually long") if x)
         f.detail = "; ".join(x for x in (f.detail, note) if x)
+    if long and (whole := _whole_event(longer, {f.channel: f.kind for f in found}, start, last, known)):
+        for f in found:
+            f.whole = f.score + whole[f.channel]
+        res.ranked.sort(key=lambda f: -f.shown)
+    if end - start > rc.CAP:
+        res.warnings.append(WHOLE_EVENT if res.long else FIRST_DAY)
     if finer:
         res.ranked.sort(key=lambda f: -f.shown)  # equal ones stay in the order of the 5-minute score
         res.steps = late_steps({c: s.loc[t0:] for c, (_, s) in loaded.items() if c not in res.skipped}, start, end, known)

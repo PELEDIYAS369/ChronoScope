@@ -212,8 +212,11 @@ def _rows(r: RankResult) -> list[list[str]]:
 def _context(r: RankResult) -> list[str]:
     return [f"Anomaly: {_t(r.start)} to {_t(r.end)} UTC. Window examined: {_t(r.window[0])} to {_t(r.window[1])} UTC.",
             f"Compared with each channel's own history, {_t(r.reference[0])} to {_t(r.reference[1])} UTC.",
+            f"Marked unusual: channels whose 5-minute score over the first day is {FLAG} or more. {len(r.ranked)} channels ranked, {len(r.skipped)} not." if r.long else
             f"Scores of {FLAG} or more{', before or after the other channels are taken out,' if r.explained else ''} are marked unusual. {len(r.ranked)} channels ranked, {len(r.skipped)} not.",
             *(["An event of at most 2 hours: channels are ordered by every sample between its start and end."] if r.finer else []),
+            *(["An event of more than 2 hours: the order goes by the sum of four scores: jumps and new extremes on the first day, the first two hours sample by sample, how "
+               "restless a channel is over the whole event, and how far it has moved away from the other channels."] if r.long else []),
             *(["What the other channels explain was taken out of the scores, so that a part that only reacts does not come before the one that failed."]
               if r.explained else []),
             *([f"What follows {', '.join(r.operating)} was taken out of the numbers first; those channels are not ranked themselves."]
