@@ -9,6 +9,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from src.chronoscope.pilot.config import PilotError
 from src.chronoscope.universal import language
 from src.chronoscope.universal.ask import ask
 from src.chronoscope.universal.convert import convert
@@ -33,7 +34,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{len(got)} statements from {len(args.files)} files in {args.out}")
         else:
             print(ask(language.loads(args.record.read_text(encoding="utf-8")), args.question))
-    except (OSError, ValueError, RuntimeError) as e:
+    except (OSError, ValueError, RuntimeError, PilotError) as e:
         print(e, file=sys.stderr)
         return 1
     return 0

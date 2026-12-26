@@ -10,10 +10,12 @@ One statement per line: a word, the source it is about, what was found, then det
     column temps "oil temperature" kind=number count=8760 min=11.2 max=84.1 mean=51.3
     event K01 "Pitch run-away" role=problem from=2018-01-03T02:23:56Z to=2018-01-03T02:50:55Z
     watched K01 "" from=2018-01-01T00:00:00Z to=2019-01-01T00:00:00Z
+    affected DemoSat "batt_voltage" from=2026-01-24T06:00:00Z place=1 score=9.80 unusual=yes
 
 ``sure`` is the chance that the statement is right, always above 0 and below 1. A statement without it was copied, not estimated.
 ``at`` is a place in a picture: left, top, width, height in pixels. ``second`` is a time in a video. ``from`` and ``to`` are times in UTC.
-``watched`` says that somebody looked in that time, so that no event written down means no event. What is not written is not known.
+``watched`` says that somebody looked in that time, so that no event written down means no event. ``affected`` is a channel of the
+problem that began at that time, in the order in which to check them. What is not written is not known.
 """
 
 from __future__ import annotations
@@ -26,11 +28,11 @@ from dataclasses import dataclass, field
 import pandas as pd
 
 HEADER = "universal-record 1"
-WORDS = ("source", "text", "object", "scene", "column", "event", "watched", "cause")
+WORDS = ("source", "text", "object", "scene", "column", "event", "watched", "cause", "affected")
 ROLES = ("problem", "work", "stop")
 _TOKEN = re.compile(r'\s*(?:([A-Za-z_][\w-]*)=)?("(?:[^"\\]|\\.)*"|[^\s"=]+)(?=\s|$)')
 _TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z")
-_NEEDS = {"event": ("role", "from"), "watched": ("from", "to"), "cause": ("from",), "object": ("at",), "scene": ("second",)}
+_NEEDS = {"event": ("role", "from"), "watched": ("from", "to"), "cause": ("from",), "affected": ("from", "place"), "object": ("at",), "scene": ("second",)}
 
 
 class RecordError(ValueError):

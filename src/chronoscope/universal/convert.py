@@ -6,7 +6,7 @@ import hashlib
 import re
 from pathlib import Path
 
-from src.chronoscope.universal import greenbyte, language, picture, table, video
+from src.chronoscope.universal import greenbyte, language, picture, space, table, video
 from src.chronoscope.universal.language import Statement
 
 PICTURES = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff")
@@ -27,6 +27,10 @@ def _hash(path: Path) -> str:
 
 def convert(path: Path, name: str | None = None, look_for: str | None = None) -> list[Statement]:
     """``look_for``: "objects" for a photo of the sky, "words" for a page. Without it, FITS files are searched for objects and other pictures for words."""
+    if path.is_dir():
+        if not (path / "labels.csv").exists():
+            raise ValueError(f"{path.name}: a folder can be read if it holds labels.csv and anomaly_types.csv of ESA's Anomalies Dataset")
+        return [Statement("source", path.name, path.name, {"type": "problem record", "sha256": _hash(path / "labels.csv")}), *space.esa(path)]
     kind = path.suffix.lower()
     name = name or re.sub(r"\W+", "_", path.stem)
     about = {"sha256": _hash(path), "bytes": str(path.stat().st_size)}
@@ -50,9 +54,13 @@ def convert(path: Path, name: str | None = None, look_for: str | None = None) ->
             log = kind == ".csv" and f.readline().startswith("# This file was exported by Greenbyte")
         got = greenbyte.read([path]) if log else table.read(name, path)
         about = {"type": "log" if log else "table", **about}
+    elif kind in (".yaml", ".yml"):
+        got, about = space.spacecraft(path), {"type": "spacecraft", **about}
+    elif kind == ".json":
+        got, about = space.weather(name, path), {"type": "space weather", **about}
     elif kind in TEXTS:
         about = {"type": "text", **about}
         got = [Statement("text", name, t.strip(), {"line": str(n)}) for n, t in enumerate(path.read_text(encoding="utf-8").splitlines(), 1) if t.strip()]
     else:
-        raise ValueError(f"{path.name}: this kind of file cannot be read yet; pictures, FITS, videos, CSV, Parquet and plain text can")
+        raise ValueError(f"{path.name}: this kind of file cannot be read yet; pictures, FITS, videos, CSV, Parquet, plain text, the pilot kit's mapping files and NOAA's Kp and flare files can")
     return [Statement("source", name, path.name, about), *got]

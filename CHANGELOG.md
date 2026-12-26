@@ -8,7 +8,7 @@ Before 1.0, a new middle number (0.2 to 0.3) may change commands, settings or th
 
 ## Not released yet
 
-- **Experimental: any input in one language.** Screenshots, sky images, videos, tables and wind turbine logs become one plain-text record that can be asked questions ([docs/ANY_INPUT.md](docs/ANY_INPUT.md)). It is apart from `pilot`, which does not change.
+- **Experimental: space data in one language.** Spacecraft hardware data, problem records, space weather, sky images, screenshots, videos and tables become one plain-text record that can be asked questions ([docs/ANY_INPUT.md](docs/ANY_INPUT.md)). It is apart from `pilot`, which does not change.
 
 ## 0.4.0 (2026-12-26)
 

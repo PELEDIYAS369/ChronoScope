@@ -79,14 +79,40 @@ def _events(record: Sequence[Statement], question: str, q: set[str]) -> Answer |
     events = [s for s in record if s.word == "event" and s.more["role"] == "problem"]
     if not events:
         return None
-    named = {s.source for s in events if s.source.lower() in tokens(question)}
+    asked = set(tokens(question))
+    named = {s.source for s in events if asked & (set(tokens(s.source.replace("_", " "))) - {"data"})}
+    names = {t for n in named for t in tokens(n.replace("_", " "))}
     kinds = {t: len(q & set(tokens(t))) / len(set(tokens(t))) for t in {s.text for s in events}}
     kind = max(sorted(kinds), key=kinds.get)
     kind = kind if kinds[kind] >= ENOUGH else None
+    if kind is None and "flare" in asked and any("flare" in t for t in kinds):
+        kind, events = "solar flare", [Statement(s.word, s.source, "solar flare", s.more) for s in events if "flare" in s.text]
+        if q & {"again", "back", "chance", "likely", "next", "future", "happen"}:
+            return Answer("Not known: ask about one class, for example \"solar flare class M\".", known=False)
     asks = {"again", "back", "return", "chance", "likely", "hold", "next", "outcome", "future", "happen", "why", "cause", "reason", "problem", "failure", "fault", "event",
-            "latest", "count", "number", "within", "day", "days"}
-    if kind is None and (named or q & asks) and (other := [t for t in _wanted(question) if t not in asks and t not in {n.lower() for n in named}]):
+            "latest", "count", "number", "within", "day", "days", "affected", "channel", "check", "first", "fix", "fixed", "repair", "solution", "strongest", "max"}
+    if kind is None and (named or q & asks) and (other := [t for t in _wanted(question) if t not in asks and t not in names]):
         return Answer(f"Not known: no problem in the record is called that ({' '.join(other)}).", known=False) if named else None
+    if q & {"why", "cause", "reason"}:
+        causes = [s for s in record if s.word == "cause" and (not named or s.source in named)]
+        if kind:
+            begun = {(s.source, s.start) for s in events if s.text == kind}
+            causes = [s for s in causes if (s.source, s.start) in begun]
+        if not causes:
+            return Answer("Not known: nobody wrote down a cause. The record says what happened, not why.", known=False)
+        return Answer("Written down as cause: " + "; ".join(f"{t} ({n} time{'s' * (n > 1)})" for t, n in Counter(s.text for s in causes).most_common(3)), because=causes)
+    if q & {"affected", "check"} and any(s.word == "affected" for s in record):
+        s = max((s for s in events if (not named or s.source in named) and kind in (None, s.text)), key=lambda s: s.start, default=None)
+        ranked = sorted((a for a in record if s and a.word == "affected" and (a.source, a.start) == (s.source, s.start)), key=lambda a: int(a.more["place"]))
+        if not ranked:
+            return Answer("Not known: the channels were not ranked for this problem.", known=False)
+        listed = "; ".join(f"{a.more['place']}. {a.text}" + ("" if a.more["unusual"] == "yes" else " (not unusual)") for a in ranked)
+        return Answer(f'"{s.text}" at {s.source}, {s.start} UTC. Check first: {listed}. This is where it shows, not why.', because=ranked)
+    if q & {"fix", "fixed", "repair", "solution"}:
+        fixes = [s for s in events if "fix" in s.more and (not named or s.source in named) and kind in (None, s.text)]
+        if not fixes:
+            return Answer("Not known: nobody wrote down a fix.", known=False)
+        return Answer("Written down as fix: " + "; ".join(f"{t} ({n} time{'s' * (n > 1)})" for t, n in Counter(s.more["fix"] for s in fixes).most_common(3)), because=fixes)
     if q & {"again", "back", "return", "chance", "likely", "hold", "next", "outcome", "future", "happen"}:
         if not named and len({s.source for s in events}) > 1:
             return Answer("Not known: name the machine, one of " + ", ".join(sorted({s.source for s in events})), known=False)
@@ -96,14 +122,11 @@ def _events(record: Sequence[Statement], question: str, q: set[str]) -> Answer |
             return Answer(f"Not known: {e}", known=False)
         rests = [s for s in events if s.source == o.now.machine and s.start == o.now.start]
         return Answer(forecast.tell(o), known=bool(o.back), because=rests)
-    if q & {"why", "cause", "reason"}:
-        causes = [s for s in record if s.word == "cause" and (not named or s.source in named)]
-        if kind:
-            begun = {(s.source, s.start) for s in events if s.text == kind}
-            causes = [s for s in causes if (s.source, s.start) in begun]
-        if not causes:
-            return Answer("Not known: nobody wrote down a cause. The record says what happened, not why.", known=False)
-        return Answer("Written down as cause: " + "; ".join(f"{t} ({n} times)" for t, n in Counter(s.text for s in causes).most_common(3)), because=causes)
+    if "strongest" in q or "max" in q:
+        flares = [s for s in events if "peak_class" in s.more]
+        if flares and q & {"flare"}:
+            s = max(flares, key=lambda s: ("ABCMX".index(s.more["peak_class"][0]), float(s.more["peak_class"][1:])))
+            return Answer(f"The strongest solar flare was {s.more['peak_class']}, {s.start} UTC", because=[s])
     chosen = [s for s in events if (not named or s.source in named) and (kind is None or s.text == kind)]
     if kind is None and not q & {"problem", "failure", "fault", "event"}:
         return None
@@ -157,7 +180,13 @@ def _text(record: Sequence[Statement], question: str) -> Answer | None:
 def ask(record: Sequence[Statement], question: str) -> Answer:
     said = set(re.findall(r"[a-z0-9]+", question.lower())) | set(tokens(question))
     q = said | {SAME[w] for w in said if w in SAME}
+    refused = None
     for way in (lambda: _objects(record, q), lambda: _events(record, question, q), lambda: _column(record, q), lambda: _text(record, question)):
-        if (answer := way()) is not None:
+        answer = way()
+        if answer is not None and answer.known:
             return answer
-    return Answer(NOT_KNOWN, known=False)
+        if answer is not None and answer.text.startswith("Not known: no problem"):
+            refused = refused or answer  # a column or a line of text may still say it
+        elif answer is not None:
+            return answer
+    return refused or Answer(NOT_KNOWN, known=False)

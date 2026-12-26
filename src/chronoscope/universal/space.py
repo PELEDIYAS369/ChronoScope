@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import tempfile
 from pathlib import Path
 
@@ -68,16 +69,14 @@ def weather(source: str, path: Path) -> list[Statement]:
 def spacecraft(path: Path) -> list[Statement]:
     """A mapping file of the pilot kit (docs/PILOT_QUICKSTART.md): every channel, every known problem, and the channels that ``pilot rank`` puts first for it."""
     from src.chronoscope.pilot import ranking
-    from src.chronoscope.pilot.config import load_config, utc
-    from src.chronoscope.pilot.sources import fetch
+    from src.chronoscope.pilot.config import PilotError, load_config, utc
+    from src.chronoscope.pilot.sources import ingest
     from src.chronoscope.pilot.store import Store
     cfg = load_config(path)
-    name = "".join(c if c.isalnum() else "_" for c in cfg.name).strip("_")
+    name = re.sub(r"\W+", "_", cfg.name).strip("_")
     with tempfile.TemporaryDirectory() as folder:
         store = Store(folder, create=True)
-        store.configure(cfg)
-        for batch in fetch(cfg):
-            store.append(batch)
+        ingest(cfg, store, log=lambda *_: None)
         out, first, last = [], [], []
         for c in store.channels:
             kind, s = store.load(c)
@@ -97,13 +96,13 @@ def spacecraft(path: Path) -> list[Statement]:
             raise ValueError(f"{path.name}: no telemetry was found")
         out.append(_watched(name, min(first), max(last)))
         for e in cfg.known_events:
-            a, b = utc(e["start"]), utc(e["end"])
-            out.append(_event(name, str(e.get("name") or "unnamed problem"), a, b, {"fix": str(e["fix"])} if e.get("fix") else None))
-            if e.get("cause"):
-                out.append(Statement("cause", name, str(e["cause"]), {"from": iso(a), "by": "the team"}))
+            a, b, note = utc(e[0]), utc(e[1]), cfg.event_notes.get("|".join(e), {})
+            out.append(_event(name, note.get("name", "unnamed problem"), a, b, {"fix": note["fix"]} if "fix" in note else None))
+            if "cause" in note:
+                out.append(Statement("cause", name, note["cause"], {"from": iso(a), "by": "the team"}))
             try:
                 ranked = ranking.rank(store, a, b).ranked
-            except ValueError as why:
+            except (PilotError, ValueError) as why:
                 out.append(Statement("text", name, f"channels not ranked: {why}", {"from": iso(a)}))
                 continue
             out += [Statement("affected", name, r.channel, {"from": iso(a), "place": str(i), "score": f"{r.shown:.2f}", "unusual": "yes" if r.flagged else "no", "what": r.detail})

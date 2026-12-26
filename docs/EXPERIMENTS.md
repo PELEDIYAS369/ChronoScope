@@ -14,7 +14,7 @@ Format: most recent experiments at the top. Number them sequentially
 ## EXP-069: Does the same problem of a spacecraft come back? Are those chances kept?
 
 **Date:** 2026-12-26
-**Status:** PLAN. Written and pushed with the code before any forecast was made for a spacecraft.
+**Status:** COMPLETE: PASS on all three marks. Plan and code were pushed (8796c2a) before any forecast was made for a spacecraft; run once. Most of the events are ESA's "rare events", many of them planned; on true anomalies alone there are too few cases to say.
 
 **Why:** the developer narrowed the goal to space data and spacecraft hardware. And the most confident forecasts of EXP-068 were far too high: 74% said, 14% came true.
 
@@ -35,6 +35,23 @@ Chosen from 36 combinations on the two wind farms of EXP-068, which are used up:
 **Read so far:** how many events each category and the largest classes have, and the first and last date. The telemetry of these missions was used in other tests, for other questions.
 
 **Limits known before:** many rare events are planned operations that come back by plan, which makes them easier to foresee than failures. The classes are ESA's, given afterwards.
+
+**Result,** 787 episodes:
+
+| | Forecasts | Gap (at most 10) | Worst class of 40 cases or more (at most 25) | Lead over always the same share (Brier) |
+|---|---|---|---|---|
+| 1 day | 587 | 2.5 points | 7 points | 0.002 (-0.005 to 0.010) |
+| 7 days | 582 | 5.4 points | 8 points | **0.129 (0.110 to 0.149)** |
+| 30 days | 541 | 3.5 points | 10 points | 0.087 (0.070 to 0.109) |
+
+- **For 7 days:** when it said about 96%, 98% came back (204 cases); about 76%, 83% (89); about 14%, 12% (74). About 55%: 48%, but only 23 cases.
+- **For 1 day** it knows no more than the plain share does.
+- **Looked at afterwards, no mark: true anomalies only.** 72 forecasts of 138 anomalies. For 7 days it said 21% on average and 12% came true, a gap of 13 points; for 30 days 38% and 32%, 7 points.
+- **Against the plain share of the same class:** better for 7 days (0.015, 0.008 to 0.021), not certain for 1 and 30 days.
+
+**Limits:** two missions of one agency. A class that ESA set afterwards had to be known at once here. The good result rests on events that come back by plan.
+
+**To beat next:** the same on at least 200 true anomalies.
 
 ## EXP-068: Any input in one language. Are its chances kept?
 

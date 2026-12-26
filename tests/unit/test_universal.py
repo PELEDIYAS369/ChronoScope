@@ -2,12 +2,13 @@
 
 import json
 import shutil
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from src.chronoscope.universal import forecast, greenbyte, honest, language, picture, table
+from src.chronoscope.universal import forecast, greenbyte, honest, language, picture, space, table
 from src.chronoscope.universal.__main__ import main
 from src.chronoscope.universal.ask import ask
 from src.chronoscope.universal.convert import convert
@@ -197,3 +198,51 @@ def test_true_words_and_the_gap(tmp_path):
     assert honest.true_words(json.loads(json.dumps(page)), (0, 0, 90, 10)) == "Pump stuck"
     assert honest.same("“Pump” stuck", '"Pump"stuck')
     assert honest.kept([0.5, 0.5, 0.9, 0.9], [True, False, True, True])["gap"] == 0.05
+
+
+def test_a_forecast_learns_from_its_mistakes():
+    """A pump that came back at once for a long time and then stays quiet: the chance must fall within months."""
+    days = [2 * i for i in range(60)] + [120 + 40 * i for i in range(20)]
+    every = forecast.episodes([watched("A", 2000)] + [event("A", d) for d in days])
+    said = [next((c.chance for c in got if c.days == 7), None) for got in forecast.all_chances(every)]
+    assert said[59] > 0.8 and said[70] < 0.45 and said[78] < 0.3
+
+
+def test_problem_records_of_esa(tmp_path):
+    m = tmp_path / "M9"
+    m.mkdir()
+    (m / "labels.csv").write_text("ID,Channel,StartTime,EndTime\nid_1,c1,2001-01-01T00:00:00Z,2001-01-01T01:00:00.5Z\nid_1,c2,2001-01-01T00:30:00Z,2001-01-01T02:00:00Z\n"
+                                  "id_2,c1,2001-02-01T00:00:00Z,2001-02-01T01:00:00Z\n")
+    (m / "anomaly_types.csv").write_text("ID,Class,Category\nid_1,class_4,Anomaly\nid_2,class_5,Communication Gap\n")
+    got = convert(m)
+    assert [(s.word, s.text, s.more.get("role")) for s in got[1:]] == [("watched", "", None), ("event", "class_4", "problem"), ("event", "class_5", "stop")]
+    assert got[2].more["channels"] == "2" and got[2].end == pd.Timestamp("2001-01-01 02:00")
+
+
+def test_storms_and_flares(tmp_path):
+    kp = [2, 5.33, 6.67, 3, 5, 1]
+    (tmp_path / "kp.json").write_text(json.dumps([{"time_tag": f"2026-12-24T{3 * i:02d}:00:00", "Kp": k} for i, k in enumerate(kp)]))
+    (tmp_path / "fl.json").write_text(json.dumps([
+        {"begin_time": "2026-12-24T01:00:00Z", "max_time": "2026-12-24T01:10:00Z", "end_time": e, "max_class": c} for c, e in (("C9.9", "2026-12-24T01:20:00Z"), ("M1.2", None))]))
+    rec = language.loads(language.dumps(convert(tmp_path / "kp.json") + convert(tmp_path / "fl.json")))
+    storms = [s for s in rec if s.text.startswith("geomagnetic")]
+    assert [(s.text, s.end - s.start) for s in storms] == [("geomagnetic storm G2", pd.Timedelta(hours=6)), ("geomagnetic storm G1", pd.Timedelta(hours=3))]
+    assert "M1.2" in ask(rec, "What was the strongest solar flare?").text
+    assert ask(rec, "How many solar flares were there?").text.startswith("2 times")
+    assert ask(rec, "What was the highest Kp index?").text == "Kp index: max 6.67, at 2026-12-24T06:00:00Z"
+    (tmp_path / "x.json").write_text("{}")
+    with pytest.raises(ValueError, match="cannot|can be read"):
+        convert(tmp_path / "x.json")
+
+
+def test_a_spacecraft_with_a_known_problem(tmp_path):
+    here = Path(__file__).parents[2] / "examples" / "pilot"
+    text = (here / "demosat.yaml").read_text(encoding="utf-8").replace("demosat.csv", (here / "demosat.csv").as_posix())
+    f = tmp_path / "sat.yaml"
+    f.write_text(text + "\nknown_events:\n  - {start: 2026-01-25T14:00:00Z, end: 2026-01-25T16:00:00Z, name: Radio too hot, cause: worn cell, fix: radio off}\n", encoding="utf-8")
+    rec = language.loads(language.dumps(convert(f)))
+    a = ask(rec, "Which channels should I check first for the hot radio?")
+    assert {s.text for s in a.because} >= {"radio_temp"} and all(s.word == "affected" for s in a.because)
+    assert "worn cell" in ask(rec, "Why did the hot radio happen?").text
+    assert "radio off" in ask(rec, "How was the hot radio fixed?").text
+    assert ask(rec, "What is the lowest batt voltage?").known

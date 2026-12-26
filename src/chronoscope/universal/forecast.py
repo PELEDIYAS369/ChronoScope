@@ -203,7 +203,7 @@ def percent(p: float) -> str:
 def tell(o: Outlook) -> str:
     """In plain words, with what is not known said as such."""
     m = o.now
-    out = [f"{m.machine} ran again at {m.end} UTC after: {m.kind}" + (" (somebody was on site)" if m.worked else " (nobody was on site)")]
+    out = [f"{m.machine} ran again at {m.end} UTC after: {m.kind}" + (" (somebody was on site)" if m.worked else " (nobody was on site)" if o.work[True][1] else "")]
     if not o.back:
         out.append(f"Will it come back? Not known: fewer than {LEAST} earlier cases of this problem.")
     for c in o.back:
@@ -211,7 +211,7 @@ def tell(o: Outlook) -> str:
     if o.of:
         out += [f"Other problem within 30 days: {k}, after {n} of {o.of} earlier cases" for k, n in o.next]
         for w, (held, n) in o.work.items():
-            if n:
+            if n and o.work[True][1]:
                 out.append(f"{'With' if w else 'Without'} work on site it held for 30 days in {held} of {n} cases")
         if all(n for _, n in o.work.values()):
             out.append("These are counts, not proof that the work made the difference: people go out to the harder cases.")
