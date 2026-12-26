@@ -6,6 +6,26 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-061: Short events also look for a channel that stands still
+
+**Date:** 2026-12-26
+**Status:** Accepted with the merge of its pull request
+
+**Decision:** a third score joins the two of DEC-060 in `pilot rank`: how rare is the longest run of equal samples in the event, compared with every earlier stretch as long. The largest of the three counts. The new one needs a run of at least half the event, has
+to be three times as rare, and has to stand out (1.3).
+
+**Why:** a value that does not change was an ordinary value to every other score. Among about 35 real river sensors a frozen one is among the first three for 75% instead of 17% (EXP-063, freezes put in). No group of the data used before got worse.
+
+**What it does not do:** on 201 real failures the result stays at 57%, below the mark of 64%, because few real failures are a full standstill. Sensors that often rest, such as a rounded pH value, gain nothing.
+
+**Not an alarm.** EXP-043's alarm for frozen sensors failed and stays out. This only orders the channels of a trouble that is already known.
+
+**Holes in the data:** a channel that sends nothing for three of its usual steps in the event gets no such score. Otherwise the value it sent last seems to stand still.
+
+**Rejected:** a smaller allowance. It finds more frozen sensors (57% instead of 46% in the greenhouse) but loses a case in a test plant.
+
+---
+
 ## DEC-060: Short events also look for a steady difference between channels that measure the same
 
 **Date:** 2026-12-26

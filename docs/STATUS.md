@@ -49,6 +49,8 @@ Read this first in every session. Update it at the end. The detailed record is i
   GPS troubles got worse at first. Now the old order stays where no channel stands out, and GPS is level with it (80% of 40, used data). Tested on 60 sensor failures of a **simulated** drone (EXP-060), passed: GPS 10 of 10 like before, all six sensors 80% instead of 25%.
 - **A sensor that is wrong but steady (EXP-062, DEC-060), passed:** channels are now also compared with those that measure nearly the same. On 776 faults put into 97 real sensors of a greenhouse for space missions the broken one is among the first three for 73%,
   the version before has 70%, simple methods 10 to 25%. A small gain, on drifting and stuck sensors; the faults were staged.
+- **A sensor that stands still (EXP-063, DEC-061), one pass and one fail:** a frozen sensor is among the first three for 75% instead of 17% (175 freezes put into real river sensors). On 201 real sensor failures that technicians had marked the result is 57%, as before;
+  64% were needed. Failures that show a jump are found for 86%, small ones for 34%. This is the first test on real sensor failures with the failed sensor known.
 - **Real data as they arrive (EXP-048), delay passed:** two NOAA satellites followed live for 40 minutes, 114 channels. Samples were 2 to 5 minutes old on arrival (5-minute channels up to 9), reports followed their
   data after 9 to 12 seconds, no sample was lost. Whether the ranking finds real solar flares is counted until 2026-12-30. Late data no longer repeat a message (DEC-050).
 - **"Seen before?" (EXP-036, DEC-044), passed on one satellite's own past events:** the most similar one had the same main cause for 47 of 52 (Mission 1) and

@@ -22,6 +22,8 @@ MOST_ROWS = 40_000
 LEVEL_RIDGE = 1e-2
 MEASURED_TWICE = 0.9  # EXP-062: a channel's level is judged only where the others explain this share of it
 SECOND_LOOK = float(np.log10(2))  # EXP-062: two scores are looked at, so the added one has to be twice as rare
+THIRD_LOOK = float(np.log10(3))  # EXP-063: with this score three are looked at
+SHORTEST_RUN = 3  # samples
 STANDS_OUT = 1.3  # EXP-060: a channel does this much in 1 of 20 ordinary stretches; without one there is nothing to explain
 
 
@@ -124,5 +126,27 @@ def levels(v: np.ndarray, a: int, b: int, avoid: np.ndarray, starts: np.ndarray 
         weights = inverse[:, c] / inverse[c, c]  # 1 for the channel itself, minus its regression on the others
         if (x @ weights).var() <= (1 - MEASURED_TWICE) * x[:, c].var():
             s = level(z @ weights.astype(np.float32), a, b, avoid[:b]) - SECOND_LOOK
+            out[c] = s if s >= STANDS_OUT else 0.0
+    return out
+
+
+def stillness(v: np.ndarray, a: int, b: int, avoid: np.ndarray) -> np.ndarray:
+    """EXP-063: the score per channel of standing still. How rare is the longest run of equal samples in the event, compared with every
+    earlier stretch as long as the event? A value that does not change is an ordinary value to every other score.
+
+    0 where the run is shorter than half the event or than SHORTEST_RUN samples, and where it does not stand out: a channel that often
+    stands still (a switch, a tank at rest) has many such stretches."""
+    n, blocks, out = b - a, a // (b - a), np.zeros(v.shape[1])
+    if not blocks:
+        return out
+    first = a - blocks * n
+    normal, begin = ~avoid[first:a].reshape(blocks, n).any(axis=1), np.arange(blocks + 1)[:, None] * n
+    at = np.arange(b - first)
+    for c in range(v.shape[1]):
+        x = v[first:b, c]
+        change = np.maximum.accumulate(np.where(np.r_[True, x[1:] != x[:-1]], at, 0)).reshape(blocks + 1, n)
+        longest = (at.reshape(blocks + 1, n) - np.maximum(change, begin)).max(axis=1) + 1.0
+        if longest[-1] >= max(SHORTEST_RUN, n / 2):
+            s = rarity(float(longest[-1]), longest[:-1][normal]) - THIRD_LOOK
             out[c] = s if s >= STANDS_OUT else 0.0
     return out

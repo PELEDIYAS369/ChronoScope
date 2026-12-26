@@ -250,6 +250,31 @@ def test_a_channel_whose_data_are_late_does_not_make_its_healthy_twin_look_wrong
     assert got.steady == 0
 
 
+def _with_a_free_channel():
+    data, at, end = _with_a_reaction()
+    index = data["a"].index
+    data["free"] = pd.Series(np.random.default_rng(9).normal(size=len(index)), index=index)  # nothing else explains it
+    return data, at - pd.Timedelta("2D"), end - pd.Timedelta("2D")
+
+
+def test_a_channel_that_stands_still_comes_first_and_says_so(tmp_path):
+    data, at, end = _with_a_free_channel()
+    data["free"][at:end] = data["free"][:at].iloc[-2]
+    store = _store(tmp_path, data)
+    got = rank(store, at, end).ranked[0]
+    assert got.channel == "free" and got.shown == got.still >= 1.3 and not got.misfit
+    assert ("stands still" in got.detail) == (got.still >= 3.29)
+    assert all(x.still == 0 for x in rank(store, at, end, explain=False).ranked)
+
+
+@pytest.mark.parametrize("back", ["8min", "2h"])
+def test_a_channel_that_sends_nothing_for_a_while_does_not_seem_to_stand_still(tmp_path, back):
+    data, at, end = _with_a_free_channel()
+    x = data["free"]
+    data["free"] = x[(x.index < at + pd.Timedelta("2min")) | (x.index > at + pd.Timedelta(back))]
+    assert next(c for c in rank(_store(tmp_path, data), at, end).ranked if c.channel == "free").still == 0
+
+
 def test_a_gap_and_a_slower_channel_do_not_stop_the_explaining(tmp_path):
     data, at, end = _with_a_reaction()
     gap = slice(at - pd.Timedelta("3D"), at - pd.Timedelta("2D"))

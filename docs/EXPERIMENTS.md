@@ -11,6 +11,84 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-063: A real sensor fails by itself, often by standing still. Does the ranking name it?
+
+**Date:** 2026-12-26
+**Status:** COMPLETE: question 1 PASS, question 2 FAIL. A stuck sensor is among the first three for 75% instead of 17% (freezes put into real data). On 201 real failures the failed sensor is among the first three for 57%, with and without the repair;
+64% were needed. Plan and code were pushed (f199ddd, f209c23) before any result from 2017 on; run once.
+
+**Why:** EXP-062 left one weak kind: a stuck sensor is among the first three for 37% only. And every test of a wrong sensor so far used faults that were put in.
+
+**What was found:** to every score so far a value that does not change is an ordinary value. A stuck sensor was named only when the others predicted a clear movement.
+
+**The repair (`stillness` in `spacecraft/unexplained.py`):** a third look at each channel. The longest run of equal samples in the event is compared with every earlier stretch as long as the event. A channel that often stands still has many such stretches and gets
+nothing. The run must be at least half the event and 3 samples. Three looks: it has to be three times as rare, and at least 1.3 after that. The channel's score is the largest of the three. EXP-043's alarm for frozen sensors failed; this is an easier question,
+because the trouble is already known and only the sensor is asked for.
+
+**Practice, on data used before,** first three, five allowances tried:
+
+| | Cases | Order now | With the repair |
+|---|---|---|---|
+| Greenhouse EDEN ISS, stuck | 97 | 38% | 46% |
+| Solar wind, quiet day, stuck | 84 | 2% | 35% |
+| Solar wind, stormy day, stuck | 84 | 13% | 69% |
+| All other kinds there, two test plants, real and simulated drones | 1,290 | | the same in every group |
+| Greenhouse, ordinary moments with a flag | 150 | 3.3% | 3.3% |
+
+A smaller allowance finds more stuck sensors (EDEN ISS 57% without any) but loses one case of 51 in a test plant. The form that loses nothing was kept. "The largest of the three" uses the repair of EXP-062 as it was shipped.
+
+**Data: real failures with the failed sensor known.** Logan River Observatory (github.com/AmberSJones/pyhydroqc, BSD 3-Clause; Jones et al. 2022, doi 10.1016/j.envsoft.2022.105364): six stations along a river in Utah, six sensors each (temperature,
+conductance, pH, oxygen, turbidity, water level), a value every 15 minutes from 2014 to 2020. Technicians went through every record with their field notes and marked what is wrong, per sensor. The meaning of their codes is not in the files.
+
+**The troubles:** every mark of at least an hour on one sensor of its station only, whose values arrived, and that begins at least a day after the last mark on that sensor. Its first two hours are the event, the 60 days before are its past. All six stations are
+side by side, about 34 channels. Channels that are marked or silent at the time are left out.
+
+**One rule was added after the first start.** That start stopped with an error before it gave any result: at one of the drawn ordinary moments no station was sending, as in most of 2020. Cases and ordinary moments now need at least 15 channels, also because
+with three channels the first three are always right. Only the number of sending channels was looked at for this. The method and the pass marks are unchanged.
+
+**Freezes put in:** few of the troubles are a sensor that stands still for two hours (6 of 175 in practice). So every sensor also keeps its last value for two hours, five times, at ordinary moments of the same data. That is weaker proof.
+
+**Parts:** 2014 to 2016 for practice, 2017 to 2020 for the test. From the test years only the column names, the number of rows and the technicians' codes were counted.
+
+| 2014 to 2016, first three | Cases | With the repair | Order now | z of the mean | Largest z | BARO | Chance |
+|---|---|---|---|---|---|---|---|
+| Real troubles | 175 | 67% | 67% | 29% | 35% | 49% | 10% |
+| of these stuck for two hours | 6 | 67% | 50% | 50% | 50% | 0% | 11% |
+| Freezes put in | 135 | 75% | 20% | 10% | 7% | 0% | 11% |
+
+**Question 1, stuck sensors. Pass (all), on the freezes put in:** among the first three more often than 37% (EXP-062); more often than with the order now, and than with every simple method, with 95% intervals above zero (whole weeks drawn).
+
+**Question 2, real failures. Pass (all), on the troubles:** among the first three for at least 64%, the best on troubles nobody staged (EXP-059); the interval of the difference to the order now stays above minus 2 points; more often than with every simple
+method, with 95% intervals above zero; and at most 2 points more ordinary moments get a flag.
+
+Also reported, no pass mark: the real stuck ones, and whether the troubles reach the 73% of EXP-062.
+
+**Result, 2017 to 2020, about 35 channels at a time:**
+
+| First three | Cases | With the repair | Order now | z of the mean | Largest z | BARO | Chance |
+|---|---|---|---|---|---|---|---|
+| Freezes put in | 175 | **75%** | 17% | 8% | 6% | 0% | 9% |
+| Real troubles | 201 | **57%** | 57% | 31% | 38% | 48% | 9% |
+| of these stuck for two hours | 4 | 3 of 4 | 2 of 4 | 1 of 4 | 1 of 4 | 0 of 4 | 8% |
+
+The right sensor comes first for 64% of the freezes (order now 7%) and 40% of the real troubles (order now 40%, BARO 40%).
+
+- **Question 1, PASS:** 75% against 37% before; lead over the order now 58 points (51 to 64), over the best simple method 67 (60 to 73).
+- **Question 2, FAIL:** 57% is below 64%, and the lead over BARO, 10 points, has an interval from 0 to 20 that just touches zero. The other two marks hold: the difference to the order now is 0 points (minus 1 to plus 2), and no ordinary moment
+  got a flag, before or after (294 moments). The 73% of EXP-062 is not reached either.
+
+**Why question 2 failed (looked at afterwards):** what counts is whether the failure shows. Where the sensor makes a jump of at least three times its usual step the right one is among the first three for 86% of 90, otherwise for 34% of 111. 44 of those 111
+are small marks on the water level, most of them at one station. BARO finds single spikes in turbidity (93% of 87, here 66%) and almost nothing else. The repair neither caused nor cured this.
+
+**Why pH does not gain:** frozen pH sensors are found for 7%. A healthy pH sensor there shows the same value for two hours in 11% of all stretches (rounded values), the others in at most 1.5%. A sensor that often rests cannot be caught by resting.
+
+**What it does not show:** only 4 real failures were a full two-hour standstill, so the proof for stuck sensors is from freezes that were put in. The marks themselves are not perfect; the authors of the data say that it is often unclear why one point was
+marked and the next was not.
+
+**Found while building it in:** a sensor that sends nothing in the middle of an event keeps its last value in the table and seemed to stand still. `pilot rank` therefore gives no such score to a channel with a hole in the event. The test data had no such holes.
+
+**To beat next:** 57% on real failures of sensors, above all the small ones, and 93% on single spikes, where BARO is better.
+
 ## EXP-062: A sensor that is wrong but steady. Does the ranking name it?
 
 **Date:** 2026-12-26
