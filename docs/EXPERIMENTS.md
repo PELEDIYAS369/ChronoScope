@@ -14,7 +14,8 @@ Format: most recent experiments at the top. Number them sequentially
 ## EXP-065: A sensor is in trouble for hours or days. Does the ranking name it?
 
 **Date:** 2026-12-26
-**Status:** PLANNED. Plan and code are pushed before any reading is scored; run once.
+**Status:** COMPLETE: question 1 PASS, question 2 PASS. On 549 real troubles of more than two hours in a river not used before, the marked sensor is among the first three for 52%; the order before the repair has 45%, the best simple method 28%, chance is 13%.
+Troubles of more than two days stay weak: 35%. Plan and code were pushed (c9fe2be) before any reading was scored; run once.
 
 **Why:** on troubles noted for longer than two hours EXP-064 had the right sensor among the first three for 35% only, against 82% for shorter ones.
 
@@ -48,6 +49,35 @@ two weeks are looked at. Other sensors under a mark at the time are left out.
 **Question 2, is the repair better? Pass:** more often than with the order now, with a 95% interval above zero.
 
 **Also reported, without a mark:** by length, by kind of sensor, values that must not be used against values to be used with care, and only the first trouble of each sensor and year, since the same sensor can fail again for the same reason.
+
+**Result:**
+
+| | Troubles | With the repair | Order now | First two hours only | Largest z | z of the mean | BARO | Chance |
+|---|---|---|---|---|---|---|---|---|
+| First three | 549 | **52%** | **45%** | 49% | 28% | 16% | 26% | 13% |
+| Up to 8 hours | 358 | 53% | 49% | 52% | 27% | 15% | 25% | 12% |
+| 8 hours to 2 days | 128 | 59% | 45% | 52% | 30% | 20% | 27% | 13% |
+| Longer than 2 days | 63 | 35% | 24% | 32% | 29% | 19% | 32% | 14% |
+| Values that must not be used | 153 | 64% | 58% | 59% | 30% | 22% | 29% | 13% |
+| Values to be used with care | 396 | 48% | 40% | 46% | 27% | 14% | 25% | 13% |
+| First trouble of each sensor and year | 98 | 58% | 39% | 54% | 32% | 18% | 29% | 12% |
+
+The marked sensor is the first one for 32%; with the order now for 25%.
+
+- **Question 1, PASS:** 52% is above one half. The lead over the largest z-score is 25 points (20 to 30), over BARO 26 (21 to 31), over the z-score of the mean 36 (31 to 42).
+- **Question 2, PASS:** the lead over the order now is 7 points (4 to 11). In practice it had been 12 and 22: as always, part of that was luck.
+- **Not shown:** that the whole event beats the order for short events on its first two hours. That lead is 3 points (minus 1 to plus 7). It was not a question of the plan.
+
+**By sensor,** with the repair against the order now: temperature 83% and 76% (29), oxygen 68% and 55% (60), conductivity 61% and 49% (74), chlorophyll 57% and 61% (28), depth 53% and 47% (74), ORP 49% and 38% (74), pH 43% and 33% (69), turbidity 40% and 38% (141).
+
+**When it works and when not:** best where the values were so bad that they must not be used, and in troubles of 8 hours to 2 days, where there is most to see after the first hours. Worst on slow fouling of more than two days, which starts with nothing to see and ends
+as a small drift, and on turbidity, where storms in the past make a dirty sensor look ordinary; there BARO has 49%.
+
+**In the product:** `pilot rank` orders events longer than two hours by this sum. The built-in form was run on every second of these river troubles after the test: 51% against 44%; on the lakes 70% against 48%. What is called unusual does not change.
+
+**Limits:** one river and one team; the same 46 sensors fail again and again. The end of the trouble was known. "To be used with care" can be a small error that hardly shows.
+
+**To beat next:** 52% on 2024 and 2025 of the same river (16 stations, more than 100 sensors, not opened), 35% on troubles longer than two days, and turbidity 40%.
 
 ## EXP-064: Real sensors fail in three lakes. Does the ranking name the right one?
 
