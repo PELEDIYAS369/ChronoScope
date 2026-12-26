@@ -11,6 +11,78 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-070: Can ChronoScope say when its answer can be trusted?
+
+**Date:** 2026-12-26
+**Status:** FAIL on both questions. Run once.
+
+**Why:** the failed sensor is among the first three for 36% to 76% of real sensor failures, depending on the place. A team cannot see which of its answers belong to the good part. A label that is right nine times out of ten would say when to act on an answer and when to look further.
+
+**The label (`spacecraft/sure_answers.py`),** set on 2,842 answers about real sensor failures used before (EXP-063 to EXP-067: Logan River, three lakes, Cache la Poudre in 2019 to 2022 and in 2024 and 2025, the forest Hohes Holz), all ranked again with version 0.4.0:
+
+- **Sure:** the first score is at least twice the fourth, and at least one of three simple methods (z of the mean, largest z, BARO) has the same channel among its first three.
+- **Likely:** the first score is at least one and a half times the fourth.
+- **Not sure:** everything else. In an event of at most two hours also when the first score is below 2.
+
+**Practice, on data used before.** About 60 rules and 10 fitted formulas were compared, so these numbers are optimistic. "Right" means that the failed sensor is among the first three:
+
+| | Answers | All right | Sure: right | Sure: how often | Likely: right | Not sure: right |
+|---|---|---|---|---|---|---|
+| Forest | 907 | 60% | 96% | 12% | 72% | 45% |
+| Logan River | 376 | 76% | 96% | 19% | 82% | 62% |
+| Cache la Poudre 2019 to 2022 | 748 | 57% | 90% | 15% | 63% | 44% |
+| Cache la Poudre 2024, 2025 | 764 | 37% | 91% | 6% | 53% | 27% |
+| Lakes | 47 | 74% | 3 of 4 | 9% | 9 of 10 | 70% |
+| Together | 2,842 | 56% | 93% | 12% | 67% | 41% |
+
+A first form of the rule, in which a simple method had to have the same channel in front, was made without 2024 and 2025 and had 31 of 35 there. The form above was then chosen with all five sets. Fitted formulas with up to eleven numbers were not better at a place they had not seen. At 106 ordinary moments of the river the label was "sure" for 8%.
+
+**Test data: the iUTAH GAMUT network, Utah,** two rivers and their weather stations, 2013 to 2023: Red Butte Creek (University of Utah) and Provo River (hydroshare.org, CC BY 4.0). Water, air, radiation, snow and soil sensors, raw readings every 15 minutes. The published version that technicians checked has a code for what was wrong.
+Only these codes are taken from it. These rivers and stations were not used before. The Logan River set of EXP-063 belongs to the same project, but to another river and team.
+
+**The troubles:** stretches of at least an hour marked as sensor malfunction, sediment, ice, suspicious or wrong calibration. Marks less than six hours apart are one trouble, and a day without a mark must come before. No other sensor of the same station may come under a mark within a day, so that one sensor is the answer. The past is the last 120, 60 or 30 days,
+the longest in which the sensor sent at least 80%. Of a trouble longer than two weeks the first two weeks are looked at. Other sensors under a mark, a power failure or snow at the time are left out, and so are values worked out from another sensor.
+
+**Read so far:** the codes, and which readings are there. 483 troubles can be used: 402 at Red Butte Creek (66 sensors, half of the troubles longer than 26 hours) and 81 at Provo River (19 sensors, 14 hours); 27 last up to two hours. Half the time there are more than 113 and 104 sensors to choose from, so chance is about 3%. That the code runs, and how long it takes, was tried on five ordinary moments three days before a trouble; no order and no label was printed.
+
+**Question 1, is a sure answer right? Pass (both):** the failed sensor is among the first three for at least 90% of the sure answers, and there are at least 25 of them.
+
+**Question 2, is it sure often enough to be of use? Pass:** for at least one answer in ten. In practice it was one in seventeen with about as many sensors, so this may well fail.
+
+**Also reported, without a mark:** the 95% interval (whole weeks drawn), likely and not sure, how often the first one is right, each river, short and long troubles, the first trouble of each sensor, how often it is "sure" at ordinary moments, and how often the simple methods are right on as many answers, chosen by their own lead.
+
+**Result.** The failed sensor is among the first three:
+
+| | Answers | All right | Sure: right | Sure: how often | Likely: right | Not sure: right |
+|---|---|---|---|---|---|---|
+| All | 483 | 51% | **77%** (24 of 31) | **6%** | 66% (127) | 42% (325) |
+| Red Butte Creek | 402 | 49% | 17 of 22 | 5% | 63% | 42% |
+| Provo River | 81 | 59% | 7 of 9 | 11% | 78% | 44% |
+| Up to 2 hours | 27 | 30% | none | 0% | 1 of 3 | 29% |
+| 2 hours to 2 days | 262 | 58% | 17 of 21 | 8% | 66% | 49% |
+| Longer than 2 days | 194 | 45% | 7 of 10 | 5% | 69% | 38% |
+| Weather and soil | 85 | 45% | 4 of 5 | 6% | 54% | 37% |
+| First trouble of each sensor | 85 | 61% | 4 of 4 | 5% | 77% | 51% |
+
+- **Question 1, FAIL:** 77% is below 90% (95% interval 61 to 91%). There are 31 sure answers, 25 were needed. The first sensor of a sure answer is the failed one for 65%.
+- **Question 2, FAIL:** one answer in sixteen is sure, one in ten was needed.
+- As many answers, chosen by the largest lead of a simple method: z of the mean 74%, BARO 58%, largest z 45%. So the rule is hardly better than the lead of a plain z-score.
+- At ordinary moments "sure" is rare: 2% of 483, likely 22%, not sure 76%.
+
+**What holds:** the order of the labels. With a lead of at least 1.5 (sure and likely together, a third of all answers) 68% are right, without it 42%. That is a hint on how closely to look, not a promise.
+
+**What does not hold:** "when it is sure, it is right nine times out of ten." It must not be said to anyone. The 93% of practice came from picking the best of about 60 rules on the same data.
+
+**The seven sure answers that were wrong:** another sensor was in front each time, in two cases one at the same station. The marks do not say whether something was wrong there too, so they count as wrong.
+
+**The same idea for live alerts, practice only.** The optional alert of live mode (DEC-051) was replayed on data used before, the Cache la Poudre in 2019 to 2022 and in 2024 and 2025 and the Logan River in 2014 to 2020. 1,711 of its alerts could be judged. An alert counts as right when technicians marked the same sensor between six hours before and a day after it.
+Of all alerts 18% are right. When the ranking at that moment has the alerting sensor in front with the label "sure", 17 of 30 are right; sure or likely, 56 of 92. Of 240 rules with other limits only two reached 90% on at least 20 alerts, with 22 and 23 of them, nearly all at one river. The best rule with at least 60 alerts had 67%. So no new data were spent on a test.
+Storms and floods move natural sensors beyond everything seen before, and that is not a failure.
+
+**How it was run:** the plan was pushed as EXP-068 and renumbered afterwards, since that number was taken by other work. The first start, with four workers, was stopped by the computer after two minutes because the memory was full, before it gave any number. It was started again with two workers and the same code.
+
+**To beat next:** 77% right among 6% of the answers, or 68% among a third, at another place. These data are now used up.
+
 ## EXP-067: A different place and a different kind of sensor. Does the ranking still name the one that failed?
 
 **Date:** 2026-12-26
