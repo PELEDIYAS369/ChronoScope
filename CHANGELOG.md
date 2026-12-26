@@ -6,6 +6,10 @@ the failures, is in [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md).
 Before 1.0, a new middle number (0.2 to 0.3) may change commands, settings or the store; the entry says so under
 "Before you update". A new last number (0.2.0 to 0.2.1) only repairs.
 
+## Not released yet
+
+- **Experimental: space data in one language.** Spacecraft hardware data, problem records, space weather, sky images, screenshots, videos and tables become one plain-text record that can be asked questions ([docs/ANY_INPUT.md](docs/ANY_INPUT.md)). It is apart from `pilot`, which does not change.
+
 ## 0.4.0 (2026-12-26)
 
 Four changes to the order of the channels, each tested before it went in. They help most when one sensor among many is wrong. "First three" below means that the

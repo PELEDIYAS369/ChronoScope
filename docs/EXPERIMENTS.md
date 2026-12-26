@@ -11,6 +11,96 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-069: Does the same problem of a spacecraft come back? Are those chances kept?
+
+**Date:** 2026-12-26
+**Status:** COMPLETE: PASS on all three marks. Plan and code were pushed (8796c2a) before any forecast was made for a spacecraft; run once. Most of the events are ESA's "rare events", many of them planned; on true anomalies alone there are too few cases to say.
+
+**Why:** the developer narrowed the goal to space data and spacecraft hardware. And the most confident forecasts of EXP-068 were far too high: 74% said, 14% came true.
+
+**The repair (`universal/forecast.py`):** every forecast is corrected by how the forecasts before it came out, those of the last months most. If they were too sure, the next one is less sure. A narrow group is also pulled more strongly towards the wider one (30 cases instead of 10).
+Chosen from 36 combinations on the two wind farms of EXP-068, which are used up:
+
+| | Gap, 1, 7, 30 days, before | with the repair | Worst class of 40 cases or more, before | with the repair |
+|---|---|---|---|---|
+| Kelmarsh | 8.2, 9.1, 5.4 | 4.4, 6.6, 8.9 | 20, 31, 11 | 8, 18, 20 |
+| Penmanshiel | 9.1, 9.5, 7.8 | 6.6, 5.7, 6.5 | 60, 60, 28 | 20, 22, 16 |
+
+**Data:** the problem records of Mission 1 and Mission 2 of ESA's Anomalies Dataset (zenodo 12528696): 196 and 644 events with ESA's class for each. Anomalies and rare events count; gaps in the data do not. Mission 3 is left out: it has only 33.
+
+**Question:** when an event is over, does one of the same class begin within 1, 7 or 30 days? Everything as for the wind turbines, both missions in one run, each forecast only from what was known then.
+
+**Pass (all):** gap at most 10 points in each window; no class of forecasts with 40 cases or more is off by more than 25 points; for 7 days better than always giving the share over all events so far (Brier score, 95% range above zero, whole mission-months drawn).
+
+**Read so far:** how many events each category and the largest classes have, and the first and last date. The telemetry of these missions was used in other tests, for other questions.
+
+**Limits known before:** many rare events are planned operations that come back by plan, which makes them easier to foresee than failures. The classes are ESA's, given afterwards.
+
+**Result,** 787 episodes:
+
+| | Forecasts | Gap (at most 10) | Worst class of 40 cases or more (at most 25) | Lead over always the same share (Brier) |
+|---|---|---|---|---|
+| 1 day | 587 | 2.5 points | 7 points | 0.002 (-0.005 to 0.010) |
+| 7 days | 582 | 5.4 points | 8 points | **0.129 (0.110 to 0.149)** |
+| 30 days | 541 | 3.5 points | 10 points | 0.087 (0.070 to 0.109) |
+
+- **For 7 days:** when it said about 96%, 98% came back (204 cases); about 76%, 83% (89); about 14%, 12% (74). About 55%: 48%, but only 23 cases.
+- **For 1 day** it knows no more than the plain share does.
+- **Looked at afterwards, no mark: true anomalies only.** 72 forecasts of 138 anomalies. For 7 days it said 21% on average and 12% came true, a gap of 13 points; for 30 days 38% and 32%, 7 points.
+- **Against the plain share of the same class:** better for 7 days (0.015, 0.008 to 0.021), not certain for 1 and 30 days.
+
+**Limits:** two missions of one agency. A class that ESA set afterwards had to be known at once here. The good result rests on events that come back by plan.
+
+**To beat next:** the same on at least 200 true anomalies.
+
+## EXP-068: Any input in one language. Are its chances kept?
+
+**Date:** 2026-12-26
+**Status:** COMPLETE: test 1 PASS, test 2 FAIL (8 of 12 questions, 9 were needed), test 3 PASS, test 4 PASS. Plan and code were pushed (6104204) before the tests; each was run once. The chances are kept on average, but the most confident forecasts of what a machine does next were far too high.
+
+**Why:** the developer wants one plain-text language that any input is turned into (screenshots, photos, very large space images, videos, tables, machine logs), questions answered from it, and chances that are
+honest: of all things given 50%, about half should happen. `src/chronoscope/universal/` is a first version. A chance is worth something only if it is kept, so that is what is tested.
+
+**Measure:** the statements are put into ten classes by the chance they give (0 to 10%, and so on). The gap is how far the chance said is from the share that came true, averaged over all statements.
+
+**Practice, used to set everything:** 24 screenshots of 6 pages of this project (README, FIRST_TRY, OPERATIONS, parts of EXPERIMENTS and PILOT_QUICKSTART, ISS_LIVE_DATA) in four looks, gap 2 points; the left half of the Hubble Ultra Deep Field
+(archive.stsci.edu/pub/hlsp/udf/acs-wfc, i band, 10,500 x 10,500 pixels) with its published catalogue; the stop logs of the wind farm Kelmarsh 2016 to 2024 (zenodo 16807551, CC BY 4.0), gaps 5 to 9 points.
+
+**Test 1, words in screenshots. Pass:** gap at most 5 points on 16 screenshots of four other pages (SECURITY, INSTALLATION, PILOT_RUNBOOK, WRITEUP), the same four looks. Right means the whole line without one mistake.
+
+**Test 2, questions. Pass:** of 20 questions about those pages, written before the pictures were made (`QUESTIONS` in `honest.py`), at least 9 of 12 answered rightly, and at least 7 of 8 that the pages do not answer called "not known".
+
+**Test 3, a very large space image. Pass:** on the right half of the same Hubble image, gap at most 5 points, and at least 95% of the catalogue's objects with a signal of 8 times the noise or more are found. Right means that the catalogue has an entry in the object's box.
+
+**Test 4, what happens next. Pass (all):** at the wind farm Penmanshiel, whose logs were not opened for this (zenodo 16807304, CC BY 4.0): when a turbine runs again after a problem, the chance that the same problem is back within 1, 7 and 30 days has a gap of at most
+10 points in each window; and for 7 days it is better (Brier score, 95% range above zero, whole machine-months drawn) than always giving the share over all problems. Also shown, without a mark: against the plain share of the same problem.
+
+**Limits known before:** the pages are clean and rendered by one browser; photos of paper are harder. The catalogue is itself the work of a program, not the truth. Penmanshiel has the same make of turbine and the same owner as Kelmarsh; EXP-052 and EXP-053
+used its logs for another question.
+
+**Result:**
+
+| Test | Cases | Gap, or right | Needed | |
+|---|---|---|---|---|
+| 1, lines read in 16 screenshots | 1,231 | 3.0 points | at most 5 | PASS |
+| 2, questions the pages answer | 12 | 8 | at least 9 | **FAIL** |
+| 2, questions they do not answer, called "not known" | 8 | 8 | at least 7 | pass |
+| 3, bright objects in 55 million pixels | 2,826 | 1.1 points | at most 5 | PASS |
+| 3, catalogue objects found | 2,532 | 98.5% | at least 95% | pass |
+| 4, same problem back within 1, 7, 30 days | 2,078, 2,060, 1,980 | 9.1, 9.5, 7.8 points | at most 10 | PASS |
+| 4, lead over always giving the same share, 7 days (Brier) | 2,060 | 0.027 (0.010 to 0.047) | above 0 | pass |
+
+- **Words:** lines without one mistake: 88% on dark pages, 85% light, 80% large serif, 66% small and compressed.
+- **Questions:** three of the four misses were "not known" although the page said it: the question used other words, or its answer was spread over two lines. One answer was wrong: for "How do I create a virtual environment?" it gave the heading above the command.
+- **Sky:** a box moved to a wrong place holds a catalogue entry by accident in 11% of cases, so "right" is a little flattered.
+- **What happens next, where it was good:** when it said about 54% for 7 days, 53% came true (271 cases).
+- **Where it was not:** when it said 94% for 1 day, 34% came true (41 cases); when it said 74% for 7 days, 14% did (73 cases). A problem that kept coming back was fixed, and the forecast noticed too late.
+- **Against the plain share of the same problem:** better for 30 days (0.020, range 0.013 to 0.027), not certain for 7 days (0.005, -0.002 to 0.011), worse for 1 day (-0.006, -0.011 to -0.001).
+
+**Read before the test:** the text of the four pages, to write the questions; the first lines of the catalogue. The Hubble file was downloaded whole, but only its left half was used in practice.
+
+**To beat next:** 8 of 12 questions; and on another farm no class of forecasts with 40 cases or more that is off by more than 20 points.
+
 ## EXP-067: A different place and a different kind of sensor. Does the ranking still name the one that failed?
 
 **Date:** 2026-12-26

@@ -39,6 +39,9 @@ mqtt = ["paho-mqtt>=2.1"]                # EPL-2.0 or BSD-3
 # NOAA DSCOVR files in netCDF4/HDF5 form (today's files are netCDF3, read by SciPy) (DEC-034)
 ncei = ["h5py>=3.10"]                    # BSD-3
 
+# Pictures and videos in src/chronoscope/universal (DEC-065); it also uses the programs Tesseract and ffmpeg
+pictures = ["pillow>=11"]                # MIT-CMU
+
 [project.scripts]
 chronoscope = "src.chronoscope.cli:main"
 

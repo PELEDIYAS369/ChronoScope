@@ -6,6 +6,22 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-065: One plain-text language for any input, next to the pilot kit
+
+**Date:** 2026-12-26
+**Status:** Accepted with the merge of its pull request
+
+**Decision:** `src/chronoscope/universal/` turns screenshots, photos, very large sky images, videos, tables and machine logs into statements of one small language and answers questions from them. It is experimental and nothing in `pilot` uses it.
+Everything estimated carries a chance above 0% and below 100%; what is not in the record is "not known"; causes are only repeated when a person wrote them down.
+
+**Why a language of our own:** one form for every input means one reader, one way to ask and one way to check whether the chances are kept (EXP-068). It is plain text, so a person can read and correct it.
+
+**What it does not do:** understand what a photo shows (it reads words and finds bright objects), understand a question beyond its words, or find causes. That needs a trained model; the language would stay the same and the model would write statements into it, with chances that are checked the same way.
+
+**Rejected:** starting with a large AI model that answers directly from the files: its answers cannot be traced to a statement, its confidence is not a checked chance, and the data would leave the team's computer.
+
+---
+
 ## DEC-064: In long events a channel's restlessness is compared with the day before
 
 **Date:** 2026-12-26
