@@ -88,7 +88,7 @@ chronoscope pilot check --store demo_store
 chronoscope pilot report --store demo_store --time 2026-01-25T14:00:00Z --end 2026-01-25T16:00:00Z
 ```
 
-Open the `.html` file it names. `mode`, `radio_temp` and `batt_voltage` should be the top three. The
+Open the `.html` file it names. `mode`, `batt_voltage` and `radio_temp` should be the top three. The
 example only shows that the tool runs; it says nothing about accuracy.
 
 ## 3. Your own data
@@ -189,6 +189,8 @@ minutes too late did more. Check the first three channels: the very first is oft
 What the other channels explain is taken out of these scores, so that a part that only reacts does not come before the one that failed. A channel that is unusual only because the others are gets the note "perhaps only a reaction". Take it as a hint: on
 real drones it was wrong for 5 of 27 (EXP-059). "Not unusual by itself, but it does not fit the other channels" can mean the healthy twin of a broken sensor. Sensors that measure the same thing explain each other, so if all of them fail
 together, look at them as a group.
+
+A channel is also compared with those that otherwise show nearly the same. If it is steadily away from them, it gets the note "a steady difference to the channels that otherwise show nearly the same", even inside its usual range. This needs such channels: a sensor that is alone cannot be checked this way.
 
 **A machine whose load changes:** every reading moves with the load, and that hides a small or slow fault. Name the channels that say what the machine was asked to do, at most six:
 `operating: [engine_speed, load]` under `channels:`, then run `pilot ingest` again. For events of at most 2 hours ChronoScope then takes out what follows them, and also looks for a slow shift since the half hour before.

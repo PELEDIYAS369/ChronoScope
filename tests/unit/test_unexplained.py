@@ -96,3 +96,26 @@ def test_every_kind_of_trouble_counts_the_same():
         return {"kind": kind, "day": day, **{m: {"in3": hit, "first": hit} for m in (*dt.METHODS, "chance")}}
     rows = [row("Altitude", f"d{i}", 1.0) for i in range(9)] + [row("Mechanical", "d1", 0.0)]
     assert dt.summary(rows, rounds=200)["in3"]["new"] == pytest.approx(0.5)
+
+
+def _twins(n: int = 6000) -> np.ndarray:
+    """Three sensors for the same slow signal, and one that has nothing to do with them."""
+    rng = np.random.default_rng(4)
+    same = np.convolve(rng.normal(0, 1, n + 199), np.ones(200) / 14, "valid")
+    return np.column_stack([same + rng.normal(0, 0.05, n) for _ in range(3)] + [rng.normal(0, 1, n)])
+
+
+@pytest.mark.parametrize("fault", [np.full(40, 0.4), np.linspace(0, 0.6, 40)])
+def test_a_steady_wrong_value_is_found_by_the_level(fault):
+    v = _twins()
+    a, b, avoid = 5960, 6000, np.zeros(6000, dtype=bool)
+    assert not unexplained.levels(v, a, b, avoid).any()  # nothing wrong, nothing said
+    v[a:, 1] += fault
+    s = unexplained.levels(v, a, b, avoid)
+    assert s.argmax() == 1 and s[1] >= unexplained.STANDS_OUT
+
+
+def test_the_level_says_nothing_about_a_channel_nobody_else_measures():
+    v = _twins()
+    v[5960:, 3] += 5
+    assert unexplained.levels(v, 5960, 6000, np.zeros(6000, dtype=bool))[3] == 0
