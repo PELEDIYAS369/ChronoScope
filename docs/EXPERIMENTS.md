@@ -100,6 +100,61 @@ used its logs for another question.
 **Read before the test:** the text of the four pages, to write the questions; the first lines of the catalogue. The Hubble file was downloaded whole, but only its left half was used in practice.
 
 **To beat next:** 8 of 12 questions; and on another farm no class of forecasts with 40 cases or more that is off by more than 20 points.
+## EXP-067: A different place and a different kind of sensor. Does the ranking still name the one that failed?
+
+**Date:** 2026-12-26
+**Status:** COMPLETE: all three questions PASS. On 907 failures of soil sensors in a German forest, marked by hand, the failed sensor is among the first three for 60% and first for 40%. Version 0.3.0 has 42%, the best simple method 42%, chance is 7%. Beyond two days it is 57%.
+Plan and code were pushed (6538bc2) before any reading was scored; run once.
+
+**Why:** the last improvements (EXP-062 to EXP-066) were found and tested on water sensors, the last two on one river. Whether they help anywhere else is open.
+
+**Data: soil moisture in the deciduous forest Hohes Holz, Germany,** 2014 to 2025 (doi 10.5281/zenodo.17531749, CC BY 4.0). 24 boxes with 6 or 7 sensors each at different depths, 148 in all, raw readings every 10 to 15 minutes (every minute in four boxes). Every reading has five marks.
+One of them was set by hand: fine, minor or critical. The others come from automatic rules or say that data are missing; they are not used.
+
+**What is tested:** `pilot rank` as it is on the main branch (c407ca5), called the way a team calls it, with nothing changed for these data. Next to it version 0.3.0, the last release, on the same troubles.
+
+**The troubles:** every stretch marked by hand, at least half of it critical. Marks less than six hours apart are one trouble, and a day without a mark must come before. Where four or more sensors of a box come under a mark within a day it is the box and not a sensor: not used. The past is the last 120, 60 or
+30 days, the longest in which the sensor sent in at least 80% of the hours. Of a trouble longer than two weeks the first two weeks are looked at. Other sensors under a mark at the time are left out. At least 15 sensors must be there.
+
+**Read so far:** the marks and which readings are there. 907 troubles can be used, on 124 sensors in 251 weeks: 174 of up to two hours, 564 longer than two days. Half the time there are more than 52 sensors to choose from, so chance is about 6%. That the code runs, and how long it takes, was tried on seven
+ordinary moments three days before a trouble; no ranking was printed.
+
+**Question 1, does it name the sensor? Pass (both):** among the first three for more than 36% (the result of EXP-066); and more often than with every simple method (z of the mean, largest z, BARO), with 95% intervals above zero (whole weeks drawn).
+
+**Question 2, is it better than version 0.3.0? Pass:** more often, with a 95% interval above zero.
+
+**Question 3, troubles longer than two days. Pass:** among the first three for more than 26% (the result of EXP-066).
+
+**Limits known before:** the marks do not say what was wrong with the sensor, and whoever set them looked at the readings, so troubles that nobody could see are missing. All sensors measure the same quantity.
+
+**Result,** first three:
+
+| | Troubles | Now | Version 0.3.0 | Largest z | z of the mean | BARO | Chance |
+|---|---|---|---|---|---|---|---|
+| All | 907 | **60%** | **42%** | 36% | 22% | 42% | 7% |
+| Up to 2 hours | 174 | 61% | 62% | 28% | 20% | 44% | 7% |
+| 2 hours to 2 days | 169 | 73% | 47% | 40% | 22% | 36% | 8% |
+| Longer than 2 days | 564 | 57% | 34% | 37% | 23% | 43% | 7% |
+| First trouble of each sensor | 124 | 68% | 58% | 54% | 42% | 37% | 5% |
+
+The failed sensor is the first one for 40%; with version 0.3.0 for 24%, with BARO for 24%.
+
+- **Question 1, PASS:** 60% is above 36%. The lead over BARO is 19 points (13 to 24), over the largest z-score 24 (19 to 30), over the z-score of the mean 38 (33 to 43).
+- **Question 2, PASS:** the lead over version 0.3.0 is 19 points (14 to 23).
+- **Question 3, PASS:** 57% beyond two days is above 26%.
+
+**Looked at afterwards, not in the plan:** does it name a sensor that always looks odd? For every fourth trouble the ranking was also asked about a stretch of at most 12 hours that ends 12 hours before the mark. There the same sensor is among the first three for 3%, against 56% in the trouble itself (227 cases, chance 7%). So the
+result comes from the trouble. With every sensor counted once the ranking has 65%, version 0.3.0 47%, BARO 38%. It holds with few and with many sensors to choose from (56 to 71%).
+
+**What helped and what did not:** all of the gain is in troubles of more than two hours (EXP-065, EXP-066). In those of up to two hours the repairs for steady and stuck sensors (EXP-062, EXP-063) changed nothing here, 61% against 62%.
+
+**How it was run:** the run of version 0.3.0 was stopped by the computer because both ran side by side and the memory was full. It was started again alone with the same code; neither result had been looked at.
+
+**Why it may be easier than the river:** the sensors measure the same quantity, so the others say more about what one of them should show, and the marks here are mostly for failures that can be seen in the readings.
+
+**Limits:** what was wrong with a sensor is not written down. The marks were set by looking at the readings, so this shows that the ranking agrees with a person who looked, not that it finds hidden failures. The start of the trouble was known.
+
+**To beat next:** 60% of all, 57% beyond two days and 61% up to two hours, at another place. These data are now used up.
 
 ## EXP-066: Sensor troubles of more than two days. Does it help to compare with the day before?
 
