@@ -31,7 +31,7 @@ because the trouble is already known and only the sensor is asked for.
 | Greenhouse EDEN ISS, stuck | 97 | 38% | 46% |
 | Solar wind, quiet day, stuck | 84 | 2% | 35% |
 | Solar wind, stormy day, stuck | 84 | 13% | 69% |
-| All other kinds there, two test plants, real and simulated drones | 1,350 | | the same in every group |
+| All other kinds there, two test plants, real and simulated drones | 1,290 | | the same in every group |
 | Greenhouse, ordinary moments with a flag | 150 | 3.3% | 3.3% |
 
 A smaller allowance finds more stuck sensors (EDEN ISS 57% without any) but loses one case of 51 in a test plant. The form that loses nothing was kept. "The largest of the three" uses the repair of EXP-062 as it was shipped.
@@ -42,13 +42,16 @@ conductance, pH, oxygen, turbidity, water level), a value every 15 minutes from 
 **The troubles:** every mark of at least an hour on one sensor of its station only, whose values arrived, and that begins at least a day after the last mark on that sensor. Its first two hours are the event, the 60 days before are its past. All six stations are
 side by side, about 34 channels. Channels that are marked or silent at the time are left out.
 
-**Freezes put in:** few of the troubles are a sensor that stands still for two hours (6 of 176 in practice). So every sensor also keeps its last value for two hours, five times, at ordinary moments of the same data. That is weaker proof.
+**One rule was added after the first start.** That start stopped with an error before it gave any result: at one of the drawn ordinary moments no station was sending, as in most of 2020. Cases and ordinary moments now need at least 15 channels, also because
+with three channels the first three are always right. Only the number of sending channels was looked at for this. The method and the pass marks are unchanged.
+
+**Freezes put in:** few of the troubles are a sensor that stands still for two hours (6 of 175 in practice). So every sensor also keeps its last value for two hours, five times, at ordinary moments of the same data. That is weaker proof.
 
 **Parts:** 2014 to 2016 for practice, 2017 to 2020 for the test. From the test years only the column names, the number of rows and the technicians' codes were counted.
 
 | 2014 to 2016, first three | Cases | With the repair | Order now | z of the mean | Largest z | BARO | Chance |
 |---|---|---|---|---|---|---|---|
-| Real troubles | 176 | 68% | 67% | 29% | 36% | 49% | 10% |
+| Real troubles | 175 | 67% | 67% | 29% | 35% | 49% | 10% |
 | of these stuck for two hours | 6 | 67% | 50% | 50% | 50% | 0% | 11% |
 | Freezes put in | 135 | 75% | 20% | 10% | 7% | 0% | 11% |
 

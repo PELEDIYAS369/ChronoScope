@@ -31,6 +31,7 @@ SHORTEST, LONGEST = 4, 8  # samples: a mark of at least an hour; its first two h
 PAST = 60 * 96  # samples: 60 days
 APART = 96  # samples: a mark that begins within a day of the last one on the same sensor is the same trouble
 HELD = 0.1  # a channel with more of its past missing is left out
+CHANNELS = 15  # with only a few channels the first three are right by themselves
 PARTS = {"practice": ("2014-01-01", "2017-01-01"), "test": ("2017-01-01", "2021-01-01")}
 METHODS = ("new", "now", "stillness alone", "z of the mean", "largest z", "BARO")
 SIMPLE = ("z of the mean", "largest z", "BARO")
@@ -106,7 +107,7 @@ def one(job: tuple) -> dict | None:
     moves = np.ptp(x[:PAST], axis=0) > 0
     keep[np.flatnonzero(keep)[~moves]] = False
     x, good, rng = x[:, moves], np.flatnonzero(keep) == c, np.random.default_rng(SEED + a)
-    if c >= 0 and not good.any():
+    if x.shape[1] < CHANNELS or c >= 0 and not good.any():
         return None
     row = {"start": str(v.index[a]), "channel": v.columns[c] if c >= 0 else None, "samples": e - a, "channels": int(keep.sum()),
            "kind": "none" if c < 0 else "staged" if staged else "stuck" if np.ptp(x[PAST:, good]) == 0 else "other"}
@@ -131,10 +132,11 @@ def lead(rows: list[dict], other: str, draws: int = 10_000) -> list[float]:
 
 
 def quiet_moments(v: pd.DataFrame, marked: pd.DataFrame) -> list[tuple[int, int, int]]:
-    """Moments at which nothing is marked anywhere, nor in the day before and after."""
+    """Moments at which enough channels send and nothing is marked anywhere, nor in the day before and after."""
     near = marked.any(axis=1).astype(int).rolling(2 * APART + LONGEST, min_periods=1, center=True).max().to_numpy() > 0
     free = np.flatnonzero(~near[: len(near) - LONGEST])
-    free = free[free >= PAST]
+    sends = v.notna().sum(axis=1).to_numpy() >= CHANNELS
+    free = free[(free >= PAST) & sends[free]]
     pick = np.random.default_rng(SEED).choice(free, min(QUIET, len(free)), replace=False)
     return [(int(a), int(a) + LONGEST, -1) for a in np.sort(pick)]
 
