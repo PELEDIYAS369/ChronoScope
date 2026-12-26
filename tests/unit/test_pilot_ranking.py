@@ -240,6 +240,16 @@ def test_a_sensor_that_drifts_inside_its_usual_range_is_named(tmp_path):
     assert all(x.steady == 0 for x in rank(store, at, end, explain=False).ranked)
 
 
+def test_a_channel_whose_data_are_late_does_not_make_its_healthy_twin_look_wrong(tmp_path):
+    data, at, end = _with_a_reaction()
+    rng, t = np.random.default_rng(8), data["a"].index
+    same = np.convolve(rng.normal(size=len(t) + 19), np.ones(20) / 4, "valid")
+    data |= {"twin": pd.Series(same, index=t), "late": pd.Series(same + rng.normal(0, 0.01, len(t)), index=t)[:at - pd.Timedelta("5min")]}
+    end = at + pd.Timedelta("29min")
+    got = next(x for x in rank(_store(tmp_path, data), at, end).ranked if x.channel == "twin")
+    assert got.steady == 0
+
+
 def test_a_gap_and_a_slower_channel_do_not_stop_the_explaining(tmp_path):
     data, at, end = _with_a_reaction()
     gap = slice(at - pd.Timedelta("3D"), at - pd.Timedelta("2D"))

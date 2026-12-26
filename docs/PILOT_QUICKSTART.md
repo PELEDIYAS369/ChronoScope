@@ -88,7 +88,7 @@ chronoscope pilot check --store demo_store
 chronoscope pilot report --store demo_store --time 2026-01-25T14:00:00Z --end 2026-01-25T16:00:00Z
 ```
 
-Open the `.html` file it names. `mode`, `radio_temp` and `batt_voltage` should be the top three. The
+Open the `.html` file it names. `mode`, `batt_voltage` and `radio_temp` should be the top three. The
 example only shows that the tool runs; it says nothing about accuracy.
 
 ## 3. Your own data

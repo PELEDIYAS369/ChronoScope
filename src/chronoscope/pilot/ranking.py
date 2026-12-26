@@ -54,6 +54,7 @@ SHORT = pd.Timedelta(hours=2)  # events up to this long are ordered by the finer
 MAX_CELLS = 60_000_000  # samples times series that the channels are explained from: about half a gigabyte
 MAX_SERIES = 400  # more channels and states than this are not explained by each other
 ROWS_PER_TERM = 5  # normal samples for every number that is learned
+LATE = 3  # times a channel's usual step without a new sample at the end of an event: its data are late
 GAP = 10  # samples: nobody sent anything for this long
 
 
@@ -189,7 +190,7 @@ def _short_score(series: list[pd.Series], start: pd.Timestamp, end: pd.Timestamp
 
 def _side_by_side(series: dict[str, list[pd.Series]], start: pd.Timestamp, end: pd.Timestamp, known: list) -> tuple | None:
     """All channels at the same times, for ``_explained_by``: (values, first sample of the event, samples that are not normal,
-    where the data come back after a gap). None where there is too little to learn from."""
+    where the data come back after a gap, channels whose data stop before the end of the event). None where there is too little to learn from."""
     columns = [(c, q) for c, qs in series.items() for q in qs]
     steps = [np.median(np.diff(q.index[-10_000:].asi8)) for _, q in columns if len(q) > max(LAGS)]
     if len(columns) < 2 or len(columns) > MAX_SERIES or not steps or min(steps) <= 0:
@@ -213,16 +214,31 @@ def _side_by_side(series: dict[str, list[pd.Series]], start: pd.Timestamp, end: 
     busy[before:] = False
     if (~busy[:before]).sum() < ROWS_PER_TERM * (len(columns) * (1 + len(LAGS)) + 1):
         return None
-    return v, before, busy, ends[ends < before]
+    late = np.array([end - q.index[max(q.index.searchsorted(end, "right") - 1, 0)] > max(GAP * step, LATE * pd.Series(q.index[-10_000:]).diff().median())
+                     for _, q in columns])
+    return v, before, busy, ends[ends < before], late
+
+
+def _rest(v: np.ndarray, a: int, b: int, busy: np.ndarray, starts: np.ndarray, late: np.ndarray) -> np.ndarray:
+    return scores(v, a, b, busy, starts)
+
+
+def _steady(v: np.ndarray, a: int, b: int, busy: np.ndarray, starts: np.ndarray, late: np.ndarray) -> np.ndarray:
+    """EXP-062's score. Channels whose data are late are left out: their last value stands still, and those that measure the
+    same would seem to be wrong."""
+    out = np.zeros(v.shape[1])
+    if (~late).sum() > 1:
+        out[~late] = levels(v[:, ~late] if late.any() else v, a, b, busy, starts)
+    return out
 
 
 def _explained_by(score, series: dict[str, list[pd.Series]], start: pd.Timestamp, end: pd.Timestamp, grid: tuple | None) -> dict[str, float]:
-    """``score`` (``scores`` or ``levels``) per channel; a channel that sent nothing in the event has 0."""
+    """``score`` per channel; a channel that sent nothing in the event has 0."""
     if grid is None:
         return {}
-    v, before, busy, starts = grid
+    v, before, busy, starts, late = grid
     out: dict[str, float] = {}
-    for (c, q), s in zip([(c, q) for c, qs in series.items() for q in qs], score(v, before, len(v), busy, starts)):
+    for (c, q), s in zip([(c, q) for c, qs in series.items() for q in qs], score(v, before, len(v), busy, starts, late)):
         silent = q.index.searchsorted(start) == q.index.searchsorted(end, "right")
         out[c] = max(out.get(c, 0.0), 0.0 if silent else float(s))
     return out
@@ -231,7 +247,7 @@ def _explained_by(score, series: dict[str, list[pd.Series]], start: pd.Timestamp
 def _not_explained(series: dict[str, list[pd.Series]], start: pd.Timestamp, end: pd.Timestamp, known: list) -> dict[str, float]:
     """EXP-059's score per channel: its finer score after everything is taken out that the other channels now and all
     channels just before explain. Empty where there is too little to learn that from."""
-    return _explained_by(scores, series, start, end, _side_by_side(series, start, end, known))
+    return _explained_by(_rest, series, start, end, _side_by_side(series, start, end, known))
 
 
 def rank(store: Store, start, end=None, *, baseline_days: float | None = None, compare: bool = True,
@@ -359,8 +375,8 @@ def rank(store: Store, start, end=None, *, baseline_days: float | None = None, c
                 f.short, f.detail = short, detail or f.detail
     stands_out = finer and max(f.short for f in found) >= STANDS_OUT  # otherwise there is nothing to explain (EXP-060)
     grid = _side_by_side(used, start, end, known) if finer and explain and not condition else None
-    rest = _explained_by(scores, used, start, end, grid) if stands_out else {}
-    steady = _explained_by(levels, used, start, end, grid)
+    rest = _explained_by(_rest, used, start, end, grid) if stands_out else {}
+    steady = _explained_by(_steady, used, start, end, grid)
     for f in found:
         f.rest, f.steady = rest.get(f.channel), steady.get(f.channel, 0.0)
         note = (f"unusual by itself ({f.short:.2f}), but the other channels explain it, perhaps only a reaction" if f.reacts else

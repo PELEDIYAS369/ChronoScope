@@ -57,7 +57,7 @@ def test_the_example_needs_nothing_but_the_program(tmp_path, monkeypatch, capsys
     monkeypatch.chdir(tmp_path)
     assert pilot(["start", "--example"]) == 0
     assert "write radio_temp; batt_voltage" in capsys.readouterr().out
-    assert blind.read_answers("example_chronoscope/test/answers.json")["answers"][0]["ranking"][:3] == ["mode", "radio_temp", "batt_voltage"]
+    assert blind.read_answers("example_chronoscope/test/answers.json")["answers"][0]["ranking"][:3] == ["mode", "batt_voltage", "radio_temp"]
 
 
 def test_the_installed_example_is_the_one_in_the_repository():

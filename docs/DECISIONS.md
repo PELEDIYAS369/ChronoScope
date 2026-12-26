@@ -17,6 +17,11 @@ others explain at least 90% of the channel, where it is twice as rare as the fir
 **Why:** a wrong but steady value was new to the old score for one sample only, and a slow drift never. On 776 faults in 97 real sensors the broken one is among the first three for 73% instead of 70% (EXP-062): drifting 74% instead of 66%, stuck 37% instead of
 30%, shifted 88% instead of 91%. On used data real drones go from 67% to 74%, GPS stays level, and a test plant loses 2 of 109.
 
+**Channels whose data are late** are left out of the comparison (no sample for three of their usual steps at the end of the event). Otherwise the last value they sent stands still and a healthy channel next to them looks wrong. A test of live mode showed this
+before the merge.
+
+**A sensor without neighbours gains nothing,** so it can lose a place to one that has them. In the invented example of `pilot start` the battery voltage now comes before the radio temperature that drained it; both stay among the first three.
+
 **Not used** in the cases in which DEC-057 is not: early answers, named load channels, more than 400 channels, too little history.
 
 **Rejected:** counting it for every channel. It finds more in the solar wind (74% instead of 65%) but costs GPS troubles, about 55% instead of 80%.
