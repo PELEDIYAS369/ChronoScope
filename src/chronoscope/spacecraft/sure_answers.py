@@ -190,14 +190,14 @@ def one(v: pd.DataFrame, past: int, named: str, info: dict, calm: pd.DataFrame |
     return info | row | {"calm": quiet and {k: quiet[k] for k in ("label", "lead", "score")} | {"in3": quiet["rank"]["in3"]}}
 
 
-def run(root: Path, workers: int = 4) -> list[dict]:
+def run(root: Path, workers: int = 2) -> list[dict]:
     rows = []
     for code, name in NETWORKS.items():
         v, wrong, marked = network(root, code)
         there, names = v.notna().to_numpy(), list(v)
         todo = [(j, *u) for j in troubles(names, wrong, marked) if (u := usable(there, marked, j))]
         with ProcessPoolExecutor(workers) as pool:
-            for k in range(0, len(todo), 8 * workers):  # the readings are sent along, a few troubles at a time
+            for k in range(0, len(todo), 8 * workers):  # the readings are sent along, a few troubles at a time; two workers need about 12 GB
                 sent = []
                 for j, past, keep in todo[k:k + 8 * workers]:
                     a, b, c = j["a"], min(j["b"], j["a"] + LONGEST), names[j["c"]]
