@@ -11,6 +11,32 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-067: A different place and a different kind of sensor. Does the ranking still name the one that failed?
+
+**Date:** 2026-12-26
+**Status:** PLANNED. No reading has been scored.
+
+**Why:** the last improvements (EXP-062 to EXP-066) were found and tested on water sensors, the last two on one river. Whether they help anywhere else is open.
+
+**Data: soil moisture in the deciduous forest Hohes Holz, Germany,** 2014 to 2025 (doi 10.5281/zenodo.17531749, CC BY 4.0). 24 boxes with 6 or 7 sensors each at different depths, 148 in all, raw readings every 10 to 15 minutes (every minute in four boxes). Every reading has five marks.
+One of them was set by hand: fine, minor or critical. The others come from automatic rules or say that data are missing; they are not used.
+
+**What is tested:** `pilot rank` as it is on the main branch (c407ca5), called the way a team calls it, with nothing changed for these data. Next to it version 0.3.0, the last release, on the same troubles.
+
+**The troubles:** every stretch marked by hand, at least half of it critical. Marks less than six hours apart are one trouble, and a day without a mark must come before. Where four or more sensors of a box come under a mark within a day it is the box and not a sensor: not used. The past is the last 120, 60 or
+30 days, the longest in which the sensor sent in at least 80% of the hours. Of a trouble longer than two weeks the first two weeks are looked at. Other sensors under a mark at the time are left out. At least 15 sensors must be there.
+
+**Read so far:** the marks and which readings are there. 907 troubles can be used, on 124 sensors in 251 weeks: 174 of up to two hours, 564 longer than two days. Half the time there are more than 52 sensors to choose from, so chance is about 6%. That the code runs, and how long it takes, was tried on seven
+ordinary moments three days before a trouble; no ranking was printed.
+
+**Question 1, does it name the sensor? Pass (both):** among the first three for more than 36% (the result of EXP-066); and more often than with every simple method (z of the mean, largest z, BARO), with 95% intervals above zero (whole weeks drawn).
+
+**Question 2, is it better than version 0.3.0? Pass:** more often, with a 95% interval above zero.
+
+**Question 3, troubles longer than two days. Pass:** among the first three for more than 26% (the result of EXP-066).
+
+**Limits known before:** the marks do not say what was wrong with the sensor, and whoever set them looked at the readings, so troubles that nobody could see are missing. All sensors measure the same quantity.
+
 ## EXP-066: Sensor troubles of more than two days. Does it help to compare with the day before?
 
 **Date:** 2026-12-26
