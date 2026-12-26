@@ -5,6 +5,7 @@ EXP-068: are the chances kept? Of all statements that say 80%, about 80% should 
     python -m src.chronoscope.universal.honest questions FOLDER      # the same screenshots
     python -m src.chronoscope.universal.honest sky IMAGE CATALOGUE   # Hubble Ultra Deep Field, the half right of x = 5250
     python -m src.chronoscope.universal.honest future LOGS           # status logs of a wind farm
+    python -m src.chronoscope.universal.honest spacecraft M1 M2      # EXP-069: folders with labels.csv and anomaly_types.csv of ESA-AD
 """
 
 from __future__ import annotations
@@ -18,11 +19,13 @@ from pathlib import Path
 import numpy as np
 from scipy import ndimage
 
-from src.chronoscope.universal import forecast, greenbyte, picture
+from src.chronoscope.universal import forecast, greenbyte, picture, space
 from src.chronoscope.universal.ask import ask
+from src.chronoscope.universal.language import Statement
 
 HALF = 5250  # practice was on the columns left of this
 CELL = 128
+MANY = 40  # cases that a class needs to be looked at by itself
 # Written before the pages were turned into pictures: a question, and what a right answer must contain; None: the pages do not say it
 QUESTIONS = (
     ("Within how many hours will receipt be acknowledged?", "48 hours"),
@@ -54,7 +57,8 @@ def kept(said: Sequence[float], came: Sequence[bool]) -> dict:
     p, y = np.asarray(said, float), np.asarray(came, float)
     k = np.minimum((p * 10).astype(int), 9)
     rows = [{"said": round(float(p[k == i].mean()), 3), "came": round(float(y[k == i].mean()), 3), "cases": int((k == i).sum())} for i in np.unique(k)]
-    return {"cases": len(p), "gap": round(sum(r["cases"] * abs(r["said"] - r["came"]) for r in rows) / len(p), 4), "classes": rows}
+    worst = max((abs(r["said"] - r["came"]) for r in rows if r["cases"] >= MANY), default=0.0)
+    return {"cases": len(p), "worst class": round(worst, 3), "gap": round(sum(r["cases"] * abs(r["said"] - r["came"]) for r in rows) / len(p), 4), "classes": rows}
 
 
 def true_words(words: list, box: tuple[int, int, int, int]) -> str:
@@ -120,14 +124,14 @@ def sky(image: Path, catalogue: Path) -> dict:
             "of these found": round(float(seen.mean()), 4)}
 
 
-def future(logs: list[Path]) -> dict:
+def future(record: list[Statement]) -> dict:
     """Each forecast uses only what was known when the machine ran again. ``always the same`` is the share over all problems so
     far, ``by problem`` the share of this problem so far. The lead is in Brier score, with a 95% range (whole machine-months drawn)."""
-    every = forecast.episodes(greenbyte.read(logs))
+    every = forecast.episodes(record)
     out: dict = {"episodes": len(every)}
     rows: dict[int, list] = {d: [] for d in forecast.WINDOWS}
-    for i, now in enumerate(every):
-        for c in forecast.chances(every[:i], now):
+    for i, (now, said) in enumerate(zip(every, forecast.all_chances(every), strict=True)):
+        for c in said:
             if now.back[c.days] is not None:
                 done = [m for m in every[:i] if m.back[c.days] is not None and m.end + c.days * forecast.DAY <= now.end]
                 mine = [m.back[c.days] for m in done if m.kind == now.kind]
@@ -151,10 +155,11 @@ def future(logs: list[Path]) -> dict:
 
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(description="EXP-068: are the chances kept?")
-    p.add_argument("what", choices=("words", "questions", "sky", "future"))
+    p.add_argument("what", choices=("words", "questions", "sky", "future", "spacecraft"))
     p.add_argument("data", type=Path, nargs="+")
     a = p.parse_args(argv)
-    got = words(a.data[0]) if a.what == "words" else questions(a.data[0]) if a.what == "questions" else sky(*a.data) if a.what == "sky" else future(sorted(a.data[0].glob("Status_*.csv")))
+    got = words(a.data[0]) if a.what == "words" else questions(a.data[0]) if a.what == "questions" else sky(*a.data) if a.what == "sky" else future(
+        greenbyte.read(sorted(a.data[0].glob("Status_*.csv"))) if a.what == "future" else [s for f in a.data for s in space.esa(f)])
     print(json.dumps(got, indent=1))
 
 

@@ -5,6 +5,7 @@ What happens next, by when, and how likely, from the events in a record; the cha
 The question is asked when a machine runs again after a problem: does the same problem come back within 1, 7 or 30 days?
 "The repair holds" is the opposite. The answer comes from counting what happened after earlier problems. A count for a narrow
 group (this problem, on a machine that had it lately, after work on site) is pulled towards the wider group's share, the more so the fewer cases it has.
+The forecasts that were made before are looked at too: if they were too sure, the next one is less sure (EXP-069).
 A chance is never 0% or 100%: no finite history can promise that.
 """
 
@@ -24,8 +25,11 @@ DAY = pd.Timedelta(days=1)
 WINDOWS = (1, 7, 30)  # days
 JOIN = pd.Timedelta(hours=1)  # stops with less than this between them are one episode
 RECENT = 30 * DAY  # "had it lately" looks back this far
-PULL = 10.0  # a wider group's share counts like this many cases
+PULL = 30.0  # a wider group's share counts like this many cases
 HALF_LIFE = 730.0  # days after which a past case counts half
+LEARN = 20  # forecasts that must have come true or not before the next one is corrected by them
+MEMORY = 180.0  # days after which a past forecast counts half in that
+TRUST = 5.0  # how strongly the correction holds on to "no correction"
 LEAST = 10  # past cases of this very problem that an answer needs
 
 
@@ -107,26 +111,63 @@ def _groups(m: Episode) -> tuple[tuple, ...]:
     return (), ("lately", lately), ("kind", m.kind), ("kind", m.kind, lately), ("kind", m.kind, lately, m.worked)
 
 
-def chances(past: Sequence[Episode], now: Episode) -> list[Chance]:
-    """The chance that the same problem comes back, per window. Only cases whose window was over before ``now`` ended are
-    counted. Empty with fewer than LEAST cases of this problem: then the honest answer is "not known"."""
-    out = []
-    for days in WINDOWS:
-        done = [m for m in past if m.back[days] is not None and m.end + days * DAY <= now.end]
-        if (cases := sum(m.kind == now.kind for m in done)) < LEAST:
+def _counted(every: Sequence[Episode], days: int, end: np.ndarray, ok: np.ndarray, hit: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Per episode: (share counted, cases it weighs, cases of the same problem); NaN with fewer than LEAST of those."""
+    groups, ids = [_groups(m) for m in every], []
+    for level in range(len(groups[0])):
+        number: dict = {}
+        ids.append(np.array([number.setdefault(g[level], len(number)) for g in groups]))
+    share, total, cases = np.full(len(every), np.nan), np.zeros(len(every)), np.zeros(len(every), dtype=int)
+    for i in range(len(every)):
+        done = np.flatnonzero(ok[:i] & (end[:i] + days <= end[i]))
+        cases[i] = (ids[2][done] == ids[2][i]).sum()
+        if cases[i] < LEAST:
             continue
-        weight = np.array([0.5 ** ((now.end - m.end) / DAY / HALF_LIFE) for m in done])
-        hit = np.array([m.back[days] for m in done], dtype=float)
-        groups = [_groups(m) for m in done]
-        share, total = 0.5, 2.0  # one case each way before anything is known
-        for level, g in enumerate(_groups(now)):
-            inside = np.array([q[level] == g for q in groups])
-            n = float(weight[inside].sum())
-            pull = 2.0 if level == 0 else PULL
-            share, total = (float((weight * hit)[inside].sum()) + pull * share) / (n + pull), n + pull
-        low, high = beta.ppf([0.05, 0.95], share * total, (1 - share) * total)
-        out.append(Chance(days, share, float(low), float(high), cases))
+        weight = 0.5 ** ((end[i] - end[done]) / HALF_LIFE)
+        p, n = 0.5, 2.0  # one case each way before anything is known
+        for level, k in enumerate(ids):
+            inside = k[done] == k[i]
+            w, pull = float(weight[inside].sum()), 2.0 if level == 0 else PULL
+            p, n = (float((weight * hit[done])[inside].sum()) + pull * p) / (w + pull), w + pull
+        share[i], total[i] = p, n
+    return share, total, cases
+
+
+def _corrected(share: np.ndarray, i: int, days: int, end: np.ndarray, ok: np.ndarray, hit: np.ndarray) -> float:
+    """The share of episode ``i``, corrected by how the forecasts before it came out: too sure lately, less sure now."""
+    done = np.flatnonzero(ok[:i] & (end[:i] + days <= end[i]) & ~np.isnan(share[:i]))
+    if len(done) < LEARN:
+        return float(share[i])
+    x, y, w = np.log(share[done] / (1 - share[done])), hit[done], 0.5 ** ((end[i] - end[done]) / MEMORY)
+    a, b = 0.0, 1.0
+    for _ in range(6):  # Newton's method for a logistic curve
+        z = 1 / (1 + np.exp(-(a + b * x)))
+        r, v = w * (z - y), w * z * (1 - z)
+        step = np.linalg.solve([[v.sum() + TRUST, (v * x).sum()], [(v * x).sum(), (v * x * x).sum() + TRUST]],
+                               [r.sum() + TRUST * a, (r * x).sum() + TRUST * (b - 1)])
+        a, b = a - step[0], b - step[1]
+    return float(1 / (1 + np.exp(-(a + max(b, 0.0) * np.log(share[i] / (1 - share[i]))))))
+
+
+def all_chances(every: Sequence[Episode], only_last: bool = False) -> list[list[Chance]]:
+    """Per episode the chances that the same problem comes back, one per window, each from what was known when the machine ran again:
+    only cases whose window was over by then are counted. Empty with fewer than LEAST cases of the problem: then the honest answer is "not known"."""
+    out: list[list[Chance]] = [[] for _ in every]
+    end = np.array([(m.end - pd.Timestamp(0)) / DAY for m in every])
+    for days in WINDOWS:
+        ok, hit = np.array([m.back[days] is not None for m in every]), np.array([bool(m.back[days]) for m in every], dtype=float)
+        share, total, cases = _counted(every, days, end, ok, hit)
+        for i in [len(every) - 1] if only_last else range(len(every)):
+            if not np.isnan(share[i]):
+                p = min(max(_corrected(share, i, days, end, ok, hit), 0.005), 0.995)
+                low, high = beta.ppf([0.05, 0.95], p * total[i], (1 - p) * total[i])
+                out[i].append(Chance(days, p, float(low), float(high), int(cases[i])))
     return out
+
+
+def chances(past: Sequence[Episode], now: Episode) -> list[Chance]:
+    """For one episode; ``past`` in the order in which the machines ran again."""
+    return all_chances([*(m for m in past if m.end <= now.end and m is not now), now], only_last=True)[-1]
 
 
 @dataclass

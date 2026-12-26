@@ -11,6 +11,31 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-069: Does the same problem of a spacecraft come back? Are those chances kept?
+
+**Date:** 2026-12-26
+**Status:** PLAN. Written and pushed with the code before any forecast was made for a spacecraft.
+
+**Why:** the developer narrowed the goal to space data and spacecraft hardware. And the most confident forecasts of EXP-068 were far too high: 74% said, 14% came true.
+
+**The repair (`universal/forecast.py`):** every forecast is corrected by how the forecasts before it came out, those of the last months most. If they were too sure, the next one is less sure. A narrow group is also pulled more strongly towards the wider one (30 cases instead of 10).
+Chosen from 36 combinations on the two wind farms of EXP-068, which are used up:
+
+| | Gap, 1, 7, 30 days, before | with the repair | Worst class of 40 cases or more, before | with the repair |
+|---|---|---|---|---|
+| Kelmarsh | 8.2, 9.1, 5.4 | 4.4, 6.6, 8.9 | 20, 31, 11 | 8, 18, 20 |
+| Penmanshiel | 9.1, 9.5, 7.8 | 6.6, 5.7, 6.5 | 60, 60, 28 | 20, 22, 16 |
+
+**Data:** the problem records of Mission 1 and Mission 2 of ESA's Anomalies Dataset (zenodo 12528696): 196 and 644 events with ESA's class for each. Anomalies and rare events count; gaps in the data do not. Mission 3 is left out: it has only 33.
+
+**Question:** when an event is over, does one of the same class begin within 1, 7 or 30 days? Everything as for the wind turbines, both missions in one run, each forecast only from what was known then.
+
+**Pass (all):** gap at most 10 points in each window; no class of forecasts with 40 cases or more is off by more than 25 points; for 7 days better than always giving the share over all events so far (Brier score, 95% range above zero, whole mission-months drawn).
+
+**Read so far:** how many events each category and the largest classes have, and the first and last date. The telemetry of these missions was used in other tests, for other questions.
+
+**Limits known before:** many rare events are planned operations that come back by plan, which makes them easier to foresee than failures. The classes are ESA's, given afterwards.
+
 ## EXP-068: Any input in one language. Are its chances kept?
 
 **Date:** 2026-12-26
