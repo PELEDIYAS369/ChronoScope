@@ -3,7 +3,7 @@
 Read this first in every session. Update it at the end. The detailed record is in
 [DECISIONS.md](DECISIONS.md) and [EXPERIMENTS.md](EXPERIMENTS.md).
 
-**Last updated:** 2026-12-24
+**Last updated:** 2026-12-26
 
 ## Where we are
 
@@ -47,6 +47,8 @@ Read this first in every session. Update it at the end. The detailed record is i
 - **Cause or reaction (EXP-059, DEC-057), passed on real drones:** the order of short events now goes by what the other channels do not explain. On 198 troubles that nobody staged, the system that failed is among the first three for 64%,
   the version before has 52%, simple methods 28 to 41%, chance 41%. The gain is in mechanical and electrical troubles only. No loss on the test plant or on computer faults.
   GPS troubles got worse at first. Now the old order stays where no channel stands out, and GPS is level with it (80% of 40, used data). Tested on 60 sensor failures of a **simulated** drone (EXP-060), passed: GPS 10 of 10 like before, all six sensors 80% instead of 25%.
+- **A sensor that is wrong but steady (EXP-062, DEC-060), passed:** channels are now also compared with those that measure nearly the same. On 776 faults put into 97 real sensors of a greenhouse for space missions the broken one is among the first three for 73%,
+  the version before has 70%, simple methods 10 to 25%. A small gain, on drifting and stuck sensors; the faults were staged.
 - **Real data as they arrive (EXP-048), delay passed:** two NOAA satellites followed live for 40 minutes, 114 channels. Samples were 2 to 5 minutes old on arrival (5-minute channels up to 9), reports followed their
   data after 9 to 12 seconds, no sample was lost. Whether the ranking finds real solar flares is counted until 2026-12-30. Late data no longer repeat a message (DEC-050).
 - **"Seen before?" (EXP-036, DEC-044), passed on one satellite's own past events:** the most similar one had the same main cause for 47 of 52 (Mission 1) and

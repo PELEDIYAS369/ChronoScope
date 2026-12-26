@@ -6,6 +6,23 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-060: Short events also look for a steady difference between channels that measure the same
+
+**Date:** 2026-12-26
+**Status:** Accepted with the merge of its pull request
+
+**Decision:** next to the order of DEC-057, `pilot rank` predicts every channel from the other channels at the same moment only, and scores how far its mean over half the event is from that. The larger of the two scores counts. The new one counts only where the
+others explain at least 90% of the channel, where it is twice as rare as the first, and where it stands out at all (1.3).
+
+**Why:** a wrong but steady value was new to the old score for one sample only, and a slow drift never. On 776 faults in 97 real sensors the broken one is among the first three for 73% instead of 70% (EXP-062): drifting 74% instead of 66%, stuck 37% instead of
+30%, shifted 88% instead of 91%. On used data real drones go from 67% to 74%, GPS stays level, and a test plant loses 2 of 109.
+
+**Not used** in the cases in which DEC-057 is not: early answers, named load channels, more than 400 channels, too little history.
+
+**Rejected:** counting it for every channel. It finds more in the solar wind (74% instead of 65%) but costs GPS troubles, about 55% instead of 80%.
+
+---
+
 ## DEC-059: Names from the data are text everywhere, and what stays open is written down
 
 **Date:** 2026-12-24

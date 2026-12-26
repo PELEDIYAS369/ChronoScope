@@ -226,6 +226,20 @@ def test_the_healthy_twin_of_a_broken_sensor_is_said_to_be_as_usual_by_itself(tm
     assert twin.misfit and twin.flagged and "does not fit the other channels" in twin.detail
 
 
+def test_a_sensor_that_drifts_inside_its_usual_range_is_named(tmp_path):
+    rng = np.random.default_rng(7)
+    data, at, _ = _with_a_reaction()
+    t, end = data["a"].index, at + pd.Timedelta("59min")
+    same = np.convolve(rng.normal(size=len(t) + 299), np.ones(300) / 17, "valid")
+    data = {f"t{k}": pd.Series(same + rng.normal(0, 0.05, len(t)), index=t) for k in range(3)} | {"a": data["a"], "b": data["b"]}
+    event = (t >= at) & (t <= end)
+    data["t1"] = data["t1"] + np.where(event, np.cumsum(event) / event.sum() * 0.4, 0.0)
+    store = _store(tmp_path, data)
+    got = rank(store, at, end)
+    assert got.ranked[0].channel == "t1" and got.ranked[0].steady >= 1.3 and got.ranked[0].shown == got.ranked[0].steady
+    assert all(x.steady == 0 for x in rank(store, at, end, explain=False).ranked)
+
+
 def test_a_gap_and_a_slower_channel_do_not_stop_the_explaining(tmp_path):
     data, at, end = _with_a_reaction()
     gap = slice(at - pd.Timedelta("3D"), at - pd.Timedelta("2D"))

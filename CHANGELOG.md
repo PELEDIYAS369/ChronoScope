@@ -6,6 +6,11 @@ the failures, is in [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md).
 Before 1.0, a new middle number (0.2 to 0.3) may change commands, settings or the store; the entry says so under
 "Before you update". A new last number (0.2.0 to 0.2.1) only repairs.
 
+## Not released yet
+
+- **A sensor that is wrong but steady is found more often.** In short events, channels are also compared with those that otherwise show nearly the same. On 776 faults put into 97 real sensors the broken one is among the first three for 73% instead of 70%; most of the gain
+  is on sensors that drift or are stuck, and shifted ones lose a little (88% instead of 91%). Such a channel gets the note "a steady difference to the channels that otherwise show nearly the same".
+
 ## 0.3.0 (2026-12-24)
 
 - **Short events are ordered by what the other channels do not explain.** A part that only reacts no longer comes before the one that failed so often: on 198 troubles of real drones the right system was among the first three for 64% instead of 52%, and on 60 sensor failures of a simulated drone for 80% instead of 25%.

@@ -14,7 +14,7 @@ Format: most recent experiments at the top. Number them sequentially
 ## EXP-062: A sensor that is wrong but steady. Does the ranking name it?
 
 **Date:** 2026-12-26
-**Status:** RUNNING. Plan and code were pushed before any fault was put into the test months; run once.
+**Status:** COMPLETE: PASS, both questions. The broken sensor is among the first three for 73%, with the order now 70%. A small gain, 3 points (1 to 5). Plan and code were pushed (fab758d) before any fault was put into the test months; run once.
 
 **Why:** the practice of EXP-061 showed a weak spot. When one of three instruments that measure the same thing shows a shifted or slowly drifting value, the order of short events names the right spacecraft for 81% and 39% on a quiet day, a simple
 two-against-one vote for 94% and 75%.
@@ -70,6 +70,36 @@ Everything else stays as recorded.
 - The greenhouse may have had real sensor failures in 2020. They are not marked and count against every method.
 
 **FREEZE RECORD, 2026-12-26:** `src/chronoscope/spacecraft/wrong_sensor.py`, `src/chronoscope/spacecraft/unexplained.py`; the command is `python -m src.chronoscope.spacecraft.wrong_sensor --root edeniss2020 --part test --json exp062.json`.
+
+### Result, run once
+
+776 faults, none left out.
+
+| First three | With the repair | Order now | Before 0.3.0 | z of the mean | Largest z | BARO |
+|---|---|---|---|---|---|---|
+| Shifted | 88% | **91%** | 71% | 20% | 21% | 10% |
+| Drifting away | **74%** | 66% | 53% | 8% | 13% | 6% |
+| Stuck | **37%** | 30% | 0% | 7% | 3% | 0% |
+| Noisy | 93% | 94% | 95% | 4% | 65% | 31% |
+| **All** | **73%** | 70% | 55% | 10% | 25% | 12% |
+| First channel, all | 59% | 56% | 44% | 4% | 11% | 6% |
+
+| Lead of the repair, first three | Points (95%) |
+|---|---|
+| Order now | 3 (1 to 5) |
+| z of the mean | 64 (60 to 67) |
+| Largest z | 48 (44 to 52) |
+| BARO | 62 (58 to 65) |
+
+- **Question 1: PASS.** 73%, 64% were needed. The order now would have passed too.
+- **Question 2: PASS.** All three marks. At 200 ordinary moments a channel is called unusual in 3.5%, now 3%.
+
+**What it means:** the repair does what it was made for, on drifting and stuck sensors, and costs a little on shifted ones. Most of the 73% was there before it. The simple methods fail because a wrong value of one standard deviation lies inside the usual
+range, and only the other sensors show that it is wrong.
+
+**What affects it:** how many sensors measure nearly the same. Lamp temperatures (38 of them) reach 86%, tanks and pipes 62%. A sensor that is alone cannot be checked this way.
+
+**What to beat:** 73% on these faults, and 64% on troubles that nobody staged. Not shown: real sensor failures with a known sensor. The gain on real drones (67% to 74%) is on used data.
 
 ---
 
