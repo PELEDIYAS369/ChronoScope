@@ -11,6 +11,46 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-066: Sensor troubles of more than two days. Does it help to compare with the day before?
+
+**Date:** 2026-12-26
+**Status:** PLANNED. The readings of 2024 and 2025 have not been scored.
+
+**Why:** EXP-065 had the right sensor among the first three for 52% of the troubles of more than two hours, but only for 35% beyond two days, and for 40% of the turbidity sensors, where BARO has 49%.
+
+**What was found:** the restlessness of a sensor was compared with months in which storms and calm days are mixed. A turbidity sensor that becomes restless on a calm day has been that restless before, in every storm.
+
+**The repair (`spacecraft/calm_before.py`):** for every two hours of the trouble, how many times larger is the mean step from sample to sample than on the day before the trouble began? How rare was such a multiple in the past? The mean of these rarities takes the place of
+the old restlessness in the sum of EXP-065 and counts three times. The other three parts stay as they are.
+
+**Practice, on data used before,** first three, about 200 combinations looked at, so these numbers are optimistic:
+
+| | Cases | Order of EXP-065 | With the repair |
+|---|---|---|---|
+| Cache la Poudre 2019 to 2022, all | 549 | 52% | 61% |
+| of these longer than two days | 63 | 35% | 49% |
+| of these turbidity (BARO 49%) | 141 | 40% | 58% |
+| Logan River, longer than two hours | 232 | 66% | 78% |
+| Lakes, longer than two hours | 23 | 70% | 83% |
+| ESA Mission 1, longer than two hours | 68 | 64 of 68 | 64 of 68 |
+
+Stronger versions, up to 63% on the first line, were dropped: they lost up to six anomalies of ESA Mission 1.
+
+**It depends on the start time.** On a quarter of the troubles of 2019 to 2022: with the start noted 2 hours too early 51% against 47%, 6 hours too early 51% against 43%, but 2 hours too late 47% against 49%, because the day before then already holds a part of the trouble.
+
+**Data:** the river of EXP-065, years 2024 and 2025, same rules for what is a trouble and what can be used.
+
+**Read so far:** the marks and which values are there. 720 troubles can be used (244 and 476), on 113 sensors in 62 weeks. **This is a harder test than the last one:** half of the troubles are longer than 56 hours (5.75 before), and there are about 82 sensors to choose from
+at a time instead of 25, so chance is about 4% instead of 13%.
+
+**Question 1, is it better than the last result? Pass (all):** among the first three for more than 52% of all troubles; for more than 35% of those longer than two days; and more often than with every simple method (z of the mean, largest z, BARO), with 95% intervals above zero (whole weeks drawn).
+
+**Question 2, is the repair better on the same troubles? Pass:** more often than with the order of EXP-065, with a 95% interval above zero.
+
+**Question 3, turbidity. Pass:** more often than with BARO.
+
+**Limits known before:** the same river and team as in EXP-065, so a pass does not show that it works elsewhere.
+
 ## EXP-065: A sensor is in trouble for hours or days. Does the ranking name it?
 
 **Date:** 2026-12-26
