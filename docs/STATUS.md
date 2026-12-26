@@ -55,6 +55,8 @@ Read this first in every session. Update it at the end. The detailed record is i
   method has 48%, chance 7%. The new score is not clearly better, so `pilot rank` stays as it is. Troubles of up to two hours are right for 82%, longer ones for about a third.
 - **Troubles of hours or days (EXP-065, DEC-063), passed:** `pilot rank` now looks at the whole event, not only at its first day. On 549 real sensor troubles in a river not used before the marked sensor is among the first three for 52%, before 45%, simple methods 16 to 28%,
   chance 13%. Nothing is lost on long ESA anomalies (64 of 68, before 63). Beyond two days it is right for 35% only.
+- **Troubles of more than two days (EXP-066, DEC-064), the marks failed, the repair passed:** restlessness is now compared with the day before the event. On 720 troubles of the same river in 2024 and 2025, with about 82 sensors to choose from, the marked sensor is among the first three for 36%, the version
+  before has 28%, simple methods 10 to 24%, chance 4%. 52% were needed. Beyond two days it is 26%, and on turbidity BARO is ahead (35% against 28%).
 - **Real data as they arrive (EXP-048), delay passed:** two NOAA satellites followed live for 40 minutes, 114 channels. Samples were 2 to 5 minutes old on arrival (5-minute channels up to 9), reports followed their
   data after 9 to 12 seconds, no sample was lost. Whether the ranking finds real solar flares is counted until 2026-12-30. Late data no longer repeat a message (DEC-050).
 - **"Seen before?" (EXP-036, DEC-044), passed on one satellite's own past events:** the most similar one had the same main cause for 47 of 52 (Mission 1) and

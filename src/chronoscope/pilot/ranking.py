@@ -33,7 +33,8 @@ from src.chronoscope.pilot.steps import late_steps
 from src.chronoscope.pilot.store import Store
 from src.chronoscope.spacecraft import root_channel as rc
 from src.chronoscope.spacecraft.esa_adb import AnomalyEvent
-from src.chronoscope.spacecraft.long_troubles import restless, shifted, standard
+from src.chronoscope.spacecraft.calm_before import WEIGHT, unrest
+from src.chronoscope.spacecraft.long_troubles import shifted, standard
 from src.chronoscope.spacecraft.operating import adjusted_score, left_over
 from src.chronoscope.spacecraft.seen_before import direction
 from src.chronoscope.spacecraft.short_faults import MAX_PAST as MAX_SAMPLES
@@ -47,7 +48,7 @@ TOO_SHORT = ("No score reaches the 3.29 flag level. The history is short for an 
 FIRST_DAY = ("This event is longer than a day, and only its first 24 hours were looked at. If the trouble grew slowly, mark the last day instead: "
              "on real wind turbine failures that built up over days or weeks, the first day pointed at the failed part in 1 of 24, the last day in 10.")
 WHOLE_EVENT = ("This event is longer than a day. The order looks at all of it (up to two weeks), but what is called unusual, and the plots, go by the first 24 hours. "
-               "On real river sensor failures of more than two days the failed sensor was among the first three for 35% (EXP-065). If the trouble grew slowly, "
+               "On real river sensor failures of more than two days the failed sensor was among the first three for 26%, out of about 80 (EXP-066). If the trouble grew slowly, "
                "mark its last day as well and compare.")
 GUARD = 24  # bins around a known event kept out of the reference, as in EXP-012
 MIN_WINDOWS = 100
@@ -211,7 +212,7 @@ def _short_score(series: list[pd.Series], start: pd.Timestamp, end: pd.Timestamp
 
 def _side_by_side(series: dict[str, list[pd.Series]], start: pd.Timestamp, end: pd.Timestamp, known: list, least: pd.Timedelta | None = None, most: pd.Timedelta | None = None) -> tuple | None:
     """All channels at the same times, for ``_explained_by``: (values, first sample of the event, samples that are not normal,
-    where the data come back after a gap, channels whose data stop before the end of the event, channels with a hole in the event). None where there is too little to learn from.
+    where the data come back after a gap, channels whose data stop before the end of the event, channels with a hole in the event, the step). None where there is too little to learn from.
     ``least``: the smallest step between two times. ``most``: how far back to go."""
     columns = [(c, q) for c, qs in series.items() for q in qs]
     steps = [np.median(np.diff(q.index[-10_000:].asi8)) for _, q in columns if len(q) > max(LAGS)]
@@ -240,7 +241,7 @@ def _side_by_side(series: dict[str, list[pd.Series]], start: pd.Timestamp, end: 
         return None
     late = np.array([end - q.index[max(q.index.searchsorted(end, "right") - 1, 0)] > max(GAP * step, LATE * pd.Series(q.index[-10_000:]).diff().median())
                      for _, q in columns])
-    return v, before, busy, ends[ends < before], late, holes
+    return v, before, busy, ends[ends < before], late, holes, step
 
 
 def _rest(v: np.ndarray, a: int, b: int, busy: np.ndarray, starts: np.ndarray, late: np.ndarray, holes: np.ndarray) -> np.ndarray:
@@ -265,7 +266,7 @@ def _explained_by(score, series: dict[str, list[pd.Series]], start: pd.Timestamp
     """``score`` per channel; a channel that sent nothing in the event has 0."""
     if grid is None:
         return {}
-    v, before, busy, starts, late, holes = grid
+    v, before, busy, starts, late, holes, _ = grid
     out: dict[str, float] = {}
     for (c, q), s in zip([(c, q) for c, qs in series.items() for q in qs], score(v, before, len(v), busy, starts, late, holes)):
         silent = q.index.searchsorted(start) == q.index.searchsorted(end, "right")
@@ -299,15 +300,15 @@ def _first_hours(series: dict[str, list[pd.Series]], kinds: dict[str, str], star
 
 
 def _whole_event(series: dict[str, list[pd.Series]], kinds: dict[str, str], start: pd.Timestamp, end: pd.Timestamp, known: list) -> dict[str, float]:
-    """EXP-065, what comes on top of the 5-minute score in an event longer than SHORT: the score of the first two hours, how restless the
-    channel is over the whole event, and how far it has moved from the other channels. Empty where there is too little to learn from."""
+    """EXP-066, what comes on top of the 5-minute score in an event longer than SHORT: the score of the first two hours, how far the channel
+    has moved from the others over the whole event (EXP-065), and how much more restless it is than on the day before (counts three times). Empty where there is too little to learn from."""
     grid = _side_by_side(series, start, end, known, LONG_STEP, LONG_PAST)
     if grid is None:
         return {}
-    v, before, busy = grid[:3]
+    v, before, busy, *_, step = grid
     z = standard(v.astype(float), before)
     hours = _first_hours(series, kinds, start, known)
-    over = [_best(series, f(z, before, busy)) for f in (restless, shifted)]
+    over = _best(series, shifted(z, before, busy)), _best(series, WEIGHT * unrest(z, before, step, busy))
     return {c: hours[c] + sum(x[c] for x in over) for c in series}
 
 
