@@ -11,6 +11,68 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-062: A sensor that is wrong but steady. Does the ranking name it?
+
+**Date:** 2026-12-26
+**Status:** RUNNING. Plan and code were pushed before any fault was put into the test months; run once.
+
+**Why:** the practice of EXP-061 showed a weak spot. When one of three instruments that measure the same thing shows a shifted or slowly drifting value, the order of short events names the right spacecraft for 81% and 39% on a quiet day, a simple
+two-against-one vote for 94% and 75%.
+
+**What was found:** the order (EXP-059) predicts each channel from the others and from its own past. A value that is wrong but steady is new to it for one sample. After that the channel's own past explains it. A slow drift is never new.
+
+**The repair (`levels` in `spacecraft/unexplained.py`):** a second look at each channel, from the other channels at the same moment only. The mean difference over half the event is compared with every earlier stretch as long as the event.
+- It counts only where the others explain at least 90% of the channel. Otherwise a difference says nothing about the sensor.
+- It has to be twice as rare as the first score to win, since there are now two looks, and at least 1.3 after that.
+- The spread is measured by the median, so that a stormy past does not hide a small shift.
+- The channel's score is the larger of the two.
+
+**Practice, on data used before,** first three, about 60 variants tried, so these numbers are optimistic:
+
+| | Cases | Order now | With the repair |
+|---|---|---|---|
+| Solar wind, quiet day | 336 | 60% | 65% |
+| Solar wind, stormy day | 336 | 44% | 48% |
+| Real drones (EXP-059), four kinds counted the same | 326 | 67% | 74% |
+| of these GPS | 40 | 80% | 80% |
+| Simulated drones (EXP-060) | 60 | 80% | 83% |
+| Test plant HAI 22.04 | 58 | 93% | 90% |
+| Test plant HAI 23.05 | 51 | 92% | 92% |
+
+Without the 90% rule the solar wind gets 74% and 54%, but GPS falls to about 55% and the plant loses more. The careful form was kept.
+
+**The planned test set cannot be used.** WDSEventDB (zenodo 17547955), a real water system with 7 sensor failures, does not say which sensor failed, neither in its files nor in its description. Its column names, labels and first rows without trouble were read, no event.
+
+**Test data, once:** EDEN ISS 2020 (zenodo 11485183, CC BY 4.0, German Aerospace Center): a greenhouse for long space missions, run in Antarctica. 97 sensors (temperatures, humidity, light, pressures, tanks, valves), a value every 5 minutes for a year. Many
+measure nearly the same: 38 lamp temperatures, two or three for most air and tank values.
+
+**The faults:** every sensor is broken for two hours in four ways (shifted, drifting away, stuck, noisy), twice each, at random moments from July to December: 776 faults. Size: one standard deviation of the sensor in the 60 days before, which are also its past.
+Everything else stays as recorded.
+
+**Read so far:** March to June, as practice for the size of the faults only. The method was not changed after it. The file was loaded as a whole, but no value or result after June was printed.
+
+| March to June, 388 faults, first three | With the repair | Order now | Before 0.3.0 | z of the mean | Largest z | BARO |
+|---|---|---|---|---|---|---|
+| Size 1 | 73% | 70% | 52% | 9% | 21% | 12% |
+| Size 0.5 | 67% | 65% | 43% | 4% | 7% | 6% |
+
+**Question 1, does the ranking carry over? Pass:** the broken sensor is among the first three for at least 64%, the best result on real machines so far (EXP-059). In practice the order now passes this too, so it says nothing about the repair.
+
+**Question 2, is the repair worth having? Pass (all):**
+1. more often in the first three than with the order now, with a 95% interval above zero (whole days drawn);
+2. more often than with each simple method (z of the mean, largest z, BARO), the same way;
+3. at 200 ordinary moments, a channel is called unusual at most 5 points more often than now.
+
+**Said in advance:**
+- The gain in practice is small, 3 points, and all from drifting and stuck sensors.
+- The faults are staged. Staged faults are easier than real ones (EXP-058).
+- EXP-061 keeps the method written down there and is not touched by this.
+- The greenhouse may have had real sensor failures in 2020. They are not marked and count against every method.
+
+**FREEZE RECORD, 2026-12-26:** `src/chronoscope/spacecraft/wrong_sensor.py`, `src/chronoscope/spacecraft/unexplained.py`; the command is `python -m src.chronoscope.spacecraft.wrong_sensor --root edeniss2020 --part test --json exp062.json`.
+
+---
+
 ## EXP-061: Three spacecraft measure the same solar wind. Which one is wrong?
 
 **Date:** 2026-12-26

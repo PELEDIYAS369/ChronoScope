@@ -13,12 +13,15 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
-from src.chronoscope.spacecraft.short_faults import plant_score
+from src.chronoscope.spacecraft.short_faults import plant_score, rarity
 
 LAGS = (1, 5, 30)  # samples; chosen on HAI 22.04, CATS and a distillation plant (all used before) and the practice days of EXP-059
 RIDGE = 1e-3
 CLIP = 20.0  # standard deviations
 MOST_ROWS = 40_000
+LEVEL_RIDGE = 1e-2
+MEASURED_TWICE = 0.9  # EXP-062: a channel's level is judged only where the others explain this share of it
+SECOND_LOOK = float(np.log10(2))  # EXP-062: two scores are looked at, so the added one has to be twice as rare
 STANDS_OUT = 1.3  # EXP-060: a channel does this much in 1 of 20 ordinary stretches; without one there is nothing to explain
 
 
@@ -75,3 +78,51 @@ def order(rest: np.ndarray, alone: np.ndarray) -> np.ndarray:
     """The scores to put channels in order by: ``rest`` (what the others do not explain), but ``alone`` where no channel stands out
     by itself. Small differences between ordinary channels are then left as they are."""
     return rest if len(alone) and alone.max() >= STANDS_OUT else alone
+
+
+def level(rest: np.ndarray, a: int, b: int, avoid: np.ndarray) -> float:
+    """How unusual is the largest mean over half the event, compared with every earlier stretch as long as the event?"""
+    n, w = b - a, max(1, (b - a) // 2)
+    blocks = a // n
+    if not blocks:
+        return 0.0
+    first = a - blocks * n
+    total = np.concatenate([[0.0], np.cumsum(rest[first:b], dtype=float)])
+    size = np.abs(total[w:] - total[:-w]) / w  # size[i]: the mean of the w samples from first + i
+    top = np.lib.stride_tricks.sliding_window_view(size, n - w + 1)[::n].max(axis=1)  # only means that lie inside one stretch
+    return rarity(float(top[blocks]), top[:blocks][~avoid[first:a].reshape(blocks, n).any(axis=1)])
+
+
+def levels(v: np.ndarray, a: int, b: int, avoid: np.ndarray, starts: np.ndarray | None = None) -> np.ndarray:
+    """EXP-062: the score per channel of a steady difference to what the other channels show at the same moment. ``scores`` also knows
+    the channel's own past, so a wrong but steady value is new to it for one sample only, and a slow drift never is.
+
+    0 where the others do not measure nearly the same (MEASURED_TWICE) and where the difference does not stand out."""
+    out = np.zeros(v.shape[1])
+    normal = ~avoid[:b]
+    normal[a:] = False
+    for s in (0, *(starts if starts is not None else ())):
+        normal[s:s + max(LAGS)] = False
+    rows = np.flatnonzero(normal)
+    if not len(rows) or v.shape[1] < 2:
+        return out
+    if len(rows) > MOST_ROWS:
+        rows = np.sort(np.random.default_rng(0).choice(rows, MOST_ROWS, replace=False))
+    z = np.empty((b, v.shape[1] + 1), dtype=np.float32)
+    z[:, -1] = 1.0
+    for c in range(v.shape[1]):
+        x = np.asarray(v[:b, c], float)
+        middle, sd = np.median(x[rows]), x[rows].std()
+        least = 1e-9 * max(abs(middle), 1)
+        spread = 1.4826 * np.median(np.abs(x[rows] - middle))  # a storm or a rare switch in the past does not hide a small shift
+        z[:, c] = np.clip((x - middle) / (spread if spread > least else sd if sd > least else 1.0), -CLIP, CLIP)
+    x = z[rows].astype(float)
+    square = x.T @ x
+    square[np.diag_indices_from(square)] += LEVEL_RIDGE * len(rows)
+    inverse = np.linalg.inv(square)
+    for c in range(v.shape[1]):
+        weights = inverse[:, c] / inverse[c, c]  # 1 for the channel itself, minus its regression on the others
+        if (x @ weights).var() <= (1 - MEASURED_TWICE) * x[:, c].var():
+            s = level(z @ weights.astype(np.float32), a, b, avoid[:b]) - SECOND_LOOK
+            out[c] = s if s >= STANDS_OUT else 0.0
+    return out
