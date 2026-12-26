@@ -100,6 +100,7 @@ used its logs for another question.
 **Read before the test:** the text of the four pages, to write the questions; the first lines of the catalogue. The Hubble file was downloaded whole, but only its left half was used in practice.
 
 **To beat next:** 8 of 12 questions; and on another farm no class of forecasts with 40 cases or more that is off by more than 20 points.
+
 ## EXP-067: A different place and a different kind of sensor. Does the ranking still name the one that failed?
 
 **Date:** 2026-12-26
