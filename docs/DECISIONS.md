@@ -6,6 +6,23 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-064: In long events a channel's restlessness is compared with the day before
+
+**Date:** 2026-12-26
+**Status:** Accepted with the merge of its pull request
+
+**Decision:** in the sum of DEC-063 the restlessness over the whole event is no longer compared with months of history as it is. For every two hours of the event it is divided by the restlessness of the day before the event, and that ratio is compared with the same ratio in the past. It counts three times.
+
+**Why:** months of history mix storms and calm days, so a sensor that becomes restless on a calm day looked ordinary. On 720 real troubles the right sensor is among the first three for 36% instead of 28% (EXP-066, lead 5 to 11 points). No loss on used data: 64 of 68 long anomalies of ESA Mission 1.
+
+**What failed all the same:** the marks of that test (52% of all, 35% beyond two days, turbidity better than BARO) were missed. It goes in because it is better than what it replaces on the same troubles, not because the job is done.
+
+**What to know:** the start time matters more now. Noted two hours too late, the gain is gone; noted too early, it stays. The guide says: when in doubt, take the earlier time.
+
+**Rejected:** stronger versions without the first-day score or without the shift against the other channels. They were up to 2 points better on the river and lost up to six ESA anomalies.
+
+---
+
 ## DEC-063: Events longer than two hours are ordered by the whole event
 
 **Date:** 2026-12-26

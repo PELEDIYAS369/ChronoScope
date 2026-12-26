@@ -184,6 +184,16 @@ def test_a_trouble_that_begins_after_the_first_day_is_found(tmp_path):
     assert "looks at all of it" in got.warnings[0]
 
 
+def test_a_sensor_that_becomes_restless_after_a_calm_day_is_first_in_spite_of_earlier_storms(tmp_path):
+    data, rng = _restless_after_a_day(), np.random.default_rng(7)
+    for day in range(3, 28, 5):  # every channel but c3 is calm in the event; all were as restless as c3 now is in these storms
+        storm = slice(AT - pd.Timedelta(days=day + 2), AT - pd.Timedelta(days=day))
+        for s in data.values():
+            s[storm] += rng.normal(0, 1.0, len(s[storm]))
+    got = rank(_store(tmp_path, data), AT, AT + pd.Timedelta(days=4))
+    assert got.ranked[0].channel == "c3" and got.ranked[0].whole > got.ranked[1].whole + 1
+
+
 def test_what_comes_after_a_long_event_does_not_change_its_order(tmp_path):
     data, end = _restless_after_a_day(), AT + pd.Timedelta(days=2)
     cut = {c: s[:end] for c, s in data.items()}

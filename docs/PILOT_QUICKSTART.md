@@ -176,9 +176,9 @@ seen only once or twice before was often missed.
 
 Words such as ON/OFF are recognised as status channels by themselves. Then run the three commands of
 step 2 with your own file. `--end` is optional (default: 30 minutes after `--time`); the first
-24 hours are examined, plus the 2 hours before. In events longer than 2 hours the order also looks at the rest, up to two weeks (EXP-065).
+24 hours are examined, plus the 2 hours before. In events longer than 2 hours the order also looks at the rest, up to two weeks (EXP-065), and compares it with the day just before (EXP-066). If you are not sure when it began, take the earlier time.
 
-**Trouble that grew over days or weeks:** mark the last day as well, and compare. On river sensors that were wrong for more than two days, the whole time put the right one among the first three for 35%. On 24 real wind turbine failures the first day of the build-up put the failed part among the first three for 1, the last
+**Trouble that grew over days or weeks:** mark the last day as well, and compare. On river sensors that were wrong for more than two days, the whole time put the right one among the first three for 26%, out of about 80 (EXP-066). On 24 real wind turbine failures the first day of the build-up put the failed part among the first three for 1, the last
 day for 10 (EXP-051). Less than half is right either way, so take it as a hint. The report warns when an event is longer than a day.
 Trouble that comes back for minutes and is gone in between is not covered: on 31 such problems the last day put the named part among the first three for 9, no better than chance (EXP-052).
 

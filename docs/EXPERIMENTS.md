@@ -11,6 +11,80 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-066: Sensor troubles of more than two days. Does it help to compare with the day before?
+
+**Date:** 2026-12-26
+**Status:** COMPLETE: question 1 FAIL, question 2 PASS, question 3 FAIL. On 720 troubles of the same river in 2024 and 2025 the marked sensor is among the first three for 36% (26% beyond two days); 52% and 35% were needed. The repair is better than the order before it, 36% against 28% on the same
+troubles, and than every simple method (at most 24%); chance is 4%. On turbidity BARO is still ahead, 35% against 28%. Plan and code were pushed (e152883) before any reading was scored; run once.
+
+**Why:** EXP-065 had the right sensor among the first three for 52% of the troubles of more than two hours, but only for 35% beyond two days, and for 40% of the turbidity sensors, where BARO has 49%.
+
+**What was found:** the restlessness of a sensor was compared with months in which storms and calm days are mixed. A turbidity sensor that becomes restless on a calm day has been that restless before, in every storm.
+
+**The repair (`spacecraft/calm_before.py`):** for every two hours of the trouble, how many times larger is the mean step from sample to sample than on the day before the trouble began? How rare was such a multiple in the past? The mean of these rarities takes the place of
+the old restlessness in the sum of EXP-065 and counts three times. The other three parts stay as they are.
+
+**Practice, on data used before,** first three, about 200 combinations looked at, so these numbers are optimistic:
+
+| | Cases | Order of EXP-065 | With the repair |
+|---|---|---|---|
+| Cache la Poudre 2019 to 2022, all | 549 | 52% | 61% |
+| of these longer than two days | 63 | 35% | 49% |
+| of these turbidity (BARO 49%) | 141 | 40% | 58% |
+| Logan River, longer than two hours | 232 | 66% | 78% |
+| Lakes, longer than two hours | 23 | 70% | 83% |
+| ESA Mission 1, longer than two hours | 68 | 64 of 68 | 64 of 68 |
+
+Stronger versions, up to 63% on the first line, were dropped: they lost up to six anomalies of ESA Mission 1.
+
+**It depends on the start time.** On a quarter of the troubles of 2019 to 2022: with the start noted 2 hours too early 51% against 47%, 6 hours too early 51% against 43%, but 2 hours too late 47% against 49%, because the day before then already holds a part of the trouble.
+
+**Data:** the river of EXP-065, years 2024 and 2025, same rules for what is a trouble and what can be used.
+
+**Read so far:** the marks and which values are there. 720 troubles can be used (244 and 476), on 113 sensors in 62 weeks. **This is a harder test than the last one:** half of the troubles are longer than 56 hours (5.75 before), and there are about 82 sensors to choose from
+at a time instead of 25, so chance is about 4% instead of 13%.
+
+**Question 1, is it better than the last result? Pass (all):** among the first three for more than 52% of all troubles; for more than 35% of those longer than two days; and more often than with every simple method (z of the mean, largest z, BARO), with 95% intervals above zero (whole weeks drawn).
+
+**Question 2, is the repair better on the same troubles? Pass:** more often than with the order of EXP-065, with a 95% interval above zero.
+
+**Question 3, turbidity. Pass:** more often than with BARO.
+
+**Limits known before:** the same river and team as in EXP-065, so a pass does not show that it works elsewhere.
+
+**Result,** first three:
+
+| | Troubles | With the repair | Order of EXP-065 | Order of EXP-012 | First two hours only | Largest z | z of the mean | BARO | Chance |
+|---|---|---|---|---|---|---|---|---|---|
+| All | 720 | **36%** | **28%** | 19% | 20% | 21% | 10% | 24% | 4% |
+| Up to 8 hours | 139 | 51% | 43% | 32% | 37% | 24% | 12% | 24% | 4% |
+| 8 hours to 2 days | 200 | 44% | 36% | 20% | 25% | 20% | 10% | 32% | 4% |
+| Longer than 2 days | 381 | 26% | 18% | 13% | 11% | 20% | 9% | 20% | 4% |
+| Turbidity | 239 | 28% | 17% | 14% | 10% | 26% | 8% | 35% | 4% |
+| Values that must not be used | 147 | 72% | 67% | 40% | 51% | 45% | 28% | 46% | 4% |
+| Values to be used with care | 573 | 27% | 18% | 13% | 12% | 15% | 6% | 18% | 4% |
+| First trouble of each sensor and year | 152 | 48% | 44% | 29% | 39% | 24% | 20% | 21% | 4% |
+
+The marked sensor is the first one for 24%; with the order of EXP-065 for 16%.
+
+- **Question 1, FAIL:** 36% and 26% are below 52% and 35%. The third part holds: the lead over BARO is 12 points (7 to 17), over the largest z-score 15 (11 to 20), over the z-score of the mean 26 (21 to 30).
+- **Question 2, PASS:** the lead over the order of EXP-065 is 8 points (5 to 11), about the same in every length (8, 8 and 8 points). In practice it had been 9.
+- **Question 3, FAIL:** 28% against 35%, a lead of minus 6 points (minus 13 to 0).
+
+**Why the numbers are lower than in EXP-065:** the order of EXP-065 itself falls from 52% to 28%, so it is the test that is harder. Troubles beyond two days are 53% of all instead of 11%, and there are about 82 sensors to choose from instead of 25. Even with the same mix of lengths as in EXP-065
+the repair would have about 47%. The marks were set as numbers from the easier test; the fair comparison is the one on the same troubles.
+
+**By sensor,** with the repair against the order of EXP-065: pH 58% and 50% (52), ORP 54% and 42% (26), chlorophyll 45% and 39% (127; BARO 62%), conductivity 41% and 39% (61), oxygen 40% and 31% (48), turbidity 28% and 17% (239), dissolved organic matter 25% and 17% (151; new, BARO 2%). Depth has 45% and
+55% but only 11 troubles, temperature 80% and 80% with 5.
+
+**When it works and when not:** values so bad that they must not be used are found for 72%. Values that a technician would still use with care are found for 27%: there the error is small. It needs the start time: noted too late, the gain is gone.
+
+**In the product:** `pilot rank` orders events longer than two hours this way (DEC-064). The built-in form was run on used data: a quarter of the troubles of 2019 to 2022 58% (133), Logan River 78% (116), lakes 83% (23).
+
+**Limits:** BARO is ahead on the two optical sensors turbidity and chlorophyll. Part of that is not skill: EXP-064 showed that it puts turbidity sensors first at ordinary moments too. This was not measured again here.
+
+**To beat next:** 36% of all, 26% beyond two days and BARO's 35% on turbidity, with about 80 sensors to choose from, on another river or plant. 2024 and 2025 are now used up.
+
 ## EXP-065: A sensor is in trouble for hours or days. Does the ranking name it?
 
 **Date:** 2026-12-26

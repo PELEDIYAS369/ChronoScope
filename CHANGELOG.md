@@ -15,7 +15,9 @@ Before 1.0, a new middle number (0.2 to 0.3) may change commands, settings or th
   note "its value stands still for unusually long". Sensors that often rest gain nothing, and on 201 real sensor failures of all kinds the result is unchanged, 57%.
 
 - **In events longer than two hours the whole event counts, not only its first day.** On 549 real sensor troubles in a river the right sensor is among the first three for 52% instead of 45%. The score shown for such an event is now a sum of four and larger than before; what is
-  called unusual still goes by the 5-minute score (`score_5min` in the JSON file). Reports on long events can come out in another order, and take longer. Beyond two days the right sensor is among the first three for 35% only.
+  called unusual still goes by the 5-minute score (`score_5min` in the JSON file). Reports on long events can come out in another order, and take longer.
+
+- **In those long events a channel is compared with the day just before.** On 720 other troubles of that river, with about 82 sensors to choose from, the right one is among the first three for 36% instead of 28%; beyond two days for 26%. If you are not sure when a trouble began, give the earlier time.
 
 ## 0.3.0 (2026-12-24)
 

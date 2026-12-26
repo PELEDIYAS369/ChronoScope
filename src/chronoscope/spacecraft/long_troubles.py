@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -208,7 +209,7 @@ def _open(root: Path, years: tuple[int, ...]) -> None:
     _data[:] = [v, marked.to_numpy(), omit.to_numpy()]
 
 
-def one(job: dict) -> dict | None:
+def one(job: dict, score: Callable = scored) -> dict | None:
     """One trouble."""
     v, marked, omit = _data
     x = v.to_numpy()
@@ -220,14 +221,14 @@ def one(job: dict) -> dict | None:
     good, rng = np.flatnonzero(keep) == job["c"], np.random.default_rng(SEED + a)
     row = {"start": str(v.index[a]), "hours": (job["b"] - a) / 4, "past days": past // DAY, "channels": n, "named": v.columns[job["c"]], "chance": 3 / n,
            "omitted": float(omit[a:b, job["c"]].mean())}
-    for method, s in scored(x[a - past:b, keep], past, v.index[a - past:b]).items():
+    for method, s in score(x[a - past:b, keep], past, v.index[a - past:b]).items():
         top = np.array([good[np.lexsort((rng.permutation(n), -s))[:3]] for _ in range(TIES)])
         row[method] = {"first": float(top[:, 0].mean()), "in3": float(top.any(1).mean()), "names": [names[i] for i in np.argsort(-s, kind="stable")[:3]]}
     return row
 
 
-def share(rows: list[dict], what: str = "in3") -> dict[str, float]:
-    return {"troubles": len(rows)} | ({m: float(np.mean([r[m][what] for r in rows])) for m in METHODS} | {"chance": float(np.mean([r["chance"] for r in rows]))} if rows else {})
+def share(rows: list[dict], what: str = "in3", methods: tuple[str, ...] = METHODS) -> dict[str, float]:
+    return {"troubles": len(rows)} | ({m: float(np.mean([r[m][what] for r in rows])) for m in methods} | {"chance": float(np.mean([r["chance"] for r in rows]))} if rows else {})
 
 
 def lead(rows: list[dict], other: str, draws: int = 10_000) -> list[float]:
@@ -238,16 +239,16 @@ def lead(rows: list[dict], other: str, draws: int = 10_000) -> list[float]:
     return [float(x) for x in np.quantile(total[:, 0] / total[:, 1], [0.025, 0.5, 0.975])]
 
 
-def groups(rows: list[dict]) -> dict:
+def groups(rows: list[dict], methods: tuple[str, ...] = METHODS) -> dict:
     parts = {"up to 8 hours": lambda r: r["hours"] <= 8, "8 hours to 2 days": lambda r: 8 < r["hours"] <= 48, "longer than 2 days": lambda r: r["hours"] > 48,
              "not to be used": lambda r: r["omitted"] > 0.5, "to be used with care": lambda r: r["omitted"] <= 0.5}
-    out = {k: share([r for r in rows if f(r)]) for k, f in parts.items()}
+    out = {k: share([r for r in rows if f(r)], methods=methods) for k, f in parts.items()}
     for k in sorted({r["named"].split("/")[1] for r in rows}):
-        out[k] = share([r for r in rows if r["named"].endswith("/" + k)])
+        out[k] = share([r for r in rows if r["named"].endswith("/" + k)], methods=methods)
     seen: dict = {}
     for r in rows:  # the same sensor may fail again and again for the same reason
         seen.setdefault((r["named"], r["start"][:4]), r)
-    return out | {"first trouble of each sensor and year": share(list(seen.values()))}
+    return out | {"first trouble of each sensor and year": share(list(seen.values()), methods=methods)}
 
 
 def run(root: Path, workers: int = 4) -> dict:
@@ -263,9 +264,9 @@ def run(root: Path, workers: int = 4) -> dict:
     return out | {"cases": rows}
 
 
-def count(root: Path) -> dict:
+def count(root: Path, years: tuple[int, ...] | None = None) -> dict:
     """What can be used, from the marks and from which values are there."""
-    v, wrong, marked, _ = table(root)
+    v, wrong, marked, _ = table(root, years)
     x, m = v.to_numpy(), marked.to_numpy()
     jobs = troubles(wrong.to_numpy())
     rows = [(j, u) for j in jobs if (u := usable(x, m, j))]
