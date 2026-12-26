@@ -24,6 +24,10 @@ MEASURED_TWICE = 0.9  # EXP-062: a channel's level is judged only where the othe
 SECOND_LOOK = float(np.log10(2))  # EXP-062: two scores are looked at, so the added one has to be twice as rare
 THIRD_LOOK = float(np.log10(3))  # EXP-063: with this score three are looked at
 SHORTEST_RUN = 3  # samples
+CALM = 100  # EXP-064: samples before the event that say how much a channel moves at the moment
+CALM_LEAST = 0.05  # of its usual step; a channel at rest does not make every step look large
+CALM_KNOWN = 30  # samples of CALM that must be there
+CALM_WEIGHT = 0.25  # of the smaller of the two scores
 STANDS_OUT = 1.3  # EXP-060: a channel does this much in 1 of 20 ordinary stretches; without one there is nothing to explain
 
 
@@ -150,3 +154,30 @@ def stillness(v: np.ndarray, a: int, b: int, avoid: np.ndarray) -> np.ndarray:
             s = rarity(float(longest[-1]), longest[:-1][normal]) - THIRD_LOOK
             out[c] = s if s >= STANDS_OUT else 0.0
     return out
+
+
+def out_of_calm(v: np.ndarray, a: int, b: int, avoid: np.ndarray) -> np.ndarray:
+    """EXP-064 (not shown to be better, not in use): the score per channel of moving away from its last value before the event, counted in its usual step of the CALM samples
+    before, compared with every earlier stretch as long as the event. A channel that had wild days in the past hides a jump that comes
+    out of a calm spell from ``plant_score``."""
+    n, blocks, out = b - a, a // (b - a), np.zeros(v.shape[1])
+    if not blocks:
+        return out
+    first = a - blocks * n
+    starts = first + n * np.arange(blocks + 1)
+    before = np.maximum(starts - CALM, 0)
+    if a - before[-1] < CALM_KNOWN or avoid[before[-1]:a].mean() > 0.5:  # after a gap a channel only seems to have been calm
+        return out
+    normal = ~avoid[first:a].reshape(blocks, n).any(axis=1) & (starts[:-1] >= min(CALM, a // 4))
+    for c in range(v.shape[1]):
+        x = np.asarray(v[:b, c], float)
+        total = np.r_[0.0, np.cumsum(np.abs(np.diff(x, prepend=x[0])))]
+        usual = (total[starts] - total[before]) / np.maximum(starts - before, 1)
+        away = np.abs(x[first:].reshape(blocks + 1, n) - x[np.maximum(starts - 1, 0)][:, None]).max(axis=1) / np.maximum(usual, max(CALM_LEAST * total[a] / a, 1e-12))
+        out[c] = rarity(float(away[-1]), away[:-1][normal])
+    return out
+
+
+def with_calm(shipped: np.ndarray, calm: np.ndarray) -> np.ndarray:
+    """What the order goes by: mostly the larger of the two scores, and a little of the smaller, so that one score alone counts less than both."""
+    return (1 - CALM_WEIGHT) * np.maximum(shipped, calm) + CALM_WEIGHT * np.minimum(shipped, calm)

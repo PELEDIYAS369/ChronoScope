@@ -11,6 +11,72 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-064: Real sensors fail in three lakes. Does the ranking name the right one?
+
+**Date:** 2026-12-26
+**Status:** COMPLETE: question 1 PASS, question 2 FAIL. The sensor that its keepers wrote down is among the first three for 66% of 50 real failures; chance is 7%, the best simple method 48%. The repair is not shown to be better: the order already in use has 64%.
+It is not used. Plan and code were pushed (11685f9) before any reading was scored; run once.
+
+**Why:** EXP-063's second question failed. On 201 real sensor failures the right sensor was among the first three for 57%, and BARO was better at single spikes (93% against 66%).
+
+**What was found:** a jump is compared with every earlier stretch of the channel. One storm in the past is enough to make it ordinary: a turbidity sensor that goes from 1 to 11 on a quiet day has done that before, in the rain. Many of the small water level faults have
+the same cause. Part of BARO's lead was not skill: at ordinary moments it also puts a turbidity sensor first for 37%, twice its share.
+
+**The repair (`out_of_calm` in `spacecraft/unexplained.py`):** how far does the channel go from its last value before the event, counted in its usual step of the 100 samples before? That number is compared with the same number for every earlier stretch as long as the event.
+The order goes by three quarters of the larger and one quarter of the smaller of this score and the order of EXP-059; the scores for a steady difference (EXP-062) and for standing still (EXP-063) can still be larger. The level at which a channel is called unusual does not change.
+
+**Practice, on data used before,** first three, about 45 variants tried, so these numbers are optimistic:
+
+| | Cases | Order now | With the repair |
+|---|---|---|---|
+| River (EXP-063), real failures, all years | 376 | 62% | 70% |
+| of these turbidity | 168 | 68% | 80% |
+| of these water level | 80 | 41% | 51% |
+| of these pH | 42 | 79% | 69% |
+| Greenhouse EDEN ISS, mean of four kinds | 388 | 77% | 76% |
+| Test plants HAI, mean of two | 109 | 91% | 93% |
+| Simulated drones | 60 | 83% | 83% |
+| Real drones, mean of four kinds | 326 | 74% | 74% |
+| Solar wind, quiet day, mean of four kinds | 336 | 73% | 72% |
+| Solar wind, stormy day, mean of four kinds | 336 | 62% | 67% |
+
+Two groups lose about one point, and inside the groups shifted sensors in the greenhouse (90% to 84%) and pH lose more. Rejected: this score alone (river 76%, but 25 to 48% on most other data).
+
+**Data: three drinking water reservoirs in Virginia** (Falling Creek, Beaverdam, Carvins Cove; github.com/FLARE-forecast: FCRE-data, BVRE-data, CCRE-data; published with the Environmental Data Initiative as edi.271, edi.725, edi.1069). Temperature, oxygen, conductivity,
+chlorophyll, algae pigment, dissolved organic matter, turbidity and pressure at many depths, 79 sensors, a value every 10 minutes since 2018. The files are what the loggers sent, before any correction.
+
+**The failures:** the people who run the sensors keep maintenance logs: from when to when, which sensor, what was wrong. Used is every note that takes values out, calls them questionable or missing (flags 2, 4, 5, 7), names at most three sensors, begins at least a day after
+the last one on that sensor, and whose sensor sent values. Short notes are widened to an hour, of longer ones the first two hours are looked at. The 60 days before are the past. Values worked out from another one (saturation, salts) follow their sensor. All three lakes are side by
+side. Sensors under any note at the time are left out. Batteries, clocks and wipers are not sensors.
+
+**Read so far:** the logs, the column names, and which values are there. 50 failures can be used, about 62 sensors at a time. 18 notes on a whole instrument are counted by themselves, without a mark: there any of about ten sensors is right.
+
+**Question 1, does ChronoScope name the sensor? Pass (both):** the named sensor is among the first three for at least 64%, the best on troubles nobody staged (EXP-059); and more often than with every simple method (z of the mean, largest z, BARO), with 95% intervals above zero (whole weeks drawn).
+
+**Question 2, is the repair better? Pass:** more often than with the order now, with a 95% interval above zero. With 50 failures this needs a clear gain.
+
+**Result, about 58 sensors at a time:**
+
+| | With the repair | Order now | z of the mean | Largest z | BARO | Chance |
+|---|---|---|---|---|---|---|
+| First three, 50 failures | **66%** | **64%** | 36% | 48% | 26% | 7% |
+| First | 52% | 50% | 26% | 30% | 14% | 2% |
+| Noted for up to 2 hours (33) | 82% | 82% | 45% | 61% | 30% | 8% |
+| Noted for longer (17) | 35% | 29% | 18% | 24% | 18% | 6% |
+| Whole instrument (18, no mark) | 50% | 61% | 33% | 50% | 61% | 33% |
+
+- **Question 1, PASS:** 66% is above 64%. The lead over the largest z-score is 18 points (4 to 33), over the z-score of the mean 30 (14 to 46), over BARO 40 (24 to 56).
+- **Question 2, FAIL:** the lead over the order now is 2 points (minus 6 to plus 11). On whole instruments the repair is behind. The gain of the practice did not carry over: the practice river has many turbidity storms, and most of its gain came from them.
+
+**What it says about `pilot rank` as it is:** the order in use was a side count here, not the question. Its 64% (32 of 50) is the first good result on real sensor failures that people wrote down, after 57% in the river.
+
+**Short troubles and long ones:** a note of up to two hours is right for 82%. Of a longer note only the first two hours are looked at, and there it is 35%. Many of the long notes begin at midnight or describe fouling and spikes that come and go for days, so the first
+two hours may hold nothing unusual.
+
+**Limits:** 50 failures are few; one more or less is 2 points. The mark was passed by one failure. The lakes are near each other and run by one team.
+
+**To beat next:** 64% with the order now, above all on troubles that last for days (35%), and whole instruments (61%). The weather station log of the same team (about 50 notes) was read but its data were not opened.
+
 ## EXP-063: A real sensor fails by itself, often by standing still. Does the ranking name it?
 
 **Date:** 2026-12-26

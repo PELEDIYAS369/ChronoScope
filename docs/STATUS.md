@@ -51,6 +51,8 @@ Read this first in every session. Update it at the end. The detailed record is i
   the version before has 70%, simple methods 10 to 25%. A small gain, on drifting and stuck sensors; the faults were staged.
 - **A sensor that stands still (EXP-063, DEC-061), one pass and one fail:** a frozen sensor is among the first three for 75% instead of 17% (175 freezes put into real river sensors). On 201 real sensor failures that technicians had marked the result is 57%, as before;
   64% were needed. Failures that show a jump are found for 86%, small ones for 34%. This is the first test on real sensor failures with the failed sensor known.
+- **Real sensor failures in three lakes (EXP-064, DEC-062), one pass and one fail:** 50 failures that the people who run the sensors had written down, about 58 sensors. The named sensor is among the first three for 66% with a new score and 64% without it; the best simple
+  method has 48%, chance 7%. The new score is not clearly better, so `pilot rank` stays as it is. Troubles of up to two hours are right for 82%, longer ones for about a third.
 - **Real data as they arrive (EXP-048), delay passed:** two NOAA satellites followed live for 40 minutes, 114 channels. Samples were 2 to 5 minutes old on arrival (5-minute channels up to 9), reports followed their
   data after 9 to 12 seconds, no sample was lost. Whether the ranking finds real solar flares is counted until 2026-12-30. Late data no longer repeat a message (DEC-050).
 - **"Seen before?" (EXP-036, DEC-044), passed on one satellite's own past events:** the most similar one had the same main cause for 47 of 52 (Mission 1) and
