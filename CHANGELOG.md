@@ -6,18 +6,36 @@ the failures, is in [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md).
 Before 1.0, a new middle number (0.2 to 0.3) may change commands, settings or the store; the entry says so under
 "Before you update". A new last number (0.2.0 to 0.2.1) only repairs.
 
-## Not released yet
+## 0.4.0 (2026-12-26)
 
-- **A sensor that is wrong but steady is found more often.** In short events, channels are also compared with those that otherwise show nearly the same. On 776 faults put into 97 real sensors the broken one is among the first three for 73% instead of 70%; most of the gain
-  is on sensors that drift or are stuck, and shifted ones lose a little (88% instead of 91%). Such a channel gets the note "a steady difference to the channels that otherwise show nearly the same".
+Four changes to the order of the channels, each tested before it went in. They help most when one sensor among many is wrong. "First three" below means that the
+right channel is among the first three that ChronoScope names.
 
-- **A sensor that is stuck at one value is found far more often.** Short events now also count how unusual it is for a channel to stand still. On 175 freezes put into real river sensors the stuck one is among the first three for 75% instead of 17%. Such a channel gets the
-  note "its value stands still for unusually long". Sensors that often rest gain nothing, and on 201 real sensor failures of all kinds the result is unchanged, 57%.
+**What got better**
 
-- **In events longer than two hours the whole event counts, not only its first day.** On 549 real sensor troubles in a river the right sensor is among the first three for 52% instead of 45%. The score shown for such an event is now a sum of four and larger than before; what is
-  called unusual still goes by the 5-minute score (`score_5min` in the JSON file). Reports on long events can come out in another order, and take longer.
+- **A sensor that is wrong but steady (events up to two hours).** Channels are also compared with those that otherwise show nearly the same. On 776 faults put into 97 real sensors: first three for 73%, before 70%. The gain is on
+  sensors that drift or are stuck; shifted ones lose a little (88%, before 91%). The note in the report is "a steady difference to the channels that otherwise show nearly the same". A sensor without such neighbours gains nothing.
+- **A sensor that is stuck at one value (events up to two hours).** Standing still for unusually long now counts. On 175 freezes put into real river sensors: first three for 75%, before 17%. The note is "its value stands still for unusually
+  long". Sensors that often rest gain nothing.
+- **Troubles of more than two hours.** The whole event counts, up to two weeks, not only its first day. On 549 real troubles in a river: first three for 52%, before 45%.
+- **Troubles of days.** A channel is also compared with the day just before the event. On 720 other troubles of that river, with about 82 sensors to choose from: first three for 36%, before 28%. If you are not sure when a trouble began, give the
+  earlier time: when it is given too late, this gain is gone.
 
-- **In those long events a channel is compared with the day just before.** On 720 other troubles of that river, with about 82 sensors to choose from, the right one is among the first three for 36% instead of 28%; beyond two days for 26%. If you are not sure when a trouble began, give the earlier time.
+**Where it is still weak**
+
+- **Troubles of more than two days:** the right sensor is among the first three for only 26% of 381. The test asked for 35%, so it failed that mark.
+- **Cloudiness (turbidity) sensors:** 28%, and a published method (BARO) gets 35% on the same troubles.
+- **Small errors:** on 201 real sensor failures of all kinds the result is 57%, the same as before. Failures with a jump are found for 86%, small ones for 34%.
+- **Little of this was tested on satellites.** The new tests come from rivers and a greenhouse. On anomalies of an ESA satellite that were used before, nothing was lost (64 of 68 long ones, before 63).
+- It still does not find the cause, its live alerts are still not validated, and no satellite team has used it on its own data yet. [docs/SCOREBOARD.md](docs/SCOREBOARD.md) has every result.
+
+**Before you update**
+
+- Back up first (`pilot backup`). Stores, mapping files, tokens, open marks, waiting messages and sealed answers from 0.3.0 keep working. This was tried by updating a running setup, and 0.3.0 could still read the store afterwards.
+- A report on an old problem can come out in another order than before. Answers that `pilot blind` has sealed do not change.
+- **If a program of yours reads the `score`** from `/answers`, the webhook or `ranking.json`: in events longer than two hours it is now a sum of four scores and therefore larger. Use `unusual` instead of a limit of your own. What counts as unusual in those
+  events has not changed; the score it goes by is `score_5min` in `ranking.json`.
+- Reports on long events take about twice as long: 12 seconds instead of 6 for 100 channels with a value every minute for four months.
 
 ## 0.3.0 (2026-12-24)
 

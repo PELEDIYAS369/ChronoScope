@@ -22,7 +22,7 @@ Windows (PowerShell):
 ```powershell
 py -m venv chronoscope-env
 chronoscope-env\Scripts\Activate.ps1
-pip install https://github.com/PELEDIYAS369/ChronoScope/archive/refs/tags/v0.3.0.zip
+pip install https://github.com/PELEDIYAS369/ChronoScope/archive/refs/tags/v0.4.0.zip
 ```
 
 If Windows refuses to run `Activate.ps1`, first type `Set-ExecutionPolicy -Scope Process RemoteSigned`.
@@ -32,10 +32,10 @@ Mac or Linux:
 ```bash
 python3 -m venv chronoscope-env
 source chronoscope-env/bin/activate
-pip install https://github.com/PELEDIYAS369/ChronoScope/archive/refs/tags/v0.3.0.zip
+pip install https://github.com/PELEDIYAS369/ChronoScope/archive/refs/tags/v0.4.0.zip
 ```
 
-With Git installed, `pip install "git+https://github.com/PELEDIYAS369/ChronoScope@v0.3.0"` does the same. Check it with
+With Git installed, `pip install "git+https://github.com/PELEDIYAS369/ChronoScope@v0.4.0"` does the same. Check it with
 `chronoscope pilot --help`; `chronoscope --version` says exactly which one you have (please add it to any question
 or problem report). ChronoScope is not on PyPI: a plain `pip install chronoscope` gets an unrelated
 package with the same name, so always install from the GitHub address as above.
@@ -45,7 +45,7 @@ number.
 
 The default install has no GPL or AGPL packages. Two extras add them: `satnogs` (AGPL, for `type: satnogs`)
 and `causal` (GPL, not needed here). For example:
-`pip install "chronoscope[satnogs] @ git+https://github.com/PELEDIYAS369/ChronoScope@v0.3.0"`.
+`pip install "chronoscope[satnogs] @ git+https://github.com/PELEDIYAS369/ChronoScope@v0.4.0"`.
 
 **Docker instead** (from a copy of this repository):
 
@@ -280,7 +280,7 @@ source:
 
 > **Tested on real servers, not on a real team's.** Every change runs against TimescaleDB 2.17 (PostgreSQL 16),
 > Apache Kafka 3.9 and Mosquitto 2.0 (EXP-020), plain and with TLS and logins (below). Install the reader you need first:
-> `pip install "chronoscope[postgres] @ https://github.com/PELEDIYAS369/ChronoScope/archive/refs/tags/v0.3.0.zip"`
+> `pip install "chronoscope[postgres] @ https://github.com/PELEDIYAS369/ChronoScope/archive/refs/tags/v0.4.0.zip"`
 > (or `[kafka]`, `[mqtt]`, or all three: `[postgres,kafka,mqtt]`). Do not run `pip install chronoscope[...]` on
 > its own: a different, unrelated package called "chronoscope" is on PyPI.
 
