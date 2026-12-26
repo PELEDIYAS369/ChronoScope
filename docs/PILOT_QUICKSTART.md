@@ -192,6 +192,8 @@ together, look at them as a group.
 
 A channel is also compared with those that otherwise show nearly the same. If it is steadily away from them, it gets the note "a steady difference to the channels that otherwise show nearly the same", even inside its usual range. This needs such channels: a sensor that is alone cannot be checked this way.
 
+A channel that normally moves and now keeps one value gets the note "its value stands still for unusually long". A channel that often rests, such as a switch or a rounded value, does not get it. If sensors stop because the machine stops, several will have the note.
+
 **A machine whose load changes:** every reading moves with the load, and that hides a small or slow fault. Name the channels that say what the machine was asked to do, at most six:
 `operating: [engine_speed, load]` under `channels:`, then run `pilot ingest` again. For events of at most 2 hours ChronoScope then takes out what follows them, and also looks for a slow shift since the half hour before.
 On a real ship engine the faulty part was among the first three channels in 13 of 13 runs, against 6 without the setting (EXP-047). Name only what is commanded or set, not a reading that a fault could change:

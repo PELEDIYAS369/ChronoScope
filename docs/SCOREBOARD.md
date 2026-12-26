@@ -2,7 +2,7 @@
 
 One row per job that ChronoScope does. Every new version is compared with the best result here before it goes in. The numbers come from [EXPERIMENTS.md](EXPERIMENTS.md), failures included.
 
-**Last updated:** 2026-12-26, up to EXP-062 (EXP-048: first part, EXP-061: running).
+**Last updated:** 2026-12-26, up to EXP-063 (EXP-048: first part, EXP-061: running).
 
 | Job | Best so far | The simple method next to it | The next version has to beat |
 |---|---|---|---|
@@ -15,6 +15,8 @@ One row per job that ChronoScope does. Every new version is compared with the be
 | Which system failed, when everything else reacts to it? (natural troubles of seconds to minutes) | **Passed.** The system in the first three for 64% of 198 troubles of real drones, first for 40%, EXP-059. Mechanical 88%, GPS 67%, altitude 55%, external position 45% | version before 52%, z-score of the mean 41%, largest z-score 36%, BARO 28%; chance 41% | 64% on another machine, with GPS not below 80% of 40 (level after the repair of EXP-060, used data) |
 | Which sensor failed? (simulated drone, six sensors, 30 seconds) | **Passed.** 80% of 60 in the first three, first for 63%, EXP-060. Remote control 0 of 10 | version before 25%, z-score of the mean 55%, largest z-score 17%; chance 23% | 80% on real flights |
 | Which sensor is wrong, when others measure nearly the same? (faults put into real sensors, 2 hours) | **Passed.** 73% of 776 in the first three, first for 59%, EXP-062. Drifting 74%, stuck 37% | version before 70%, largest z-score 25%, BARO 12%, z-score of the mean 10% | 73%, then the same on real sensor failures |
+| Which sensor is stuck at one value? (freezes put into real river sensors, 2 hours, about 35 sensors) | **Passed.** 75% of 175 in the first three, first for 64%, EXP-063. pH 7% | version before 17%, z-score of the mean 8%, largest z-score 6%, BARO 0% | 75%, and real standstills: only 4 so far |
+| Which sensor failed, when nobody staged it? (technicians' marks, about 35 sensors) | **Failed.** 57% of 201 in the first three, first for 40%, EXP-063; 64% were needed. Failures that show a jump 86%, others 34% | BARO 48% (turbidity spikes 93%), largest z-score 38%, z-score of the mean 31%, chance 9% | 64%, and clearly more than BARO |
 | Which signal did not follow its command? (signals with a few states) | **Passed.** The wrong signal in the first three for 66% of 54 kinds of fault, first for 28%, EXP-057: a real control with simulated sensors and valves | shipped score 25%, z-score 33%, longest rest of a signal 40% | 66% on a machine with real sensors and valves, late sensors better than 43%, and not above 5% of normal stretches with a hint |
 | The same for a slow fault under a changing load | 13 of 13 with `channels.operating`, EXP-047 | z-score: 4 of 13; without the setting 6 of 13 | 13 of 13 on another machine, with real wear instead of faults made on purpose |
 | Which part failed, when it built up over days or weeks? | **No pass.** 11 of 24 real wind turbine failures with the load allowed for, 12 with the plain mean of the whole event, EXP-051 | z-score: 10 of 24. `pilot rank` on the first day: 1, on the last day: 10 | Right for at least half, and 3 more than `pilot rank` on the last day, on failures not used yet. Best sign, on these used data: 15 of 24 when each sensor is compared with what all the others say, EXP-052 |
@@ -39,6 +41,8 @@ One row per job that ChronoScope does. Every new version is compared with the be
 | the history holds many stretches as long as the event | the history is hours or days | a rarity cannot be larger than the past allows: about 1,950 stretches are needed for the 3.29 level. The order can still be right, EXP-047 |
 | a channel has moved a little before | it never left its usual range in a short history | the size of a step was then divided by almost nothing, so the unit decided: bytes came before seconds. Repaired, EXP-054 |
 | other channels measure nearly the same | the sensor is alone | a value inside the usual range is only wrong compared with something: 86% for 38 lamp temperatures, 62% for tanks and pipes, EXP-062 |
+| a sensor that normally moves stands still | a sensor that often rests | standing still is only rare where it is rare: water level 97%, pH with rounded values 7%, EXP-063 |
+| the failure makes the sensor jump | the value is a little wrong | small errors are lost among 35 healthy sensors: 86% against 34% of real failures, EXP-063 |
 | the broken part itself moves | other parts report errors for the first time ever | a counter that was always zero looks extreme, but it shows where the fault is felt: Train Ticket, 47% in the first three against 100% for a z-score, EXP-055 |
 | the first move ever is the fault itself ("pump ok" turns off) | the state of a signal does not fit the command, but both of its states are usual | each signal is judged alone; only the machine's own alarm shows it: lathe, 0 of 34 faults, EXP-056. The late-step hint has 20 to 25 of them (practice data), EXP-057 |
 | the fault was put there and stands out | the trouble grows by itself and the control reacts | heaters, valves and set points look more unusual than the trouble: a distillation plant, 23% in the first three, 41% without them, EXP-058 |

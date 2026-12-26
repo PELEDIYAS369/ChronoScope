@@ -14,7 +14,8 @@ Format: most recent experiments at the top. Number them sequentially
 ## EXP-063: A real sensor fails by itself, often by standing still. Does the ranking name it?
 
 **Date:** 2026-12-26
-**Status:** PLAN. Method, code and pass marks are pushed before any value from 2017 on is looked at. Run once.
+**Status:** COMPLETE: question 1 PASS, question 2 FAIL. A stuck sensor is among the first three for 75% instead of 17% (freezes put into real data). On 201 real failures the failed sensor is among the first three for 57%, with and without the repair;
+64% were needed. Plan and code were pushed (f199ddd, f209c23) before any result from 2017 on; run once.
 
 **Why:** EXP-062 left one weak kind: a stuck sensor is among the first three for 37% only. And every test of a wrong sensor so far used faults that were put in.
 
@@ -61,6 +62,32 @@ with three channels the first three are always right. Only the number of sending
 method, with 95% intervals above zero; and at most 2 points more ordinary moments get a flag.
 
 Also reported, no pass mark: the real stuck ones, and whether the troubles reach the 73% of EXP-062.
+
+**Result, 2017 to 2020, about 35 channels at a time:**
+
+| First three | Cases | With the repair | Order now | z of the mean | Largest z | BARO | Chance |
+|---|---|---|---|---|---|---|---|
+| Freezes put in | 175 | **75%** | 17% | 8% | 6% | 0% | 9% |
+| Real troubles | 201 | **57%** | 57% | 31% | 38% | 48% | 9% |
+| of these stuck for two hours | 4 | 3 of 4 | 2 of 4 | 1 of 4 | 1 of 4 | 0 of 4 | 8% |
+
+The right sensor comes first for 64% of the freezes (order now 7%) and 40% of the real troubles (order now 40%, BARO 40%).
+
+- **Question 1, PASS:** 75% against 37% before; lead over the order now 58 points (51 to 64), over the best simple method 67 (60 to 73).
+- **Question 2, FAIL:** 57% is below 64%, and the lead over BARO, 10 points, has an interval from 0 to 20 that just touches zero. The other two marks hold: the difference to the order now is 0 points (minus 1 to plus 2), and no ordinary moment
+  got a flag, before or after (294 moments). The 73% of EXP-062 is not reached either.
+
+**Why question 2 failed (looked at afterwards):** what counts is whether the failure shows. Where the sensor makes a jump of at least three times its usual step the right one is among the first three for 86% of 90, otherwise for 34% of 111. 44 of those 111
+are small marks on the water level, most of them at one station. BARO finds single spikes in turbidity (93% of 87, here 66%) and almost nothing else. The repair neither caused nor cured this.
+
+**Why pH does not gain:** frozen pH sensors are found for 7%. A healthy pH sensor there shows the same value for two hours in 11% of all stretches (rounded values), the others in at most 1.5%. A sensor that often rests cannot be caught by resting.
+
+**What it does not show:** only 4 real failures were a full two-hour standstill, so the proof for stuck sensors is from freezes that were put in. The marks themselves are not perfect; the authors of the data say that it is often unclear why one point was
+marked and the next was not.
+
+**Found while building it in:** a sensor that sends nothing in the middle of an event keeps its last value in the table and seemed to stand still. `pilot rank` therefore gives no such score to a channel with a hole in the event. The test data had no such holes.
+
+**To beat next:** 57% on real failures of sensors, above all the small ones, and 93% on single spikes, where BARO is better.
 
 ## EXP-062: A sensor that is wrong but steady. Does the ranking name it?
 

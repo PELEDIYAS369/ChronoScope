@@ -11,6 +11,9 @@ Before 1.0, a new middle number (0.2 to 0.3) may change commands, settings or th
 - **A sensor that is wrong but steady is found more often.** In short events, channels are also compared with those that otherwise show nearly the same. On 776 faults put into 97 real sensors the broken one is among the first three for 73% instead of 70%; most of the gain
   is on sensors that drift or are stuck, and shifted ones lose a little (88% instead of 91%). Such a channel gets the note "a steady difference to the channels that otherwise show nearly the same".
 
+- **A sensor that is stuck at one value is found far more often.** Short events now also count how unusual it is for a channel to stand still. On 175 freezes put into real river sensors the stuck one is among the first three for 75% instead of 17%. Such a channel gets the
+  note "its value stands still for unusually long". Sensors that often rest gain nothing, and on 201 real sensor failures of all kinds the result is unchanged, 57%.
+
 ## 0.3.0 (2026-12-24)
 
 - **Short events are ordered by what the other channels do not explain.** A part that only reacts no longer comes before the one that failed so often: on 198 troubles of real drones the right system was among the first three for 64% instead of 52%, and on 60 sensor failures of a simulated drone for 80% instead of 25%.

@@ -13,6 +13,7 @@ the given end (EXP-042: the tampered loop was among the first three more often).
 the comparison with past events is calibrated on it. With ``channels.operating`` the part of each number that follows the
 machine's load is taken out first, and a slow shift counts too (EXP-047). Without it, the order goes by what the other
 channels do not explain (EXP-059), so that a part that only reacts does not come before the one that failed.
+A channel that stands still for unusually long counts as well (EXP-063).
 """
 
 from __future__ import annotations
@@ -35,7 +36,7 @@ from src.chronoscope.spacecraft.seen_before import direction
 from src.chronoscope.spacecraft.short_faults import MAX_PAST as MAX_SAMPLES
 from src.chronoscope.spacecraft.short_faults import plant_score
 from src.chronoscope.spacecraft.status_channels import indicators
-from src.chronoscope.spacecraft.unexplained import LAGS, STANDS_OUT, levels, scores
+from src.chronoscope.spacecraft.unexplained import LAGS, STANDS_OUT, levels, scores, stillness
 
 FLAG = 3.29  # EXP-012's frozen flag threshold
 TOO_SHORT = ("No score reaches the 3.29 flag level. The history is short for an event of this length, so only a change far beyond anything seen "
@@ -71,11 +72,12 @@ class ChannelResult:
     short: float | None = None  # the finer score; only in events of at most SHORT
     rest: float | None = None  # the finer score of what the other channels do not explain
     steady: float = 0.0  # the score of a steady difference to the channels that measure nearly the same (EXP-062)
+    still: float = 0.0  # the score of standing still for unusually long (EXP-063)
 
     @property
     def shown(self) -> float:
         """The score that the order goes by."""
-        return max(self.steady, next(x for x in (self.rest, self.short, self.score) if x is not None))
+        return max(self.steady, self.still, next(x for x in (self.rest, self.short, self.score) if x is not None))
 
     @property
     def reacts(self) -> bool:
@@ -86,7 +88,7 @@ class ChannelResult:
     @property
     def misfit(self) -> bool:
         """As usual against its own history, but not what the other channels lead one to expect."""
-        return self.short is not None and self.shown >= FLAG > self.short
+        return self.short is not None and max(self.steady, self.rest or 0.0) >= FLAG > self.short
 
     @property
     def flagged(self) -> bool:
@@ -190,7 +192,7 @@ def _short_score(series: list[pd.Series], start: pd.Timestamp, end: pd.Timestamp
 
 def _side_by_side(series: dict[str, list[pd.Series]], start: pd.Timestamp, end: pd.Timestamp, known: list) -> tuple | None:
     """All channels at the same times, for ``_explained_by``: (values, first sample of the event, samples that are not normal,
-    where the data come back after a gap, channels whose data stop before the end of the event). None where there is too little to learn from."""
+    where the data come back after a gap, channels whose data stop before the end of the event, channels with a hole in the event). None where there is too little to learn from."""
     columns = [(c, q) for c, qs in series.items() for q in qs]
     steps = [np.median(np.diff(q.index[-10_000:].asi8)) for _, q in columns if len(q) > max(LAGS)]
     if len(columns) < 2 or len(columns) > MAX_SERIES or not steps or min(steps) <= 0:
@@ -202,10 +204,12 @@ def _side_by_side(series: dict[str, list[pd.Series]], start: pd.Timestamp, end: 
     at = pd.DatetimeIndex(start + step * np.arange(-before, int((end - start) / step) + 1)).as_unit(unit)
     b = len(at)
     v, last = np.empty((b, len(columns)), dtype=np.float32), np.full(b, np.iinfo(np.int64).min)
+    holes = np.zeros(len(columns), dtype=bool)
     for k, (_, q) in enumerate(columns):
         x, p = q.to_numpy(float), q.index.searchsorted(at, "right") - 1
         middle = np.median(x[-10_000:])  # so that a large number keeps its small changes
         v[:, k] = x[np.maximum(p, 0)] - middle
+        holes[k] = ((at.asi8 - q.index.asi8[np.maximum(p, 0)])[before:] > LATE * np.median(np.diff(q.index[-10_000:].asi8))).any() if len(q) > 1 else True
         last = np.where(p >= 0, np.maximum(last, q.index.asi8[np.maximum(p, 0)]), last)
     busy = at.asi8 - last > GAP * step.value // pd.Timedelta(1, unit).value
     ends = np.flatnonzero(busy[:-1] & ~busy[1:]) + 1  # where the data come back
@@ -216,14 +220,14 @@ def _side_by_side(series: dict[str, list[pd.Series]], start: pd.Timestamp, end: 
         return None
     late = np.array([end - q.index[max(q.index.searchsorted(end, "right") - 1, 0)] > max(GAP * step, LATE * pd.Series(q.index[-10_000:]).diff().median())
                      for _, q in columns])
-    return v, before, busy, ends[ends < before], late
+    return v, before, busy, ends[ends < before], late, holes
 
 
-def _rest(v: np.ndarray, a: int, b: int, busy: np.ndarray, starts: np.ndarray, late: np.ndarray) -> np.ndarray:
+def _rest(v: np.ndarray, a: int, b: int, busy: np.ndarray, starts: np.ndarray, late: np.ndarray, holes: np.ndarray) -> np.ndarray:
     return scores(v, a, b, busy, starts)
 
 
-def _steady(v: np.ndarray, a: int, b: int, busy: np.ndarray, starts: np.ndarray, late: np.ndarray) -> np.ndarray:
+def _steady(v: np.ndarray, a: int, b: int, busy: np.ndarray, starts: np.ndarray, late: np.ndarray, holes: np.ndarray) -> np.ndarray:
     """EXP-062's score. Channels whose data are late are left out: their last value stands still, and those that measure the
     same would seem to be wrong."""
     out = np.zeros(v.shape[1])
@@ -232,13 +236,18 @@ def _steady(v: np.ndarray, a: int, b: int, busy: np.ndarray, starts: np.ndarray,
     return out
 
 
+def _still(v: np.ndarray, a: int, b: int, busy: np.ndarray, starts: np.ndarray, late: np.ndarray, holes: np.ndarray) -> np.ndarray:
+    """EXP-063's score. A channel that sends nothing for a while only seems to stand still."""
+    return np.where(late | holes, 0.0, stillness(v, a, b, busy))
+
+
 def _explained_by(score, series: dict[str, list[pd.Series]], start: pd.Timestamp, end: pd.Timestamp, grid: tuple | None) -> dict[str, float]:
     """``score`` per channel; a channel that sent nothing in the event has 0."""
     if grid is None:
         return {}
-    v, before, busy, starts, late = grid
+    v, before, busy, starts, late, holes = grid
     out: dict[str, float] = {}
-    for (c, q), s in zip([(c, q) for c, qs in series.items() for q in qs], score(v, before, len(v), busy, starts, late)):
+    for (c, q), s in zip([(c, q) for c, qs in series.items() for q in qs], score(v, before, len(v), busy, starts, late, holes)):
         silent = q.index.searchsorted(start) == q.index.searchsorted(end, "right")
         out[c] = max(out.get(c, 0.0), 0.0 if silent else float(s))
     return out
@@ -377,12 +386,15 @@ def rank(store: Store, start, end=None, *, baseline_days: float | None = None, c
     grid = _side_by_side(used, start, end, known) if finer and explain and not condition else None
     rest = _explained_by(_rest, used, start, end, grid) if stands_out else {}
     steady = _explained_by(_steady, used, start, end, grid)
+    still = _explained_by(_still, used, start, end, grid)
     for f in found:
-        f.rest, f.steady = rest.get(f.channel), steady.get(f.channel, 0.0)
+        f.rest, f.steady, f.still = rest.get(f.channel), steady.get(f.channel, 0.0), still.get(f.channel, 0.0)
         note = (f"unusual by itself ({f.short:.2f}), but the other channels explain it, perhaps only a reaction" if f.reacts else
                 f"not unusual by itself ({f.short:.2f}), but it does not fit the other channels" if f.misfit else "")
         if f.steady >= FLAG:
             note = "; ".join(x for x in (note, "a steady difference to the channels that otherwise show nearly the same") if x)
+        if f.still >= FLAG:
+            note = "; ".join(x for x in (note, "its value stands still for unusually long") if x)
         f.detail = "; ".join(x for x in (f.detail, note) if x)
     if finer:
         res.ranked.sort(key=lambda f: -f.shown)  # equal ones stay in the order of the 5-minute score
