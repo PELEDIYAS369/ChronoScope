@@ -11,6 +11,54 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-063: A real sensor fails by itself, often by standing still. Does the ranking name it?
+
+**Date:** 2026-12-26
+**Status:** PLAN. Method, code and pass marks are pushed before any value from 2017 on is looked at. Run once.
+
+**Why:** EXP-062 left one weak kind: a stuck sensor is among the first three for 37% only. And every test of a wrong sensor so far used faults that were put in.
+
+**What was found:** to every score so far a value that does not change is an ordinary value. A stuck sensor was named only when the others predicted a clear movement.
+
+**The repair (`stillness` in `spacecraft/unexplained.py`):** a third look at each channel. The longest run of equal samples in the event is compared with every earlier stretch as long as the event. A channel that often stands still has many such stretches and gets
+nothing. The run must be at least half the event and 3 samples. Three looks: it has to be three times as rare, and at least 1.3 after that. The channel's score is the largest of the three. EXP-043's alarm for frozen sensors failed; this is an easier question,
+because the trouble is already known and only the sensor is asked for.
+
+**Practice, on data used before,** first three, five allowances tried:
+
+| | Cases | Order now | With the repair |
+|---|---|---|---|
+| Greenhouse EDEN ISS, stuck | 97 | 38% | 46% |
+| Solar wind, quiet day, stuck | 84 | 2% | 35% |
+| Solar wind, stormy day, stuck | 84 | 13% | 69% |
+| All other kinds there, two test plants, real and simulated drones | 1,350 | | the same in every group |
+| Greenhouse, ordinary moments with a flag | 150 | 3.3% | 3.3% |
+
+A smaller allowance finds more stuck sensors (EDEN ISS 57% without any) but loses one case of 51 in a test plant. The form that loses nothing was kept. "The largest of the three" uses the repair of EXP-062 as it was shipped.
+
+**Data: real failures with the failed sensor known.** Logan River Observatory (github.com/AmberSJones/pyhydroqc, BSD 3-Clause; Jones et al. 2022, doi 10.1016/j.envsoft.2022.105364): six stations along a river in Utah, six sensors each (temperature,
+conductance, pH, oxygen, turbidity, water level), a value every 15 minutes from 2014 to 2020. Technicians went through every record with their field notes and marked what is wrong, per sensor. The meaning of their codes is not in the files.
+
+**The troubles:** every mark of at least an hour on one sensor of its station only, whose values arrived, and that begins at least a day after the last mark on that sensor. Its first two hours are the event, the 60 days before are its past. All six stations are
+side by side, about 34 channels. Channels that are marked or silent at the time are left out.
+
+**Freezes put in:** few of the troubles are a sensor that stands still for two hours (6 of 176 in practice). So every sensor also keeps its last value for two hours, five times, at ordinary moments of the same data. That is weaker proof.
+
+**Parts:** 2014 to 2016 for practice, 2017 to 2020 for the test. From the test years only the column names, the number of rows and the technicians' codes were counted.
+
+| 2014 to 2016, first three | Cases | With the repair | Order now | z of the mean | Largest z | BARO | Chance |
+|---|---|---|---|---|---|---|---|
+| Real troubles | 176 | 68% | 67% | 29% | 36% | 49% | 10% |
+| of these stuck for two hours | 6 | 67% | 50% | 50% | 50% | 0% | 11% |
+| Freezes put in | 135 | 75% | 20% | 10% | 7% | 0% | 11% |
+
+**Question 1, stuck sensors. Pass (all), on the freezes put in:** among the first three more often than 37% (EXP-062); more often than with the order now, and than with every simple method, with 95% intervals above zero (whole weeks drawn).
+
+**Question 2, real failures. Pass (all), on the troubles:** among the first three for at least 64%, the best on troubles nobody staged (EXP-059); the interval of the difference to the order now stays above minus 2 points; more often than with every simple
+method, with 95% intervals above zero; and at most 2 points more ordinary moments get a flag.
+
+Also reported, no pass mark: the real stuck ones, and whether the troubles reach the 73% of EXP-062.
+
 ## EXP-062: A sensor that is wrong but steady. Does the ranking name it?
 
 **Date:** 2026-12-26
