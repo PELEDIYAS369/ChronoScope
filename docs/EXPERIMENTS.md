@@ -73,7 +73,7 @@ The marked sensor is the first one for 32%; with the order now for 25%.
 **When it works and when not:** best where the values were so bad that they must not be used, and in troubles of 8 hours to 2 days, where there is most to see after the first hours. Worst on slow fouling of more than two days, which starts with nothing to see and ends
 as a small drift, and on turbidity, where storms in the past make a dirty sensor look ordinary; there BARO has 49%.
 
-**In the product:** `pilot rank` orders events longer than two hours by this sum. The built-in form was run on every second of these river troubles after the test: 51% against 44%; on the lakes 70% against 48%. What is called unusual does not change.
+**In the product:** `pilot rank` orders events longer than two hours by this sum. After the test the built-in form was run on half of these river troubles (268): 51% against 44%; on the lakes 70% against 48%. What is called unusual does not change.
 
 **Limits:** one river and one team; the same 46 sensors fail again and again. The end of the trouble was known. "To be used with care" can be a small error that hardly shows.
 
