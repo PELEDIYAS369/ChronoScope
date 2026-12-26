@@ -82,6 +82,11 @@ check them.
 | Natural troubles in a real distillation plant: is the place that its experts named among the first three? 26 troubles at 22 places (EXP-058) | 23%, 60% were needed; no better than at ordinary moments (25%). Largest z-score 47%. **FAIL**. Troubles that grow by themselves are harder than staged faults |
 | The part that failed, or one that only reacts to it? 198 troubles of real drones that nobody staged, sorted by experts (EXP-059) | The system that failed is among the first three for 64%, the version before 52%, simple methods 28 to 41%, chance 41%. **PASS**, now used for events of at most 2 hours. The gain is in mechanical and electrical troubles |
 | The same after a repair for GPS troubles: 60 failures of six sensors on a **simulated** drone (EXP-060) | GPS 10 of 10, as before. All six sensors 80% in the first three, the version before 25%, z-score 55%, chance 23%. **PASS** |
+| A sensor that is wrong but steady: 776 faults put into 97 real sensors of a greenhouse for space missions (EXP-062) | The broken sensor is among the first three for 73%, the version before 70%, simple methods 10 to 25%. **PASS**, a small gain |
+| A sensor that stands still, and 201 real sensor failures in a river (EXP-063) | Freezes put into real data: first three for 75%, the version before 17%. **PASS**. The real failures: 57%, 64% were needed. **FAIL** |
+| 50 real failures in three lakes, written down by the people who run the sensors (EXP-064) | First three for 64%, the best simple method 48%, chance 7%. **PASS**. A new score that was tried there was not clearly better and is not used |
+| Real sensor troubles of more than two hours in another river, 549 cases, about 25 sensors at a time (EXP-065) | First three for 52%, the version before 45%, simple methods 16 to 28%. **PASS** |
+| The same river two years later: 720 longer troubles, about 82 sensors at a time (EXP-066) | First three for 36%, 52% were needed. **FAIL**. The version before has 28%, simple methods 10 to 24%, so the change is used. Beyond two days 26% |
 | Following two real satellites live, NOAA's GOES-18 and GOES-19, 114 channels for 40 minutes (EXP-048, first part) | 95% of the 1-minute samples arrived within 4 min 5 s; reports 9 to 12 s after their data; 0 of 442,151 samples lost. **PASS** for the delay. Whether it finds real solar flares is being counted until 30 December 2026 |
 | A live alarm when several channels jump together, on Ireland's small satellite EIRSAT-1 (EXP-049) | 5 of 7 real faults found within a minute, but 3.7 alarms a week in normal flight, 1 was allowed. **FAIL** |
 | The same with a repair, on 11 years of ESA Mission 1 (EXP-050) | 3 false alarms in 11 years, but only 12 of 79 anomalies found, 32 were needed. **FAIL**, not used. On the same years the repaired alert for single channels found 43 of 79 with 147 other alarms, against 43 and 446 before; a good sign on data used before, not a test |
@@ -95,7 +100,7 @@ CubeSat team's own data. On the 23 Mission 1 anomalies that touched few channels
 always guessing the usual suspects did about as well (21 vs our 19).
 
 ```bash
-pip install https://github.com/PELEDIYAS369/ChronoScope/archive/refs/tags/v0.3.0.zip
+pip install https://github.com/PELEDIYAS369/ChronoScope/archive/refs/tags/v0.4.0.zip
 chronoscope pilot --help
 ```
 
@@ -343,6 +348,10 @@ yourself: `docs/CHECK_IT_YOURSELF.md`.
 | Continuous distillation plant ([zenodo.org/records/17628963](https://zenodo.org/records/17628963), CC BY 4.0) | A real plant of the Technical University of Munich, 28 recordings, 37 troubles with the place named by its experts | ✅ EXP-058 |
 | UAV-SEAD ([arxiv.org/abs/2602.13900](https://arxiv.org/abs/2602.13900), CC BY 4.0) | Flight logs of real PX4 drones, with troubles that nobody staged, sorted by the system that failed | ✅ EXP-059 |
 | BASiC ([zenodo.org/records/8195068](https://zenodo.org/records/8195068), CC BY 4.0) | 70 flights of ArduCopter in its simulator, with failures of six sensors | ✅ EXP-060 |
+| EDEN ISS 2020 ([zenodo.org/records/11485183](https://zenodo.org/records/11485183), CC BY 4.0) | A greenhouse for long space missions, run in Antarctica by the German Aerospace Center: 97 sensors, a value every 5 minutes for a year | ✅ EXP-062, with invented faults |
+| Logan River Observatory ([github.com/AmberSJones/pyhydroqc](https://github.com/AmberSJones/pyhydroqc), BSD 3-Clause) | Six stations along a river in Utah, six sensors each, with technicians' marks of real sensor failures | ✅ EXP-063 |
+| Three reservoirs in Virginia ([github.com/FLARE-forecast](https://github.com/FLARE-forecast), Environmental Data Initiative edi.271, edi.725, edi.1069) | Temperature, oxygen, conductivity and more, with the failures that their keepers wrote down | ✅ EXP-064 |
+| Cache la Poudre River, Colorado ([doi 10.4211/hs.63ede02dd7da44a5a3040fd9ad14ab15](https://doi.org/10.4211/hs.63ede02dd7da44a5a3040fd9ad14ab15), CC BY 4.0) | Water sensors of Colorado State University, a value every 15 minutes, every fault marked by hand | ✅ EXP-065, EXP-066 |
 | EIRSAT-1 telemetry ([zenodo.org/records/15256385](https://zenodo.org/records/15256385), CC BY 4.0) | Housekeeping of a real CubeSat, about 200 channels: ground tests with staged and real faults, and four months in orbit | ✅ EXP-049 |
 | NOAA GOES-18 and GOES-19 ([services.swpc.noaa.gov/json/goes](https://services.swpc.noaa.gov/json/goes/), public) | 114 live channels of two weather satellites: X-rays, extreme ultraviolet, magnetic field, particles | ✅ EXP-048, first part; `scripts/goes_feed.py` |
 | NOAA real-time solar wind ([services.swpc.noaa.gov/json/rtsw](https://services.swpc.noaa.gov/json/rtsw/), public) | The same solar wind measured by SOLAR1, ACE and IMAP, 21 channels, one value a minute | 🟡 Being recorded; EXP-061 is judged in January 2027 |
