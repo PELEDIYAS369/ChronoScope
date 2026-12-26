@@ -6,7 +6,7 @@ the failures, is in [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md).
 Before 1.0, a new middle number (0.2 to 0.3) may change commands, settings or the store; the entry says so under
 "Before you update". A new last number (0.2.0 to 0.2.1) only repairs.
 
-## Not released yet
+## 0.3.0 (2026-12-24)
 
 - **Short events are ordered by what the other channels do not explain.** A part that only reacts no longer comes before the one that failed so often: on 198 troubles of real drones the right system was among the first three for 64% instead of 52%, and on 60 sensor failures of a simulated drone for 80% instead of 25%.
   A channel that is unusual only because the others are gets the note "perhaps only a reaction". Reports on short events can come out in another order than with 0.2.0, and take up to twice as long with weeks of data every second.
@@ -17,10 +17,18 @@ Before 1.0, a new middle number (0.2 to 0.3) may change commands, settings or th
 - `pilot blind` stops before ranking when an anomaly is outside the telemetry, takes `--timezone`, and writes the channel names to copy from.
 - CSV files with decimal commas (`source.decimal`) and other encodings (`source.encoding`).
 - The Windows installer waits up to 2 minutes for the first import, as it says; on a slow computer it could stop after 5 seconds with an error.
-- `pilot demo` works after a normal install; it needed a copy of the repository before.
+- `pilot demo` works after a normal install; it needed a copy of the repository before. Its fault now starts after 15 seconds, and an alarm that
+  repeats is shown once in its window.
 - **After a security check of the code:** names from the data can no longer become links or calls to everyone in Slack messages, stop an e-mail with a
   line break, or add a line to `alerts.log`; reports cannot run scripts at all; evidence packages are made one at a time and not on a
   nearly full disk; impossible years are refused instead of failing. The details are in [docs/security/THREAT_MODEL.md](docs/security/THREAT_MODEL.md).
+  This was the developer's own check, not a review from outside.
+
+**Before you update**
+
+- Back up first (`pilot backup`). Stores, mapping files and tokens stay as they are.
+- A date such as 03/02/2026 in a mapping file or a command now stops with a message: write 2026-02-03 or 2026-03-02.
+- A program that asks for evidence packages over the web gets the answer 429 while another one is being made, and 507 when the disk is nearly full.
 
 ## 0.2.0 (2026-12-23)
 

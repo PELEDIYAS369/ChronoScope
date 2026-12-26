@@ -95,9 +95,11 @@ CubeSat team's own data. On the 23 Mission 1 anomalies that touched few channels
 always guessing the usual suspects did about as well (21 vs our 19).
 
 ```bash
-pip install https://github.com/PELEDIYAS369/ChronoScope/archive/refs/tags/v0.2.0.zip
+pip install https://github.com/PELEDIYAS369/ChronoScope/archive/refs/tags/v0.3.0.zip
 chronoscope pilot --help
 ```
+
+To test it on your own past problems, follow [docs/FIRST_TRY.md](docs/FIRST_TRY.md).
 
 Free for noncommercial use (universities, public research labs, government teams, personal research), and any
 company can try it for up to 31 days. See [License](#license).

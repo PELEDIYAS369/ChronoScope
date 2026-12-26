@@ -6,6 +6,40 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-059: Names from the data are text everywhere, and what stays open is written down
+
+**Date:** 2026-12-24
+**Status:** Accepted (merged, PR #116)
+
+**Decision:** channel, satellite and parameter names count as input from strangers. They are escaped for each place they go to (reports, Slack, Grafana, the research pages), and line breaks are taken out of e-mail subjects and `alerts.log`. Reports also carry a
+content policy under which nothing can run. Evidence packages, the only request that writes large files, are made one at a time and not on a nearly full disk. What was found and left open is listed in `docs/security/THREAT_MODEL.md`.
+
+**Why:** a check of the code against the threat model found that a name could become a disguised link in Slack or stop an e-mail about a real problem. Each repair has a test that fails on the old code.
+
+**Rejected:**
+- *Refuse unusual names at import:* they come from the team's own systems, and a refused channel is lost data.
+- *Slow down failed sign-ins:* personal tokens are 256 random bits, and a lock would let anyone shut the team out.
+
+**Limits:** the developer checked their own code. It does not replace a review or a penetration test from outside.
+
+---
+
+## DEC-058: One command for a first try, and dates that countries read differently are refused
+
+**Date:** 2026-12-24
+**Status:** Accepted (merged, PR #115)
+
+**Decision:** `pilot start DATA --problems LIST` looks at a CSV or Parquet file, writes the mapping file, imports the data and runs the sealed test of DEC-042. Where a file can be read in two ways it stops and names the option that settles it. A date such as
+03/02/2026 is refused where a time is typed or listed; in a list of problems it is accepted when one clear date (13/02/2026) settles the order.
+
+**Why:** following the old guide from an empty folder with ordinary exported files failed in several places. The worst was silent: 03/02/2026 was read as 2 March, so the test ranked the wrong day, and a test can be fair only once.
+
+**Rejected:**
+- *Guess and warn:* a warning is easy to miss, and the wrong result looks like a real one.
+- *A setup wizard with questions:* it cannot be repeated or checked by a colleague. The mapping file can.
+
+---
+
 ## DEC-057: Short events are ordered by what the other channels do not explain
 
 **Date:** 2026-12-24

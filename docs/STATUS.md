@@ -22,7 +22,7 @@ Read this first in every session. Update it at the end. The detailed record is i
   stations and servers: no false alert, 106 of 333 faults found, below a tuned threshold (mean F0.5 0.36 vs 0.46). Most
   missed faults stay inside each channel's usual range. It replaces the rule above as the optional live alert (DEC-043).
 - **A team can test the ranking on its own past anomalies** without sharing data: `pilot blind`, then `pilot score`
-  (DEC-042). Not used by a team yet.
+  (DEC-042). `pilot start` does the whole first try with one command (DEC-058, [FIRST_TRY.md](FIRST_TRY.md)). Not used by a team yet.
 - **Short faults, one pass on a test plant:** the 5-minute method was weak on faults of minutes outside ESA's data (EXP-032, EXP-033).
   `pilot rank` now orders events of at most 2 hours by a finer score (DEC-046). On staged attacks at a real plant (HAI) the tampered loop was among its
   first three for 54 of 58 (EXP-042), against 35 for the old order and 23 for a z-score. The stricter test before it, first channel only, failed
@@ -60,6 +60,7 @@ Read this first in every session. Update it at the end. The detailed record is i
 - **A frozen sensor (EXP-043), automatic alert failed:** on ESA Mission 2, 4 of 13 incidents matched an ESA label on the same channel, and half were needed. Not in live mode. A team can set
   the longest time a channel may keep one value (`channels.unchanged`, DEC-047), and `pilot rehearse` names limits that would have stayed quiet.
 - **Version 0.2.0, the first numbered one:** [published](https://github.com/PELEDIYAS369/ChronoScope/releases/tag/v0.2.0) on 2026-12-23, meant for trials. What it does and does not do is in [CHANGELOG.md](../CHANGELOG.md).
+- **Version 0.3.0** (2026-12-24, [releases](https://github.com/PELEDIYAS369/ChronoScope/releases)): the new order for short events, the one-command first try and the repairs from a security check of the code by the developer (DEC-059). No review from outside yet.
 - **Users:** none yet. No pilot, no operator data.
 
 ## Integrations (what an operator can plug in today)
