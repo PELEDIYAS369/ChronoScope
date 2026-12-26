@@ -148,11 +148,11 @@ def scored(x: np.ndarray, a: int, times: pd.DatetimeIndex) -> dict[str, np.ndarr
 # --------------------------------------------------------------------------- #
 
 
-def table(root: Path) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+def table(root: Path, years: tuple[int, ...] | None = None) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """What the sensors sent, side by side; where a technician found one sensor wrong; where a value is under any mark; where it is
     not to be used at all."""
     parts = []
-    for year in YEARS:
+    for year in years or YEARS:
         d = pd.read_parquet(root / f"CSU_ROSS_{year}_raw.parquet", columns=["DateTime_UTC", "site", "parameter", "value_raw", "user_qc_flag", "qc_status"])
         kinds = {f: {q.strip() for q in re.split(r"[;\n]+", f) if q.strip()} for f in d["user_qc_flag"].dropna().unique()}
         bad = d["qc_status"].isin(("OMIT", "FLAGGED"))
@@ -203,8 +203,8 @@ def usable(v: np.ndarray, marked: np.ndarray, job: dict) -> tuple[int, np.ndarra
 _data: list = []
 
 
-def _open(root: Path) -> None:
-    v, _, marked, omit = table(root)
+def _open(root: Path, years: tuple[int, ...]) -> None:
+    v, _, marked, omit = table(root, years)
     _data[:] = [v, marked.to_numpy(), omit.to_numpy()]
 
 
@@ -252,7 +252,7 @@ def groups(rows: list[dict]) -> dict:
 
 def run(root: Path, workers: int = 4) -> dict:
     jobs = troubles(table(root)[1].to_numpy())
-    with ProcessPoolExecutor(workers, initializer=_open, initargs=(root,)) as pool:
+    with ProcessPoolExecutor(workers, initializer=_open, initargs=(root, YEARS))  # a new process on Windows and macOS reads the module afresh as pool:
         rows = [r for r in pool.map(one, jobs, chunksize=2) if r]
     ahead = {m: lead(rows, m) for m in METHODS[1:]}
     out = {"in3": share(rows), "first": share(rows, "first"), "lead": ahead, "groups": groups(rows)}
