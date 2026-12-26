@@ -252,7 +252,7 @@ def groups(rows: list[dict]) -> dict:
 
 def run(root: Path, workers: int = 4) -> dict:
     jobs = troubles(table(root)[1].to_numpy())
-    with ProcessPoolExecutor(workers, initializer=_open, initargs=(root, YEARS))  # a new process on Windows and macOS reads the module afresh as pool:
+    with ProcessPoolExecutor(workers, initializer=_open, initargs=(root, YEARS)) as pool:  # a new process on Windows and macOS reads the module afresh
         rows = [r for r in pool.map(one, jobs, chunksize=2) if r]
     ahead = {m: lead(rows, m) for m in METHODS[1:]}
     out = {"in3": share(rows), "first": share(rows, "first"), "lead": ahead, "groups": groups(rows)}
