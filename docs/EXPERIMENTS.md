@@ -11,6 +11,31 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-068: Any input in one language. Are its chances kept?
+
+**Date:** 2026-12-26
+**Status:** PLAN. Written and pushed with the code before any test data was opened.
+
+**Why:** the developer wants one plain-text language that any input is turned into (screenshots, photos, very large space images, videos, tables, machine logs), questions answered from it, and chances that are
+honest: of all things given 50%, about half should happen. `src/chronoscope/universal/` is a first version. A chance is worth something only if it is kept, so that is what is tested.
+
+**Measure:** the statements are put into ten classes by the chance they give (0 to 10%, and so on). The gap is how far the chance said is from the share that came true, averaged over all statements.
+
+**Practice, used to set everything:** 24 screenshots of 6 pages of this project (README, FIRST_TRY, OPERATIONS, parts of EXPERIMENTS and PILOT_QUICKSTART, ISS_LIVE_DATA) in four looks, gap 2 points; the left half of the Hubble Ultra Deep Field
+(archive.stsci.edu/pub/hlsp/udf/acs-wfc, i band, 10,500 x 10,500 pixels) with its published catalogue; the stop logs of the wind farm Kelmarsh 2016 to 2024 (zenodo 16807551, CC BY 4.0), gaps 5 to 9 points.
+
+**Test 1, words in screenshots. Pass:** gap at most 5 points on 16 screenshots of four other pages (SECURITY, INSTALLATION, PILOT_RUNBOOK, WRITEUP), the same four looks. Right means the whole line without one mistake.
+
+**Test 2, questions. Pass:** of 20 questions about those pages, written before the pictures were made (`QUESTIONS` in `honest.py`), at least 9 of 12 answered rightly, and at least 7 of 8 that the pages do not answer called "not known".
+
+**Test 3, a very large space image. Pass:** on the right half of the same Hubble image, gap at most 5 points, and at least 95% of the catalogue's objects with a signal of 8 times the noise or more are found. Right means that the catalogue has an entry in the object's box.
+
+**Test 4, what happens next. Pass (all):** at the wind farm Penmanshiel, whose logs were not opened for this (zenodo 16807304, CC BY 4.0): when a turbine runs again after a problem, the chance that the same problem is back within 1, 7 and 30 days has a gap of at most
+10 points in each window; and for 7 days it is better (Brier score, 95% range above zero, whole machine-months drawn) than always giving the share over all problems. Also shown, without a mark: against the plain share of the same problem.
+
+**Limits known before:** the pages are clean and rendered by one browser; photos of paper are harder. The catalogue is itself the work of a program, not the truth. Penmanshiel has the same make of turbine and the same owner as Kelmarsh; EXP-052 and EXP-053
+used its logs for another question.
+
 ## EXP-066: Sensor troubles of more than two days. Does it help to compare with the day before?
 
 **Date:** 2026-12-26
