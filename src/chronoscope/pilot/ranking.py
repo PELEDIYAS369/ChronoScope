@@ -13,7 +13,8 @@ the given end (EXP-042: the tampered loop was among the first three more often).
 the comparison with past events is calibrated on it. With ``channels.operating`` the part of each number that follows the
 machine's load is taken out first, and a slow shift counts too (EXP-047). Without it, the order goes by what the other
 channels do not explain (EXP-059), so that a part that only reacts does not come before the one that failed.
-A channel that stands still for unusually long counts as well (EXP-063).
+A channel that stands still for unusually long counts as well (EXP-063). With enough history three weaker hints are added:
+the channel's own score, a move against its three closest channels and values that repeat (EXP-072).
 
 Longer events are put in order by a sum of four scores that look at the whole event, not only its first day (EXP-065).
 """
@@ -40,7 +41,7 @@ from src.chronoscope.spacecraft.seen_before import direction
 from src.chronoscope.spacecraft.short_faults import MAX_PAST as MAX_SAMPLES
 from src.chronoscope.spacecraft.short_faults import plant_score
 from src.chronoscope.spacecraft.status_channels import indicators
-from src.chronoscope.spacecraft.unexplained import LAGS, STANDS_OUT, levels, scores, stillness
+from src.chronoscope.spacecraft.unexplained import FEWEST_STRETCHES, LAGS, STANDS_OUT, levels, off_closest, repeats, scores, stillness, stretches
 
 FLAG = 3.29  # EXP-012's frozen flag threshold
 TOO_SHORT = ("No score reaches the 3.29 flag level. The history is short for an event of this length, so only a change far beyond anything seen "
@@ -86,20 +87,24 @@ class ChannelResult:
     rest: float | None = None  # the finer score of what the other channels do not explain
     steady: float = 0.0  # the score of a steady difference to the channels that measure nearly the same (EXP-062)
     still: float = 0.0  # the score of standing still for unusually long (EXP-063)
+    hints: float = 0.0  # what is added for the order in a short event with enough history (EXP-072)
     whole: float | None = None  # the sum of four scores over the whole event; only in events longer than SHORT (EXP-065)
 
     @property
     def shown(self) -> float:
         """The score that the order goes by."""
-        if self.whole is not None:
-            return self.whole
+        return self.apart + self.hints if self.whole is None else self.whole
+
+    @property
+    def apart(self) -> float:
+        """How unusual once the other channels are taken out, or against those that measure the same, or as a channel that stands still."""
         return max(self.steady, self.still, next(x for x in (self.rest, self.short, self.score) if x is not None))
 
     @property
     def reacts(self) -> bool:
         """Unusual against its own history, but much less so once the other channels are taken out. The margin is there because
         very large moves are cut off before that, which alone costs a part of the score."""
-        return self.rest is not None and self.short >= FLAG > self.shown and self.short - self.shown >= 1
+        return self.rest is not None and self.short >= FLAG > self.apart and self.short - self.apart >= 1
 
     @property
     def misfit(self) -> bool:
@@ -111,7 +116,7 @@ class ChannelResult:
         """Unusual alone, or once the other channels are taken out. In a longer event the 5-minute score decides: only for that the level is known."""
         if self.whole is not None:
             return self.score >= FLAG
-        return self.shown >= FLAG or (self.short is not None and self.short >= FLAG)
+        return self.apart >= FLAG or (self.short is not None and self.short >= FLAG)
 
 
 @dataclass
@@ -270,6 +275,29 @@ def _steady(v: np.ndarray, a: int, b: int, busy: np.ndarray, starts: np.ndarray,
 def _still(v: np.ndarray, a: int, b: int, busy: np.ndarray, starts: np.ndarray, late: np.ndarray, holes: np.ndarray) -> np.ndarray:
     """EXP-063's score. A channel that sends nothing for a while only seems to stand still."""
     return np.where(late | holes, 0.0, stillness(v, a, b, busy))
+
+
+def _hints(own: dict[str, float], series: dict[str, list[pd.Series]], start: pd.Timestamp, end: pd.Timestamp, grid: tuple | None) -> dict[str, float]:
+    """EXP-072, what is added to a channel's score in a short event: half its ``own`` score, half that of a move against its closest channels, and that of
+    repeated values. Empty with fewer than FEWEST_STRETCHES earlier stretches."""
+    if grid is None:
+        return {}
+    v, before, busy, *_ = grid
+    begin = stretches(before, len(v), busy)
+    if len(begin) < FEWEST_STRETCHES:
+        return {}
+
+    def closest(v, a, b, busy, starts, late, holes) -> np.ndarray:
+        out = np.zeros(v.shape[1])
+        if (~late).sum() > 1:  # as in ``_steady``
+            out[~late] = off_closest(v[:, ~late] if late.any() else v, a, b, busy, begin)
+        return out
+
+    def again(v, a, b, busy, starts, late, holes) -> np.ndarray:
+        return np.where(late | holes, 0.0, repeats(v, a, b, begin))
+
+    near, same = _explained_by(closest, series, start, end, grid), _explained_by(again, series, start, end, grid)
+    return {c: (own[c] + near[c]) / 2 + same[c] for c in series}
 
 
 def _explained_by(score, series: dict[str, list[pd.Series]], start: pd.Timestamp, end: pd.Timestamp, grid: tuple | None) -> dict[str, float]:
@@ -452,7 +480,9 @@ def rank(store: Store, start, end=None, *, baseline_days: float | None = None, c
     rest = _explained_by(_rest, used, start, end, grid) if stands_out else {}
     steady = _explained_by(_steady, used, start, end, grid)
     still = _explained_by(_still, used, start, end, grid)
+    hints = _hints({f.channel: f.short for f in found}, used, start, end, grid)
     for f in found:
+        f.hints = hints.get(f.channel, 0.0)
         f.rest, f.steady, f.still = rest.get(f.channel), steady.get(f.channel, 0.0), still.get(f.channel, 0.0)
         note = (f"unusual by itself ({f.short:.2f}), but the other channels explain it, perhaps only a reaction" if f.reacts else
                 f"not unusual by itself ({f.short:.2f}), but it does not fit the other channels" if f.misfit else "")
@@ -481,7 +511,7 @@ def rank(store: Store, start, end=None, *, baseline_days: float | None = None, c
     if len(found) <= 3:
         res.warnings.append("Three channels or fewer: a top-3 ranking says nothing.")
     if not any(f.flagged for f in found):
-        res.warnings.append(TOO_SHORT if res.few_stretches else "No channel stands out: all scores are below the 3.29 flag level.")
+        res.warnings.append(TOO_SHORT if res.few_stretches else "No channel stands out: none reaches the 3.29 flag level.")
     return res
 
 

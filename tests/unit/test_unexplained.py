@@ -119,3 +119,32 @@ def test_the_level_says_nothing_about_a_channel_nobody_else_measures():
     v = _twins()
     v[5960:, 3] += 5
     assert unexplained.levels(v, 5960, 6000, np.zeros(6000, dtype=bool))[3] == 0
+
+
+def _five_channels(n=8000):
+    rng = np.random.default_rng(11)
+    same = np.convolve(rng.normal(size=n + 29), np.ones(30) / 5, "valid")
+    v = np.stack([same + rng.normal(0, 0.05, n) for _ in range(4)] + [rng.normal(size=n)], axis=1)
+    return v, n - 6, n, np.zeros(n, dtype=bool)
+
+
+def test_a_small_jump_against_the_closest_channels_is_seen():
+    v, a, b, avoid = _five_channels()
+    v[a:b, 2] += 0.5  # half of its usual size: nothing by itself
+    begin = unexplained.stretches(a, b, avoid)
+    got = unexplained.off_closest(v, a, b, avoid, begin)
+    assert len(begin) > 1000 and got.argmax() == 2 and got[2] > 3 and unexplained.repeats(v, a, b, begin).max() == 0
+
+
+def test_values_that_repeat_are_rare_only_where_the_channel_never_did_it():
+    v, a, b, avoid = _five_channels()
+    v[:, 4] = np.round(v[:, 4] / 3)  # rests most of the time
+    v[a:b, 1], v[a:b, 4] = v[a - 1, 1], 0
+    got = unexplained.repeats(v, a, b, unexplained.stretches(a, b, avoid))
+    assert got[1] > 3 and got[4] < 1.5 and got[0] == 0
+
+
+def test_stretches_keep_away_from_samples_that_are_not_normal():
+    avoid = np.zeros(200, dtype=bool)
+    avoid[100:103] = True
+    assert unexplained.stretches(190, 200, avoid).tolist() == [180, 170, 160, 150, 140, 130, 120, 110, 90, 80, 70, 60, 50, 40, 30]

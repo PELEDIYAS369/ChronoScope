@@ -194,6 +194,9 @@ A channel is also compared with those that otherwise show nearly the same. If it
 
 A channel that normally moves and now keeps one value gets the note "its value stands still for unusually long". A channel that often rests, such as a switch or a rounded value, does not get it. If sensors stop because the machine stops, several will have the note.
 
+With enough history (at least 1,000 earlier stretches as long as the event) three weaker hints are added for the order: the channel's own score, a move against the three channels it usually goes along with, and values that repeat. On weather towers this put the right sensor among the first three for 51%, before 45% (EXP-072).
+The hints do not count for what is marked unusual, so a channel can have a score of 3.29 or more and no mark.
+
 **A machine whose load changes:** every reading moves with the load, and that hides a small or slow fault. Name the channels that say what the machine was asked to do, at most six:
 `operating: [engine_speed, load]` under `channels:`, then run `pilot ingest` again. For events of at most 2 hours ChronoScope then takes out what follows them, and also looks for a slow shift since the half hour before.
 On a real ship engine the faulty part was among the first three channels in 13 of 13 runs, against 6 without the setting (EXP-047). Name only what is commanded or set, not a reading that a fault could change:

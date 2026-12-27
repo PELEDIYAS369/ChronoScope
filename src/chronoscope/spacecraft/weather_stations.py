@@ -83,9 +83,9 @@ def table(root: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
     return v.reindex(at), m.reindex(at).fillna("")
 
 
-def troubles(v: pd.DataFrame, m: pd.DataFrame) -> list[dict]:
+def troubles(v: pd.DataFrame, m: pd.DataFrame, failed: tuple = FAILED, shortest: int = SHORTEST) -> list[dict]:
     """Every short trouble: first and last sample, and the sensors of the station that are marked as failed in it. Only whether a value is there is looked at."""
-    failed, there = m.isin(FAILED).to_numpy(), v.notna().to_numpy()
+    failed, there = m.isin(failed).to_numpy(), v.notna().to_numpy()
     marked = ~m.isin(FINE).to_numpy()
     place = np.array([c.split("/")[0] for c in v])
     found: dict[tuple, dict] = {}
@@ -95,7 +95,7 @@ def troubles(v: pd.DataFrame, m: pd.DataFrame) -> list[dict]:
             continue
         for q in np.split(at, np.flatnonzero(np.diff(at) > SAME) + 1):
             a, b = int(q[0]), int(q[-1])
-            if a - last >= APART and SHORTEST <= b - a + 1 <= LONGEST and failed[q, c].all() and there[q, c].all() and len(q) >= SHORTEST:
+            if a - last >= APART and shortest <= b - a + 1 <= LONGEST and failed[q, c].all() and there[q, c].all() and len(q) >= shortest:
                 box = np.flatnonzero(place == place[c])
                 who = [int(k) for k in box if marked[a:b + 1, k].any()]
                 if len(who) <= FEW and (place[c], a) not in found:

@@ -28,6 +28,10 @@ CALM = 100  # EXP-064: samples before the event that say how much a channel move
 CALM_LEAST = 0.05  # of its usual step; a channel at rest does not make every step look large
 CALM_KNOWN = 30  # samples of CALM that must be there
 CALM_WEIGHT = 0.25  # of the smaller of the two scores
+CLOSEST = 3  # EXP-072: channels that a channel is compared with
+ORDINARY = 5  # samples just before an event or a stretch that say where a channel was
+FEWEST_STRETCHES = 1000  # EXP-072: with fewer earlier stretches the added scores hardly tell channels apart
+MOST_STRETCHES = 60_000
 STANDS_OUT = 1.3  # EXP-060: a channel does this much in 1 of 20 ordinary stretches; without one there is nothing to explain
 
 
@@ -181,3 +185,59 @@ def out_of_calm(v: np.ndarray, a: int, b: int, avoid: np.ndarray) -> np.ndarray:
 def with_calm(shipped: np.ndarray, calm: np.ndarray) -> np.ndarray:
     """What the order goes by: mostly the larger of the two scores, and a little of the smaller, so that one score alone counts less than both."""
     return (1 - CALM_WEIGHT) * np.maximum(shipped, calm) + CALM_WEIGHT * np.minimum(shipped, calm)
+
+
+def stretches(a: int, b: int, avoid: np.ndarray) -> np.ndarray:
+    """Where the earlier stretches as long as the event begin, back to back and the latest first: those with ORDINARY normal samples before them."""
+    n = b - a
+    s = a - n * np.arange(1, a // n + 1)
+    s = s[s >= max(LAGS)]
+    bad = np.r_[0, np.cumsum(avoid[:a])]
+    return s[bad[s + n] == bad[s - ORDINARY]][:MOST_STRETCHES]
+
+
+def _rarities(size: np.ndarray) -> np.ndarray:
+    """The first row is the event, the others are earlier stretches."""
+    return np.array([rarity(float(x[0]), x[1:]) for x in size.T.astype(float)])
+
+
+def off_closest(v: np.ndarray, a: int, b: int, avoid: np.ndarray, begin: np.ndarray) -> np.ndarray:
+    """EXP-072: the score per channel of a move of its difference to the CLOSEST channels that it usually goes along with most: how far the
+    difference spreads, or gets from its mean just before. ``begin``: the ``stretches`` to compare with."""
+    normal = np.flatnonzero(~avoid[:a])
+    if len(normal) > MOST_ROWS:
+        normal = np.sort(np.random.default_rng(0).choice(normal, MOST_ROWS, replace=False))
+    x = np.asarray(v[:b], float)
+    middle, sd = np.median(x[normal], axis=0), x[normal].std(axis=0)
+    z = np.clip((x - middle) / np.where(sd > 1e-9 * np.maximum(np.abs(middle), 1), sd, 1.0), -CLIP, CLIP)
+    known = z[normal] - z[normal].mean(axis=0)
+    square = known.T @ known / len(normal)
+    size = np.sqrt(np.diag(square))
+    alike = np.abs(square / np.maximum(np.outer(size, size), 1e-12))
+    np.fill_diagonal(alike, -1.0)
+    square[np.diag_indices_from(square)] += RIDGE
+    rest = np.empty_like(z)
+    for c in range(v.shape[1]):
+        k = np.argsort(-alike[c], kind="stable")[:min(CLOSEST, v.shape[1] - 1)]
+        rest[:, c] = z[:, c] - z[:, k] @ np.linalg.solve(square[np.ix_(k, k)], square[k, c])
+    s = np.r_[a, begin]
+    total = np.concatenate([np.zeros((1, v.shape[1])), np.cumsum(rest, axis=0)])
+    before = (total[s] - total[s - ORDINARY]) / ORDINARY
+    top, low = rest[s], rest[s]
+    away = np.abs(top - before)
+    for i in range(1, b - a):
+        now = rest[s + i]
+        top, low, away = np.maximum(top, now), np.minimum(low, now), np.maximum(away, np.abs(now - before))
+    return np.maximum(_rarities(top - low), _rarities(away))
+
+
+def repeats(v: np.ndarray, a: int, b: int, begin: np.ndarray) -> np.ndarray:
+    """EXP-072: the score per channel of sending the same value again and again, from the second time on. 0 where that lasts for less than half the event.
+    Unlike ``stillness`` it is meant to be added to other scores, so a small one is kept."""
+    same = np.concatenate([np.zeros((1, v.shape[1]), dtype=bool), v[1:b] == v[:b - 1]])
+    s = np.r_[a, begin]
+    longest = now = np.zeros((len(s), v.shape[1]), dtype=np.int32)
+    for i in range(1, b - a):
+        now = (now + 1) * same[s + i]
+        longest = np.maximum(longest, now)
+    return np.where(longest[0] >= max(1, (b - a) / 2 - 1), _rarities(longest), 0.0)

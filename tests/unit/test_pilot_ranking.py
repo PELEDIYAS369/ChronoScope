@@ -291,6 +291,16 @@ def test_a_sensor_that_drifts_inside_its_usual_range_is_named(tmp_path):
     assert all(x.steady == 0 for x in rank(store, at, end, explain=False).ranked)
 
 
+def test_weak_hints_change_the_order_but_not_what_is_called_unusual(tmp_path):
+    data, at, end = _with_a_free_channel()
+    data["free"][at:end] = data["free"][:at].iloc[-2]
+    got = rank(_store(tmp_path, data), at, end)
+    assert got.ranked[0].hints > 1 and all(x.shown == x.apart + x.hints for x in got.ranked)
+    assert all(x.flagged == (max(x.apart, x.short) >= 3.29) for x in got.ranked)
+    short = {c: x[at - pd.Timedelta("5D"):] for c, x in data.items()}  # too few stretches of ten minutes
+    assert all(x.hints == 0 and x.shown == x.apart for x in rank(_store(tmp_path / "short", short), at, end).ranked)
+
+
 def test_a_channel_whose_data_are_late_does_not_make_its_healthy_twin_look_wrong(tmp_path):
     data, at, end = _with_a_reaction()
     rng, t = np.random.default_rng(8), data["a"].index
@@ -313,7 +323,7 @@ def test_a_channel_that_stands_still_comes_first_and_says_so(tmp_path):
     data["free"][at:end] = data["free"][:at].iloc[-2]
     store = _store(tmp_path, data)
     got = rank(store, at, end).ranked[0]
-    assert got.channel == "free" and got.shown == got.still >= 1.3 and not got.misfit
+    assert got.channel == "free" and got.apart == got.still >= 1.3 and got.shown > got.still and not got.misfit
     assert ("stands still" in got.detail) == (got.still >= 3.29)
     assert all(x.still == 0 for x in rank(store, at, end, explain=False).ranked)
 

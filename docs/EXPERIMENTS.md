@@ -11,6 +11,86 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-072: Something about a sensor only looked odd to a person. Do three weak hints together help to name it?
+
+**Date:** 2026-12-27
+**Status:** COMPLETE: all three questions PASS. On 715 odd stretches at weather towers not used before the marked sensor is among the first three for 51% with the change, for 45% with version 0.4.0 and for at most 7% with a simple method (chance 4%).
+Plan and code were pushed (9c1d1f0) before any reading was scored; run once.
+
+**Why:** in EXP-071 the ranking had the right sensor among the first three for 71% of all short failures, but only for 42% of the 126 that a technician had marked as "suspicious values" without a clearer reason.
+
+**What was found by looking at the 126 cases one by one (used before):** most are light sensors at sunrise with snow or frost on them, incoming heat radiation, and wind sensors that send 0 several times. The values are possible ones, so the channel hardly stands out. For 34% none of seven scores shows
+anything that does not also happen in 1 of 100 ordinary stretches; those are found for 7%, the others for 60%. So a part of these marks cannot be found by any score tried here, and about two thirds is what can be hoped for.
+
+**The change (`pilot/ranking.py`, `hints`; `spacecraft/unexplained.py`, `off_closest` and `repeats`):** in events of at most two hours three weaker hints are added to the score that the order goes by: half the channel's own score, half the score of a move of its difference to the three channels it usually goes along with most, and
+the score of a value that is sent again and again. Only with at least 1,000 earlier stretches as long as the event. What is called unusual does not change, nor do longer events or live alerts.
+
+**Practice, on data used before,** first three, about 45 combinations tried on the same cases, so these numbers are optimistic:
+
+| | Cases | Version 0.4.0 | With the change |
+|---|---|---|---|
+| Logan weather stations (EXP-071), all | 572 | 71% | 77% |
+| of these "suspicious" | 126 | 42% | 52% |
+| Logan weather stations, one reading only | 200 | 88% | 92% |
+| Red Butte Creek, half of the troubles | 302 | 67% | 74% |
+| Provo River | 206 | 68% | 75% |
+| Logan River | 242 | 76% | 78% |
+| Cache la Poudre 2019 to 2022 | 425 | 53% | 57% |
+| Cache la Poudre 2024 and 2025 | 93 | 48% | 49% |
+| Lakes | 33 | 82% | 85% |
+| Forest | 174 | 60% | 70% |
+| Test plant HAI 22.04 and 23.05 | 109 | 91% | 91% |
+| Greenhouse, shifted and stuck | 388 | 65% | 65% (too little history, unchanged) |
+| Drones | 326 | 68% | 69% |
+| ESA Mission 1 | 46 | 98% | 98% |
+
+**Rejected:** the same without the condition on the history: better in the greenhouse (stuck 58% instead of 41%), but mechanical drone troubles fall from 88% to 56%. Comparing with the same hour of earlier days only: no better than with all earlier stretches.
+
+**Data: six weather towers of the Oak Ridge Reservation, Tennessee, 2017 to 2022** (zenodo.org/records/15171289, CC BY 4.0), not used before: temperature, humidity, pressure, wind and its spread at 2 to 60 metres, light and rain, 97 sensors, a value every 15 minutes. An automatic rule had removed the plain outliers. It "missed a LOT",
+so a researcher drew every sensor next to the others and wrote down by hand what looked wrong: jumps that the other towers do not have, values that repeat, "visual strangeness". No reason is given for a mark. That is as close to "suspicious" as was found. Absolute humidity is worked out from other sensors and left out.
+
+**Not usable:** the Nevada climate network NevCAN (zenodo 15587084) has a mark for suspect values, but none is left in the published files. The six Logan River stations after 2020 have 5 short suspicious cases.
+
+**The troubles:** as in EXP-071 (marks less than six hours apart are one trouble, a day without a mark before, up to three sensors of the tower, 15 sensors or more, past 120, 60 or 30 days), but a single reading counts too: 1 to 9 readings, at most two hours.
+
+**Read so far:** the marks, the column names and which readings are there. 715 troubles can be used, on 42 sensors in 245 weeks, with 81 to 96 sensors to choose from; 554 are one reading, 161 two to nine. One light sensor has 212 of them and five pressure sensors 196, so the mean over sensors is given as well.
+
+**What is compared:** the ranking with the change, versions 0.4.0, 0.3.0 and 0.2.0, and three simple methods, on the same troubles.
+
+**Question 1, is it better than version 0.4.0? Pass:** among the first three more often, with a 95% interval above zero (whole weeks drawn).
+
+**Question 2, is it better than simple methods? Pass:** more often than z of the mean, largest z and BARO, each with a 95% interval above zero.
+
+**Question 3, is nothing lost against the older versions? Pass:** at least as often as version 0.3.0 and as version 0.2.0.
+
+**Limits known before:** one person's marks, made by looking at the readings next to those of the other towers, which is also what the change looks at. The start is known. A jump of one reading is easier than most "suspicious" cases of EXP-071.
+
+**Result,** first three:
+
+| | Cases | With the change | 0.4.0 | 0.3.0 | 0.2.0 | z of the mean | Largest z | BARO | Chance |
+|---|---|---|---|---|---|---|---|---|---|
+| All | 715 | 51% | 45% | 43% | 40% | 7% | 7% | 6% | 4% |
+| One reading | 554 | 51% | 47% | 45% | 37% | 5% | 5% | 4% | 4% |
+| Two to nine readings | 161 | 50% | 38% | 36% | 48% | 12% | 12% | 14% | 4% |
+| Every sensor counts the same | 42 sensors | 59% | 49% | 46% | 55% | 18% | 17% | 9% | 4% |
+
+The marked sensor is first for 28%, with version 0.4.0 for 22%.
+
+- **Question 1: PASS.** 5.7 points more than version 0.4.0, interval 3.1 to 8.3. 73 troubles are gained, 31 lost.
+- **Question 2: PASS.** 44 to 45 points more than each simple method, lowest end of an interval 40.
+- **Question 3: PASS.** 8 points more than version 0.3.0, 11 more than version 0.2.0.
+
+**Looked at afterwards, not planned:**
+
+- One day before the mark, in 143 of the troubles, the same sensor is among the first three for 13%, at the mark for 55%, chance 4%. So most of it is skill, but some sensors are named often.
+- The gain does not hang on the light sensor with 212 troubles: without it 42% against 36%, interval 3 to 9 points.
+- **Pressure sensors gain nothing:** 24% against 22% of 196, interval minus 4 to plus 7. All other sensors without that light sensor: 54% against 46% of 307.
+- For troubles of two to nine readings the oldest order, version 0.2.0, is about as good (48%).
+
+**What it means:** three weak hints together help where a reading only looks odd, at a place, with a person and in a climate not used before. About half of such marks are still missed. Practice had promised 6 points for all short failures, and the test gave 6. The 10 points on "suspicious" marks alone are from practice; the test has no reason per mark, so it cannot confirm them.
+
+**To beat:** 51% here is used up; on another place more than this order has on the same cases, and pressure sensors above 24%.
+
 ## EXP-071: A sensor fails for minutes or an hour or two. Does its own score help to name it?
 
 **Date:** 2026-12-27

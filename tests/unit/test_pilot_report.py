@@ -65,6 +65,14 @@ def test_a_short_event_names_the_first_three_channels():
     assert "Nothing stands out" in rp.explanation(r)
 
 
+def test_the_report_says_when_weak_hints_are_in_the_scores():
+    r = _result(2.0)
+    assert not any("weaker hints" in x for x in rp._context(r))
+    r.ranked[0].hints = 1.5
+    assert r.ranked[0].shown == 3.5 and not r.ranked[0].flagged
+    assert any("weaker hints" in x and "without a mark" in x for x in rp._context(r))
+
+
 def test_explanation_says_when_nothing_stands_out():
     assert "Nothing stands out" in rp.explanation(_result(1.0))
     assert "volt behaved most unusually" in rp.explanation(_result(5.0))

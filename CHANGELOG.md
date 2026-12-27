@@ -10,6 +10,8 @@ Before 1.0, a new middle number (0.2 to 0.3) may change commands, settings or th
 
 - **How far to trust an answer.** For events of more than two hours and at least 15 channels the report now says whether the first channel has a clear lead, and how often answers like that were right in a test: about 2 in 3 with a clear lead,
   about 2 in 5 without (456 sensor failures in two rivers, none on a satellite). The order of the channels does not change. A stronger label, "sure", was tested and failed: right for 77%, not 90%.
+- **Readings that only look odd (events up to two hours).** With enough history, three weaker hints are added for the order: the channel's own score, a move against its three closest channels, and values that repeat. On 715 stretches marked by hand at six weather towers:
+  first three for 51%, before 45%. Pressure sensors gain nothing. What is marked unusual does not change, but the scores of short events are now sums and cannot be compared with those of 0.4.0.
 
 ## 0.4.0 (2026-12-26)
 

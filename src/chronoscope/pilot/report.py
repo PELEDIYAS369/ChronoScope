@@ -228,6 +228,8 @@ def _context(r: RankResult) -> list[str]:
             f"Marked unusual: channels whose 5-minute score over the first day is {FLAG} or more. {len(r.ranked)} channels ranked, {len(r.skipped)} not." if r.long else
             f"Scores of {FLAG} or more{', before or after the other channels are taken out,' if r.explained else ''} are marked unusual. {len(r.ranked)} channels ranked, {len(r.skipped)} not.",
             *(["An event of at most 2 hours: channels are ordered by every sample between its start and end."] if r.finer else []),
+            *([f"For the order, weaker hints are added to the scores: the channel's own score, a move against its three closest channels, and values that repeat. "
+               f"They do not count for what is marked unusual, so a score of {FLAG} or more can be without a mark."] if any(x.hints for x in r.ranked) else []),
             *(["An event of more than 2 hours: the order goes by the sum of four scores: jumps and new extremes on the first day, the first two hours sample by sample, how "
                "far a channel has moved away from the others, and how much more restless it is than on the day before the event."] if r.long else []),
             *(["What the other channels explain was taken out of the scores, so that a part that only reacts does not come before the one that failed."]

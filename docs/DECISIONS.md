@@ -6,6 +6,21 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-068: Weak hints are added to the order of short events
+
+**Date:** 2026-12-27
+**Status:** Accepted with the merge of its pull request
+
+**Decision:** in events of at most two hours, with at least 1,000 earlier stretches of that length, `pilot rank` adds three weaker hints to the score that the order goes by: half the channel's own score, half the score of a move against its three closest channels, and the score of repeated values. What is called unusual, longer events and live alerts stay as they are. This replaces DEC-067 where there is enough history.
+
+**Why:** on 715 odd stretches marked by hand at weather towers not used before, the right sensor is among the first three for 51%, with version 0.4.0 for 45%, interval of the lead 3 to 8 points (EXP-072). In practice it was no worse on ESA Mission 1, on the test plant and in the greenhouse, and lost one of 175 position troubles of drones.
+
+**Rejected:** the same with any length of history. Stuck sensors gain, but mechanical drone troubles fall from 88% to 56%.
+
+**Consequences:** the score shown for a short event is now a sum, so it can be 3.29 or more without the mark "unusual"; the report says so. Scores of short events are not comparable with those of version 0.4.0.
+
+---
+
 ## DEC-067: Short events keep their order
 
 **Date:** 2026-12-27
