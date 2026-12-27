@@ -6,6 +6,19 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-067: Short events keep their order
+
+**Date:** 2026-12-27
+**Status:** Accepted with the merge of its pull request
+
+**Decision:** in events of at most two hours `pilot rank` goes on ordering by what the other channels do not explain (DEC-057, DEC-060, DEC-061). A channel's own score is not mixed in.
+
+**Why:** the mean of the two was better at four of five places in practice, but on 572 real failures not used before its lead was 1.5 points, with an interval from minus 0.6 to plus 3.6 (EXP-071). The rule set before the test was a clear lead. In practice it also lost 5 of 81 drone troubles (GPS and mechanical).
+
+**Rejected in practice:** the sum of the own score and the largest of the other scores. Better on real sensor failures, but stuck sensors fell from 41% to 12% and mechanical drone troubles from 88% to 59%.
+
+---
+
 ## DEC-066: No answer is called "sure"
 
 **Date:** 2026-12-26

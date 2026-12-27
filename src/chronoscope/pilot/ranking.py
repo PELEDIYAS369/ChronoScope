@@ -11,8 +11,8 @@ Validated on years of dense history only; ``warnings`` says when the data fall s
 Events of at most SHORT are put in order by EXP-041's score instead, which looks at every sample from the given start to
 the given end (EXP-042: the tampered loop was among the first three more often). The 5-minute score stays in ``score``:
 the comparison with past events is calibrated on it. With ``channels.operating`` the part of each number that follows the
-machine's load is taken out first, and a slow shift counts too (EXP-047). Without it, the order goes by the mean of that score
-and the same score of what the other channels do not explain (EXP-059, EXP-071), so that a part that only reacts comes later.
+machine's load is taken out first, and a slow shift counts too (EXP-047). Without it, the order goes by what the other
+channels do not explain (EXP-059), so that a part that only reacts does not come before the one that failed.
 A channel that stands still for unusually long counts as well (EXP-063).
 
 Longer events are put in order by a sum of four scores that look at the whole event, not only its first day (EXP-065).
@@ -89,24 +89,17 @@ class ChannelResult:
     whole: float | None = None  # the sum of four scores over the whole event; only in events longer than SHORT (EXP-065)
 
     @property
-    def apart(self) -> float:
-        """How unusual once the other channels are taken out, or against those that measure the same, or as a channel that stands still."""
-        return max(self.steady, self.still, next(x for x in (self.rest, self.short, self.score) if x is not None))
-
-    @property
     def shown(self) -> float:
-        """The score that the order goes by. In a short event a channel's own score counts as much as what the others do not explain (EXP-071)."""
+        """The score that the order goes by."""
         if self.whole is not None:
             return self.whole
-        if self.rest is None:
-            return self.apart
-        return max(self.steady, self.still, (self.short + self.rest) / 2)
+        return max(self.steady, self.still, next(x for x in (self.rest, self.short, self.score) if x is not None))
 
     @property
     def reacts(self) -> bool:
         """Unusual against its own history, but much less so once the other channels are taken out. The margin is there because
         very large moves are cut off before that, which alone costs a part of the score."""
-        return self.rest is not None and self.short >= FLAG > self.apart and self.short - self.apart >= 1
+        return self.rest is not None and self.short >= FLAG > self.shown and self.short - self.shown >= 1
 
     @property
     def misfit(self) -> bool:
@@ -118,7 +111,7 @@ class ChannelResult:
         """Unusual alone, or once the other channels are taken out. In a longer event the 5-minute score decides: only for that the level is known."""
         if self.whole is not None:
             return self.score >= FLAG
-        return self.apart >= FLAG or (self.short is not None and self.short >= FLAG)
+        return self.shown >= FLAG or (self.short is not None and self.short >= FLAG)
 
 
 @dataclass

@@ -14,14 +14,15 @@ Format: most recent experiments at the top. Number them sequentially
 ## EXP-071: A sensor fails for minutes or an hour or two. Does its own score help to name it?
 
 **Date:** 2026-12-27
-**Status:** PLANNED. Plan and code are pushed before any reading is scored; run once.
+**Status:** COMPLETE: question 1 FAIL, questions 2 and 3 PASS. The change is not used. On 572 real sensor failures of at most two hours at stations not used before the failed sensor is among the first three for 72% with the change and for 71% with version 0.4.0, too close to call. This is the largest test
+of short real failures so far, and version 0.4.0 does well as it is: the best simple method has 42%, chance is 7%. Plan and code were pushed (bbd8e7c) before any reading was scored; run once.
 
 **Why:** in troubles of up to two hours the versions since 0.3.0 were no better than before in the forest of EXP-067: 61% of 174, version 0.3.0 62%.
 
 **What was found, on data used before:** since EXP-059 the order goes by what the other channels do not explain, and a channel's own score is dropped. That was right for drones and test plants, where many parts react to one cause. For single sensors that fail for a few samples the own score alone, the order of version 0.2.0, is
 often better: 77% against 60% in the forest, 91% against 82% in the lakes. In the Logan River it is worse, 70% against 76%.
 
-**The change (`pilot/ranking.py`, `shown`):** in events of at most two hours the order goes by the mean of the two scores. The scores for a steady difference (EXP-062) and for standing still (EXP-063) can still be larger, as before. What is called unusual does not change, nor do longer events or live alerts.
+**The change (`pilot/ranking.py`, `shown`, in commit bbd8e7c only):** in events of at most two hours the order goes by the mean of the two scores. The scores for a steady difference (EXP-062) and for standing still (EXP-063) can still be larger, as before. What is called unusual does not change, nor do longer events or live alerts.
 
 **Practice, on data used before,** first three, about 30 combinations tried, so these numbers are optimistic. Real troubles are all those of at most two hours from the first to the last marked reading, so the numbers differ from those of the earlier tests:
 
@@ -63,6 +64,38 @@ marked in it, any of them is right (one soil probe measures temperature and mois
 **Question 3, is nothing lost against the older versions? Pass:** at least as often as version 0.3.0 and as version 0.2.0.
 
 **Limits known before:** the same observatory and technicians as one of the practice sets, though other stations and mostly other kinds of sensors. The start of the trouble is known. A straight line also replaces values that were only a little odd. The marks were set by looking at the readings.
+
+**Result,** first three:
+
+| | Troubles | With the change | Version 0.4.0 | Version 0.3.0 | Version 0.2.0 | Largest z | z of the mean | BARO | Chance |
+|---|---|---|---|---|---|---|---|---|---|
+| All | 572 | **72%** | **71%** | 71% | 66% | 42% | 26% | 17% | 7% |
+| Weather stations | 521 | 71% | 69% | 70% | 64% | 41% | 25% | 14% | 7% |
+| River, spring and canal stations | 51 | 86% | 85% | 85% | 88% | 55% | 33% | 43% | 9% |
+| Up to one hour | 391 | 73% | 72% | 71% | 68% | 40% | 30% | 16% | 7% |
+| Longer | 181 | 70% | 68% | 72% | 62% | 47% | 18% | 17% | 7% |
+| Replaced by a straight line | 421 | 81% | 80% | 82% | 79% | 49% | 30% | 19% | 7% |
+| Suspicious values | 126 | 42% | 42% | 34% | 22% | 19% | 15% | 6% | 8% |
+| Sensor malfunction | 25 | 68% | 68% | 72% | 68% | 36% | 20% | 24% | 7% |
+| First trouble of each sensor | 76 | 67% | 66% | 67% | 59% | 38% | 24% | 17% | 7% |
+
+The failed sensor is the first one for 55% with the change, 52% with version 0.4.0.
+
+- **Question 1, FAIL:** the lead over version 0.4.0 is 1.5 points (minus 0.6 to plus 3.6). 21 troubles gained, 13 lost.
+- **Question 2, PASS:** the lead over the largest z-score is 30 points (26 to 35), over the z-score of the mean 46, over BARO 56.
+- **Question 3, PASS:** 72% against 71% (0.3.0) and 66% (0.2.0).
+
+**Why the gain did not carry over:** the change brings back a channel's own score. In the forest that score alone beat version 0.4.0 by 17 points. Here it is 5 points behind (66% against 71%), as it was in the Logan River. The forest gave the largest gain of the practice and did not stand for other places. A likely reason, not tested: sun and wind move many weather
+sensors at once, and there it helps to take out what the others explain.
+
+**Looked at afterwards, not in the plan:** does version 0.4.0 name sensors that always look odd? For every fifth trouble it was also asked about an equally long stretch one day before. There the same sensor is among the first three for 11%, against 70% in the trouble itself (113 cases, chance 7%). So nearly all of the result comes from the trouble.
+Where only one sensor is right (244 troubles) version 0.4.0 has 62%, chance 5%.
+
+**Where it is weak:** values that a technician only found suspicious, 42%, and among the kinds with at least 15 troubles light (PAR) 26%, incoming long-wave radiation 37%, wind direction 37% and wind speed 39%.
+
+**Limits:** the same observatory as one of the practice sets. None of this is a satellite. The marks were set by looking at the readings.
+
+**To beat next:** 71% of short real failures, 62% where only one sensor is right, 42% on suspicious values, at another place. The short troubles of these stations are now used up.
 
 ## EXP-070: Can ChronoScope say when its answer can be trusted?
 
