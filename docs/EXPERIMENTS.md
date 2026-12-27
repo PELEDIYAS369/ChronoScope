@@ -11,6 +11,59 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-071: A sensor fails for minutes or an hour or two. Does its own score help to name it?
+
+**Date:** 2026-12-27
+**Status:** PLANNED. Plan and code are pushed before any reading is scored; run once.
+
+**Why:** in troubles of up to two hours the versions since 0.3.0 were no better than before in the forest of EXP-067: 61% of 174, version 0.3.0 62%.
+
+**What was found, on data used before:** since EXP-059 the order goes by what the other channels do not explain, and a channel's own score is dropped. That was right for drones and test plants, where many parts react to one cause. For single sensors that fail for a few samples the own score alone, the order of version 0.2.0, is
+often better: 77% against 60% in the forest, 91% against 82% in the lakes. In the Logan River it is worse, 70% against 76%.
+
+**The change (`pilot/ranking.py`, `shown`):** in events of at most two hours the order goes by the mean of the two scores. The scores for a steady difference (EXP-062) and for standing still (EXP-063) can still be larger, as before. What is called unusual does not change, nor do longer events or live alerts.
+
+**Practice, on data used before,** first three, about 30 combinations tried, so these numbers are optimistic. Real troubles are all those of at most two hours from the first to the last marked reading, so the numbers differ from those of the earlier tests:
+
+| | Cases | Own score alone (0.2.0) | Version 0.4.0 | With the change |
+|---|---|---|---|---|
+| Logan River, real | 242 | 70% | 76% | 77% |
+| Cache la Poudre 2019 to 2022, real | 425 | 56% | 53% | 58% |
+| Cache la Poudre 2024 and 2025, real | 93 | 40% | 48% | 48% |
+| Lakes, real | 33 | 91% | 82% | 88% |
+| Forest, real | 174 | 77% | 60% | 69% |
+| Test plant HAI 22.04 | 58 | 84% | 90% | 95% |
+| Test plant HAI 23.05 | 51 | 84% | 92% | 92% |
+| Greenhouse, shifted | 194 | 72% | 88% | 90% |
+| Greenhouse, stuck | 194 | 0% | 41% | 41% |
+| Drones, position | 175 | 43% | 59% | 62% |
+| Drones, GPS | 40 | 82% | 82% | 78% |
+| Drones, mechanical | 41 | 32% | 88% | 80% |
+| Drones, altitude | 70 | 54% | 71% | 74% |
+| ESA Mission 1 | 46 | 98% | 98% | 98% |
+
+It loses 2 GPS and 3 mechanical cases of the drones. **Rejected:** the sum of the own score and the largest of the other three. It is better on real sensor failures (79, 59, 51, 91 and 75%), but finds stuck sensors for 12% instead of 41% and mechanical drone troubles for 59% instead of 88%.
+
+**The data first planned cannot be used.** Soil sensors in German grassland (zenodo 24777775): the marks were set by automatic rules for jumps and noise. A test on them would show agreement with a rule, not with a person. Only the marks and the authors' code were read.
+
+**Data: the Logan River Observatory, Utah** (hydroshare.org, resource def147fa06de4c67810586d45337b413, CC BY 4.0): four weather stations in the mountains and at a golf course (snow depth, soil temperature and moisture at five depths, wind, radiation, pressure, rain) and the smaller river, spring and canal stations. A value every 15 minutes since 2014.
+None of them was used before; the six river stations of EXP-063 belong to the same observatory and are left out. Technicians went through each sensor's record and gave a reason for every value they took out.
+
+**The troubles:** marks "sensor malfunction", "suspicious values" and "linear interpolation" (bad values replaced by a straight line), from 2 to 9 readings, at most two hours, with the raw values there. Marks less than six hours apart are one trouble, and a day without a mark on that sensor must come before. If up to three sensors of the station are
+marked in it, any of them is right (one soil probe measures temperature and moisture); with more it is the station and not a sensor: not used. The past is 120, 60 or 30 days. Values worked out from other sensors are left out. At least 15 sensors to choose from. Ice, snow, maintenance and power failures are not counted as failures, and sensors under such a mark are left out.
+
+**Read so far:** the marks, the column names and which readings are there. 572 troubles can be used, on 76 sensors in 328 weeks: 521 at weather stations, 51 at water stations; half have more than 86 sensors to choose from. Reasons: 421 straight line, 126 suspicious, 25 malfunction. In 328 of them two or three sensors are marked together.
+
+**What is compared:** the ranking with the change, versions 0.4.0, 0.3.0 and 0.2.0, and three simple methods, on the same troubles.
+
+**Question 1, is it better than version 0.4.0? Pass:** among the first three more often, with a 95% interval above zero (whole weeks drawn).
+
+**Question 2, is it better than simple methods? Pass:** more often than z of the mean, largest z and BARO, each with a 95% interval above zero.
+
+**Question 3, is nothing lost against the older versions? Pass:** at least as often as version 0.3.0 and as version 0.2.0.
+
+**Limits known before:** the same observatory and technicians as one of the practice sets, though other stations and mostly other kinds of sensors. The start of the trouble is known. A straight line also replaces values that were only a little odd. The marks were set by looking at the readings.
+
 ## EXP-070: Can ChronoScope say when its answer can be trusted?
 
 **Date:** 2026-12-26

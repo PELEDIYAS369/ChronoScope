@@ -3,7 +3,7 @@ import pandas as pd
 import pytest
 
 from src.chronoscope.pilot.config import PilotError
-from src.chronoscope.pilot.ranking import FLAG, check, rank
+from src.chronoscope.pilot.ranking import FLAG, ChannelResult, check, rank
 from src.chronoscope.pilot.store import Store
 from src.chronoscope.spacecraft import root_channel as rc
 from src.chronoscope.spacecraft.esa_adb import ESAMission
@@ -358,3 +358,15 @@ def test_where_nothing_stands_out_nothing_is_explained(tmp_path):
     store = _store(tmp_path, data)
     got = rank(store, quiet, quiet + pd.Timedelta("9min"))
     assert max(x.short for x in got.ranked) < 1.3 and not got.explained
+
+
+def test_in_a_short_event_a_channel_counts_by_itself_as_much_as_what_the_others_do_not_explain():
+    def channel(**kw):
+        return ChannelResult("c", "numeric", 0.0, 1.0, **kw)
+
+    assert channel(short=4.0, rest=2.0).shown == 3.0
+    assert channel(short=0.0, rest=1.0, still=2.5).shown == 2.5  # a channel that stands still is not held back by its own score
+    assert channel(short=2.0, steady=3.0).shown == 3.0
+    odd = channel(short=0.5, rest=3.5)
+    assert odd.shown == 2.0 and odd.flagged and odd.misfit  # the order changes, what is called unusual does not
+    assert channel(short=5.0, rest=1.0).reacts
