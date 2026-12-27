@@ -414,11 +414,13 @@ def _run(args: argparse.Namespace) -> int | None:
     elif args.cmd in ("rank", "report"):
         from src.chronoscope.pilot.hints import hints
         from src.chronoscope.pilot.ranking import rank
-        from src.chronoscope.pilot.report import LIMITS, explanation, write_report
+        from src.chronoscope.pilot.report import LIMITS, explanation, trust, write_report
         from src.chronoscope.pilot.seen import lines
 
         r = rank(store, args.time, args.end, baseline_days=args.baseline_days)
         print(explanation(r) + "\n")
+        if trust(r):
+            print(trust(r) + "\n")
         for i, x in enumerate(r.ranked[:10], 1):
             print(f"{i:>3}. {x.channel:<32} score {x.shown:6.2f}{' unusual' if x.flagged else '        '}  {x.detail}")
         for w in r.warnings:

@@ -71,6 +71,8 @@ the longest in which the sensor sent at least 80%. Of a trouble longer than two 
 
 **What holds:** the order of the labels. With a lead of at least 1.5 (sure and likely together, a third of all answers) 68% are right, without it 42%. That is a hint on how closely to look, not a promise.
 
+Counted afterwards for the hint in the report: in events of more than two hours 107 of 155 (69%, interval 61 to 76%) with a clear lead and 131 of 301 (44%, 38 to 49%) without.
+
 **What does not hold:** "when it is sure, it is right nine times out of ten." It must not be said to anyone. The 93% of practice came from picking the best of about 60 rules on the same data.
 
 **The seven sure answers that were wrong:** another sensor was in front each time, in two cases one at the same station. The marks do not say whether something was wrong there too, so they count as wrong.

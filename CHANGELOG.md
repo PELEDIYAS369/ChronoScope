@@ -6,6 +6,11 @@ the failures, is in [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md).
 Before 1.0, a new middle number (0.2 to 0.3) may change commands, settings or the store; the entry says so under
 "Before you update". A new last number (0.2.0 to 0.2.1) only repairs.
 
+## Not released yet
+
+- **How far to trust an answer.** For events of more than two hours and at least 15 channels the report now says whether the first channel has a clear lead, and how often answers like that were right in a test: about 2 in 3 with a clear lead,
+  about 2 in 5 without (456 sensor failures in two rivers, none on a satellite). The order of the channels does not change. A stronger label, "sure", was tested and failed: right for 77%, not 90%.
+
 ## 0.4.0 (2026-12-26)
 
 Four changes to the order of the channels, each tested before it went in. They help most when one sensor among many is wrong. "First three" below means that the
