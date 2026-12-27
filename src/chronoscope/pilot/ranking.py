@@ -511,7 +511,7 @@ def rank(store: Store, start, end=None, *, baseline_days: float | None = None, c
     if len(found) <= 3:
         res.warnings.append("Three channels or fewer: a top-3 ranking says nothing.")
     if not any(f.flagged for f in found):
-        res.warnings.append(TOO_SHORT if res.few_stretches else "No channel stands out: all scores are below the 3.29 flag level.")
+        res.warnings.append(TOO_SHORT if res.few_stretches else "No channel stands out: none reaches the 3.29 flag level.")
     return res
 
 

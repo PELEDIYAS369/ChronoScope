@@ -6,6 +6,8 @@ EXP-072: something about a sensor looked wrong to a person who went through the 
     PYTHONPATH=v0.4.0 python src/chronoscope/spacecraft/weather_towers.py --root oak --json v040.json   # the same with an older version
     python -m src.chronoscope.spacecraft.weather_towers --verdict now.json v040.json v030.json v020.json
 
+The older version's folder needs this file and weather_stations.py.
+
 Data: six towers of the Oak Ridge Reservation, Tennessee, 2017 to 2022, a value every 15 minutes (zenodo.org/records/15171289, CC BY 4.0). A researcher
 drew every sensor next to the others and wrote down by hand what looked wrong: jumps that the other towers do not have, values that repeat, "visual strangeness".
 No reason is given. ``--root`` holds two folders of the archive: original-qc (the readings, without what an automatic rule had removed before) and

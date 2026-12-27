@@ -14,7 +14,8 @@ Format: most recent experiments at the top. Number them sequentially
 ## EXP-072: Something about a sensor only looked odd to a person. Do three weak hints together help to name it?
 
 **Date:** 2026-12-27
-**Status:** PLANNED. Plan and code are pushed before any reading of the test data is scored; run once.
+**Status:** COMPLETE: all three questions PASS. On 715 odd stretches at weather towers not used before the marked sensor is among the first three for 51% with the change, for 45% with version 0.4.0 and for at most 7% with a simple method (chance 4%).
+Plan and code were pushed (9c1d1f0) before any reading was scored; run once.
 
 **Why:** in EXP-071 the ranking had the right sensor among the first three for 71% of all short failures, but only for 42% of the 126 that a technician had marked as "suspicious values" without a clearer reason.
 
@@ -63,6 +64,32 @@ so a researcher drew every sensor next to the others and wrote down by hand what
 **Question 3, is nothing lost against the older versions? Pass:** at least as often as version 0.3.0 and as version 0.2.0.
 
 **Limits known before:** one person's marks, made by looking at the readings next to those of the other towers, which is also what the change looks at. The start is known. A jump of one reading is easier than most "suspicious" cases of EXP-071.
+
+**Result,** first three:
+
+| | Cases | With the change | 0.4.0 | 0.3.0 | 0.2.0 | z of the mean | Largest z | BARO | Chance |
+|---|---|---|---|---|---|---|---|---|---|
+| All | 715 | 51% | 45% | 43% | 40% | 7% | 7% | 6% | 4% |
+| One reading | 554 | 51% | 47% | 45% | 37% | 5% | 5% | 4% | 4% |
+| Two to nine readings | 161 | 50% | 38% | 36% | 48% | 12% | 12% | 14% | 4% |
+| Every sensor counts the same | 42 sensors | 59% | 49% | 46% | 55% | 18% | 17% | 9% | 4% |
+
+The marked sensor is first for 28%, with version 0.4.0 for 22%.
+
+- **Question 1: PASS.** 5.7 points more than version 0.4.0, interval 3.1 to 8.3. 73 troubles are gained, 31 lost.
+- **Question 2: PASS.** 44 to 45 points more than each simple method, lowest end of an interval 40.
+- **Question 3: PASS.** 8 points more than version 0.3.0, 11 more than version 0.2.0.
+
+**Looked at afterwards, not planned:**
+
+- One day before the mark, in 143 of the troubles, the same sensor is among the first three for 13%, at the mark for 55%, chance 4%. So most of it is skill, but some sensors are named often.
+- The gain does not hang on the light sensor with 212 troubles: without it 42% against 36%, interval 3 to 9 points.
+- **Pressure sensors gain nothing:** 24% against 22% of 196, interval minus 4 to plus 7. All other sensors without that light sensor: 54% against 46% of 307.
+- For troubles of two to nine readings the oldest order, version 0.2.0, is about as good (48%).
+
+**What it means:** three weak hints together help where a reading only looks odd, at a place, with a person and in a climate not used before. About half of such marks are still missed. Practice had promised 6 points for all short failures, and the test gave 6. The 10 points on "suspicious" marks alone are from practice; the test has no reason per mark, so it cannot confirm them.
+
+**To beat:** 51% here is used up; on another place more than this order has on the same cases, and pressure sensors above 24%.
 
 ## EXP-071: A sensor fails for minutes or an hour or two. Does its own score help to name it?
 
