@@ -89,6 +89,20 @@ The marked sensor is first for 28%, with version 0.4.0 for 22%.
 
 **What it means:** three weak hints together help where a reading only looks odd, at a place, with a person and in a climate not used before. About half of such marks are still missed. Practice had promised 6 points for all short failures, and the test gave 6. The 10 points on "suspicious" marks alone are from practice; the test has no reason per mark, so it cannot confirm them.
 
+**Checked again before version 0.5.0,** on data used before, with the released code called as a team calls it (first three):
+
+| | Cases | Version 0.4.0 | Version 0.5.0 |
+|---|---|---|---|
+| ESA Mission 1, all labelled anomalies | 118 | 114 | 114 |
+| ESA Mission 2, all labelled anomalies | 31 | 28 | 29 |
+| Test plant HAI 22.04 | 58 | 56 | 57 |
+| Weather and river stations (EXP-071) | 572 | 71% | 77% |
+| Forest, up to two hours (EXP-067) | 174 | 61% | 70% |
+
+The hints were chosen with the last two sets, so their gains are optimistic. The drone set cannot be ranked this way: its flights last for minutes, and `pilot rank` asks for days of history. The weather towers above were run with the released order already.
+
+In events of more than two hours the order is the same, channel by channel, in all 78 ESA anomalies and all 453 river troubles of EXP-070. In short events the first three are other ones for 54 of 71 ESA anomalies, but only one result changes, for the better.
+
 **To beat:** 51% here is used up; on another place more than this order has on the same cases, and pressure sensors above 24%.
 
 ## EXP-071: A sensor fails for minutes or an hour or two. Does its own score help to name it?
@@ -238,6 +252,9 @@ the longest in which the sensor sent at least 80%. Of a trouble longer than two 
 **What holds:** the order of the labels. With a lead of at least 1.5 (sure and likely together, a third of all answers) 68% are right, without it 42%. That is a hint on how closely to look, not a promise.
 
 Counted afterwards for the hint in the report: in events of more than two hours 107 of 155 (69%, interval 61 to 76%) with a clear lead and 131 of 301 (44%, 38 to 49%) without.
+
+**Corrected on 2026-12-27, before version 0.5.0:** all 483 troubles were ranked again with the code of that version. The order of all 453 events of more than two hours is exactly the same. But the count above was too wide: it also held 73 events in which no channel is marked unusual, where the report shows no such note, and 3 events of two hours, which are short ones.
+Over the 380 answers that do show it, 90 of 128 are right with a clear lead (70%, interval 62 to 78%) and 109 of 252 without (43%, 37 to 49%). The report now gives these numbers; its words, about 2 in 3 and about 2 in 5, stay. Without the note 39 of 73 are right.
 
 **What does not hold:** "when it is sure, it is right nine times out of ten." It must not be said to anyone. The 93% of practice came from picking the best of about 60 rules on the same data.
 

@@ -87,6 +87,9 @@ check them.
 | 50 real failures in three lakes, written down by the people who run the sensors (EXP-064) | First three for 64%, the best simple method 48%, chance 7%. **PASS**. A new score that was tried there was not clearly better and is not used |
 | Real sensor troubles of more than two hours in another river, 549 cases, about 25 sensors at a time (EXP-065) | First three for 52%, the version before 45%, simple methods 16 to 28%. **PASS** |
 | The same river two years later: 720 longer troubles, about 82 sensors at a time (EXP-066) | First three for 36%, 52% were needed. **FAIL**. The version before has 28%, simple methods 10 to 24%, so the change is used. Beyond two days 26% |
+| Another kind of place: 907 failures of soil sensors in a German forest, about 50 sensors at a time (EXP-067) | First three for 60%, version 0.3.0 has 42%, simple methods 22 to 42%, chance 7%. **PASS**. Up to two hours no gain |
+| Can it say which of its answers are sure? 483 real sensor failures in two rivers in Utah (EXP-070) | Answers called "sure" are right for 77%, 90% were needed. **FAIL**, no answer is called sure. The report says instead whether the first channel has a clear lead: about 2 in 3 of those are right, about 2 in 5 of the others |
+| 572 real sensor failures of at most two hours at weather and river stations, about 86 sensors at a time (EXP-071) | First three for 71%, simple methods 17 to 42%, chance 7%. **PASS**. A change that was tried got 72%, not clearly better. **FAIL**, not used |
 | Readings that only looked odd to a researcher: 715 short stretches at six weather towers, about 90 sensors at a time (EXP-072) | First three for 51%, the version before 45%, simple methods at most 7%, chance 4%. **PASS**. Pressure sensors gain nothing |
 | Following two real satellites live, NOAA's GOES-18 and GOES-19, 114 channels for 40 minutes (EXP-048, first part) | 95% of the 1-minute samples arrived within 4 min 5 s; reports 9 to 12 s after their data; 0 of 442,151 samples lost. **PASS** for the delay. Whether it finds real solar flares is being counted until 30 December 2026 |
 | A live alarm when several channels jump together, on Ireland's small satellite EIRSAT-1 (EXP-049) | 5 of 7 real faults found within a minute, but 3.7 alarms a week in normal flight, 1 was allowed. **FAIL** |
@@ -101,7 +104,7 @@ CubeSat team's own data. On the 23 Mission 1 anomalies that touched few channels
 always guessing the usual suspects did about as well (21 vs our 19).
 
 ```bash
-pip install https://github.com/PELEDIYAS369/ChronoScope/archive/refs/tags/v0.4.0.zip
+pip install https://github.com/PELEDIYAS369/ChronoScope/archive/refs/tags/v0.5.0.zip
 chronoscope pilot --help
 ```
 
@@ -353,6 +356,10 @@ yourself: `docs/CHECK_IT_YOURSELF.md`.
 | Logan River Observatory ([github.com/AmberSJones/pyhydroqc](https://github.com/AmberSJones/pyhydroqc), BSD 3-Clause) | Six stations along a river in Utah, six sensors each, with technicians' marks of real sensor failures | ✅ EXP-063 |
 | Three reservoirs in Virginia ([github.com/FLARE-forecast](https://github.com/FLARE-forecast), Environmental Data Initiative edi.271, edi.725, edi.1069) | Temperature, oxygen, conductivity and more, with the failures that their keepers wrote down | ✅ EXP-064 |
 | Cache la Poudre River, Colorado ([doi 10.4211/hs.63ede02dd7da44a5a3040fd9ad14ab15](https://doi.org/10.4211/hs.63ede02dd7da44a5a3040fd9ad14ab15), CC BY 4.0) | Water sensors of Colorado State University, a value every 15 minutes, every fault marked by hand | ✅ EXP-065, EXP-066 |
+| Hohes Holz, a forest in Germany ([zenodo.org/records/17531749](https://zenodo.org/records/17531749), CC BY 4.0) | 148 soil moisture sensors in 24 boxes, 2014 to 2024, with failures marked by hand | ✅ EXP-067 |
+| iUTAH GAMUT network ([hydroshare.org](https://www.hydroshare.org), CC BY 4.0) | Two rivers in Utah, Red Butte Creek and Provo River, and their weather stations, 2013 to 2023, with technicians' codes for what was wrong | ✅ EXP-070 |
+| Logan River Observatory, weather and canal stations ([hydroshare.org](https://www.hydroshare.org/resource/def147fa06de4c67810586d45337b413/), CC BY 4.0) | A value every 15 minutes since 2014, with technicians' reasons for every value taken out | ✅ EXP-071 |
+| Oak Ridge weather towers, Tennessee ([zenodo.org/records/15171289](https://zenodo.org/records/15171289), CC BY 4.0) | Six towers, 97 sensors, 2017 to 2022, with odd-looking values marked by hand | ✅ EXP-072 |
 | EIRSAT-1 telemetry ([zenodo.org/records/15256385](https://zenodo.org/records/15256385), CC BY 4.0) | Housekeeping of a real CubeSat, about 200 channels: ground tests with staged and real faults, and four months in orbit | ✅ EXP-049 |
 | NOAA GOES-18 and GOES-19 ([services.swpc.noaa.gov/json/goes](https://services.swpc.noaa.gov/json/goes/), public) | 114 live channels of two weather satellites: X-rays, extreme ultraviolet, magnetic field, particles | ✅ EXP-048, first part; `scripts/goes_feed.py` |
 | NOAA real-time solar wind ([services.swpc.noaa.gov/json/rtsw](https://services.swpc.noaa.gov/json/rtsw/), public) | The same solar wind measured by SOLAR1, ACE and IMAP, 21 channels, one value a minute | 🟡 Being recorded; EXP-061 is judged in January 2027 |

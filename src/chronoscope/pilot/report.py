@@ -65,11 +65,11 @@ def explanation(r: RankResult) -> str:
             f"own history ({top.detail}).{others} Start looking there; it may be a symptom rather than the cause.")
 
 
-TRUST = {  # EXP-070, the events of more than two hours
+TRUST = {  # EXP-070, counted over the answers that show this note: events of more than two hours with something unusual
     True: ("Clear lead: the first channel is far ahead of the fourth. In a test on real sensor failures in two rivers, the failed sensor was among the first three "
-           "for about 2 in 3 answers like this (107 of 155). These numbers do not come from satellites."),
+           "for about 2 in 3 answers like this (90 of 128). These numbers do not come from satellites."),
     False: ("No clear lead: the first channels are close together. In a test on real sensor failures in two rivers, the failed sensor was among the first three "
-            "for about 2 in 5 answers like this (131 of 301), so look further down the list too. These numbers do not come from satellites."),
+            "for about 2 in 5 answers like this (109 of 252), so look further down the list too. These numbers do not come from satellites."),
 }
 
 

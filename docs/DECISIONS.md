@@ -43,7 +43,7 @@ Format: most recent decisions at the top.
 
 **Why:** the label was right for 93% on the data it was made on and for 77% (24 of 31) on two rivers not used before, where 90% was the mark (EXP-070). For live alerts no rule came close even in practice.
 
-**What could be said instead:** with a clear lead of the first channel 68% of the answers were right in that test, without one 42%. So the report says "clear lead" or "no clear lead" with these numbers, only where it was tested: events of more than two hours (107 of 155 and 131 of 301 right) with at least 15 channels. In shorter events there were too few cases (3 with a clear lead, 1 right), so nothing is said. The order does not change.
+**What could be said instead:** with a clear lead of the first channel 68% of the answers were right in that test, without one 42%. So the report says "clear lead" or "no clear lead" with these numbers, only where it was tested: events of more than two hours (90 of 128 and 109 of 252 right, corrected on 2026-12-27; the first count also held answers that do not show the note) with at least 15 channels. In shorter events there were too few cases (3 with a clear lead, 1 right), so nothing is said. The order does not change.
 
 ---
 

@@ -6,12 +6,36 @@ the failures, is in [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md).
 Before 1.0, a new middle number (0.2 to 0.3) may change commands, settings or the store; the entry says so under
 "Before you update". A new last number (0.2.0 to 0.2.1) only repairs.
 
-## Not released yet
+## 0.5.0 (2026-12-27)
 
-- **How far to trust an answer.** For events of more than two hours and at least 15 channels the report now says whether the first channel has a clear lead, and how often answers like that were right in a test: about 2 in 3 with a clear lead,
-  about 2 in 5 without (456 sensor failures in two rivers, none on a satellite). The order of the channels does not change. A stronger label, "sure", was tested and failed: right for 77%, not 90%.
-- **Readings that only look odd (events up to two hours).** With enough history, three weaker hints are added for the order: the channel's own score, a move against its three closest channels, and values that repeat. On 715 stretches marked by hand at six weather towers:
-  first three for 51%, before 45%. Pressure sensors gain nothing. What is marked unusual does not change, but the scores of short events are now sums and cannot be compared with those of 0.4.0.
+A better order for short events, and a note that says how far to trust an answer. "First three" means that the right channel is among the first three that ChronoScope names.
+
+**What is new**
+
+- **How far to trust an answer.** For events of more than two hours and at least 15 channels, the report and `pilot rank` say whether the first channel has a clear lead, and how often answers like that were right in a test: about 2 in 3 with a clear lead (90 of 128), about 2 in 5 without (109 of 252).
+  The test used real sensor failures in two rivers, none on a satellite. When no channel is marked unusual, there is no such note.
+- **Readings that only look odd (events up to two hours).** With at least 1,000 earlier stretches as long as the event, three weaker hints are added for the order: the channel's own score, a move against its three closest channels, and values that repeat. On 715 stretches marked by hand at six weather towers:
+  first three for 51%, before 45%, simple methods at most 7%. What is marked unusual does not change.
+
+**Tested on new places, nothing changed for them**
+
+- 907 failures of soil sensors in a forest: first three for 60%, version 0.3.0 has 42%.
+- 572 real sensor failures of at most two hours at weather and river stations: version 0.4.0 has 71%, the best simple method 42%.
+
+**What it still gets wrong**
+
+- **It can be wrong with a clear lead too:** about 1 time in 3. A stronger label, "sure", was tested and failed: right for 77%, not 90%. No answer is called sure.
+- **About half of the odd-looking readings are still missed,** and pressure sensors gain nothing (24%).
+- **Troubles of more than two days, with many sensors:** the right one is among the first three for only about 1 in 4 (26% of 381 in a river).
+- **Satellites gain next to nothing.** On all labelled anomalies of two ESA satellites, used before, the result is 114 of 118 (the same as 0.4.0) and 29 of 31 (28 with 0.4.0). A test plant gives 57 of 58 (56). The gain is on weather and river sensors.
+- It still does not find the cause, its live alerts are still not validated, and no satellite team has used it on its own data yet. [docs/SCOREBOARD.md](docs/SCOREBOARD.md) has every result.
+
+**Before you update**
+
+- Back up first (`pilot backup`). Stores, mapping files, tokens, open marks, waiting messages, sealed answers and backups from 0.4.0 keep working. This was tried by updating a store with work still open, and 0.4.0 could still read it afterwards.
+- **If a program of yours reads the `score`** from `/answers`, the webhook or `ranking.json`: in events of up to two hours it is now a sum and cannot be compared with that of 0.4.0. A score of 3.29 or more can be without a mark, so use `unusual` instead of a limit of your own.
+- A report on an old short problem can come out in another order than before. Answers that `pilot blind` has sealed do not change. The order of longer events is the same as in 0.4.0.
+- Short events take about a tenth longer (7 seconds) and 0.3 GB more memory (2.1 GB) with 100 channels and a value every minute for four months. Longer events take the same time.
 
 ## 0.4.0 (2026-12-26)
 
