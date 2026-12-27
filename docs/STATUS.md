@@ -3,7 +3,7 @@
 Read this first in every session. Update it at the end. The detailed record is in
 [DECISIONS.md](DECISIONS.md) and [EXPERIMENTS.md](EXPERIMENTS.md).
 
-**Last updated:** 2026-12-26
+**Last updated:** 2026-12-27
 
 ## Where we are
 
@@ -59,6 +59,7 @@ Read this first in every session. Update it at the end. The detailed record is i
   before has 28%, simple methods 10 to 24%, chance 4%. 52% were needed. Beyond two days it is 26%, and on turbidity BARO is ahead (35% against 28%).
 - **A different place (EXP-067), passed:** soil sensors in a German forest, 907 failures marked by hand, nothing changed for them. The failed sensor is among the first three for 60%, version 0.3.0 has 42%, the best simple method 42%, chance 7%; beyond two days 57%. All of the gain is in troubles longer than two hours.
 - **Saying when an answer can be trusted (EXP-070), failed:** a label "sure" was right for 93% on the data it was made on, but for 77% (24 of 31) on 483 sensor failures of two rivers not used before, and only 6% of the answers got it. 90% and 10% were needed. The label is not in the product, and nobody is told "nine out of ten" (DEC-066). With a clear lead of the first channel 68% are right, without it 42%; the report now says which of the two it is, for events of more than two hours. For live alerts the same idea stayed below 70% in practice.
+- **Short sensor failures (EXP-071), good as it is, the change failed:** 572 real failures of at most two hours at weather and river stations not used before, about 86 sensors to choose from. Version 0.4.0 has the failed sensor among the first three for 71%, the best simple method 42%, chance 7%. Mixing a channel's own score back in gave 72%, not clearly better, so nothing changes (DEC-067).
 - **Real data as they arrive (EXP-048), delay passed:** two NOAA satellites followed live for 40 minutes, 114 channels. Samples were 2 to 5 minutes old on arrival (5-minute channels up to 9), reports followed their
   data after 9 to 12 seconds, no sample was lost. Whether the ranking finds real solar flares is counted until 2026-12-30. Late data no longer repeat a message (DEC-050).
 - **"Seen before?" (EXP-036, DEC-044), passed on one satellite's own past events:** the most similar one had the same main cause for 47 of 52 (Mission 1) and
