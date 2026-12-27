@@ -65,6 +65,19 @@ def explanation(r: RankResult) -> str:
             f"own history ({top.detail}).{others} Start looking there; it may be a symptom rather than the cause.")
 
 
+TRUST = {  # EXP-070, the events of more than two hours
+    True: ("Clear lead: the first channel is far ahead of the fourth. In a test on real sensor failures in two rivers, the failed sensor was among the first three "
+           "for about 2 in 3 answers like this (107 of 155). These numbers do not come from satellites."),
+    False: ("No clear lead: the first channels are close together. In a test on real sensor failures in two rivers, the failed sensor was among the first three "
+            "for about 2 in 5 answers like this (131 of 301), so look further down the list too. These numbers do not come from satellites."),
+}
+
+
+def trust(r: RankResult) -> str:
+    """How often answers like this one were right in a test; empty where that was not tested."""
+    return TRUST.get(r.clear_lead, "")
+
+
 def early_note(r: RankResult) -> str:
     """What an early answer says about itself."""
     return (f"Early answer, from the first {(r.end - r.start) / pd.Timedelta(minutes=1):.0f} minutes after the marked time; it may change. "
@@ -228,7 +241,7 @@ def _md(text: str) -> str:
 
 
 def markdown(store: Store, r: RankResult) -> str:
-    out = [f"# {_md(store.meta['name'])}: anomaly at {_t(r.start)} UTC", "", _md(explanation(r)), ""]
+    out = [f"# {_md(store.meta['name'])}: anomaly at {_t(r.start)} UTC", "", _md(explanation(r)), "", *([f"**How far to trust this.** {trust(r)}", ""] if trust(r) else [])]
     if r.warnings:
         out += ["**Warnings**", "", *[f"- {_md(w)}" for w in r.warnings], ""]
     out += ["## Channels, most unusual first", "", "| " + " | ".join(HEAD) + " |", "|---" * len(HEAD) + "|",
@@ -257,7 +270,8 @@ def html(store: Store, r: RankResult) -> str:
     h, seen = hints(store, r), seen_before(store, r)
     out.append(f'<section class="sum"><h2>What happened</h2><p>{e(summary(r))}</p><h2>Look at these first</h2><ol>'
                + "".join(f"<li><strong>{e(c)}</strong> {e(why)}</li>" for c, why in top3(r))
-               + f'</ol><h2>Seen before?</h2><p>{e(seen[0])}</p><h2>Cause hint</h2><p>{e(cause_hint(h))}</p>'
+               + "</ol>" + (f"<h2>How far to trust this</h2><p>{e(trust(r))}</p>" if trust(r) else "")
+               + f'<h2>Seen before?</h2><p>{e(seen[0])}</p><h2>Cause hint</h2><p>{e(cause_hint(h))}</p>'
                + f'<div class="box">{e(SHORT_LIMITS)} '
                '<a href="#limits">All limits</a></div></section>')
     out += [f'<p class="soft">{e(c)}</p>' for c in _context(r)]

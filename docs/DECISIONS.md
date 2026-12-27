@@ -6,6 +6,19 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-066: No answer is called "sure"
+
+**Date:** 2026-12-26
+**Status:** Accepted with the merge of its pull request
+
+**Decision:** `pilot rank` and its report do not label an answer as "sure", and nobody is told that a kind of answer is right nine times out of ten. The sentence in the licence about missed problems and wrong channels stays as it is.
+
+**Why:** the label was right for 93% on the data it was made on and for 77% (24 of 31) on two rivers not used before, where 90% was the mark (EXP-070). For live alerts no rule came close even in practice.
+
+**What could be said instead:** with a clear lead of the first channel 68% of the answers were right in that test, without one 42%. So the report says "clear lead" or "no clear lead" with these numbers, only where it was tested: events of more than two hours (107 of 155 and 131 of 301 right) with at least 15 channels. In shorter events there were too few cases (3 with a clear lead, 1 right), so nothing is said. The order does not change.
+
+---
+
 ## DEC-064: In long events a channel's restlessness is compared with the day before
 
 **Date:** 2026-12-26

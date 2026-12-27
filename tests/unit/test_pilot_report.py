@@ -91,3 +91,34 @@ def test_plots_survive_odd_data():
     assert "No samples" in rp.svg_plot(flat[:0], "numeric", r)
     x, y = rp._thin(np.arange(40000.0), spike.to_numpy())
     assert y.max() == 99 and len(x) <= 1300
+
+
+def _long_result(first, others=10.0, n=15, whole=True):
+    c = [ChannelResult(f"C{i}", "numeric", 4.0, 1.0, detail="averaged 9", whole=(first if i == 0 else others) if whole else None) for i in range(n)]
+    return RankResult(AT, AT + pd.Timedelta("5h"), (AT - pd.Timedelta("2h"), AT), (T0, AT), c)
+
+
+def test_the_report_says_how_far_to_trust_a_long_events_answer():
+    assert rp.trust(_long_result(15.0)).startswith("Clear lead") and rp.trust(_long_result(14.9)).startswith("No clear lead")
+
+
+def test_nothing_is_said_about_trust_where_it_was_not_tested():
+    assert rp.trust(_long_result(15.0, n=14)) == ""  # few channels
+    assert rp.trust(_long_result(15.0, whole=False)) == "" and rp.trust(_result(4.0)) == ""  # not a long event
+    quiet = _long_result(15.0)
+    for x in quiet.ranked:
+        x.score = 1.0
+    assert rp.trust(quiet) == ""  # nothing stands out
+
+
+def test_the_trust_note_is_in_both_files_of_a_long_event(tmp_path):
+    idx = pd.date_range(T0, periods=96 * 30, freq="15min")
+    rng = np.random.default_rng(2)
+    data = {f"Sensor {k:02d}": pd.Series(20 + rng.normal(size=len(idx)), index=idx) for k in range(1, 19)}
+    data["Sensor 07"].loc[AT:] += 9 + 6 * rng.normal(size=len(data["Sensor 07"].loc[AT:]))
+    s = Store(tmp_path / "s", create=True)
+    s.append(data)
+    r = rank(s, AT, AT + pd.Timedelta("6h"))
+    md, page = rp.write_report(s, r, tmp_path / "out")
+    assert r.ranked[0].channel == "Sensor 07" and r.clear_lead
+    assert rp.TRUST[True] in md.read_text(encoding="utf-8") and rp.TRUST[True] in page.read_text(encoding="utf-8")

@@ -65,6 +65,9 @@ ROWS_PER_TERM = 5  # normal samples for every number that is learned
 LONG_STEP = rc.BIN  # an event longer than SHORT is looked at in steps of this, or of the fastest channel if that is slower
 LONG_PAST = 120 * DAY  # and compared with this much time before it
 LONG_MOST = 14 * DAY  # of a longer event only this much is looked at
+LEAD = 1.5  # in a long event a first score of at least this many times the fourth is a clear lead (EXP-070)
+LEAD_FLOOR = 0.3  # a fourth score below this counts as this
+LEAD_CHANNELS = 15  # tested with at least this many channels
 LATE = 3  # times a channel's usual step without a new sample at the end of an event: its data are late
 GAP = 10  # samples: nobody sent anything for this long
 
@@ -140,6 +143,13 @@ class RankResult:
     def long(self) -> bool:
         """Ordered by the sum of four scores over the whole event."""
         return bool(self.ranked) and self.ranked[0].whole is not None
+
+    @property
+    def clear_lead(self) -> bool | None:
+        """Is the first channel far ahead of the fourth? None where that was not tested: short events, few channels, nothing unusual."""
+        if not self.long or len(self.ranked) < LEAD_CHANNELS or not any(x.flagged for x in self.ranked):
+            return None
+        return self.ranked[0].shown >= LEAD * max(self.ranked[3].shown, LEAD_FLOOR)
 
     @property
     def explained(self) -> bool:
