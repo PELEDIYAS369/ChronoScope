@@ -22,7 +22,8 @@ Read this first in every session. Update it at the end. The detailed record is i
   stations and servers: no false alert, 106 of 333 faults found, below a tuned threshold (mean F0.5 0.36 vs 0.46). Most
   missed faults stay inside each channel's usual range. It replaces the rule above as the optional live alert (DEC-043).
 - **A team can test the ranking on its own past anomalies** without sharing data: `pilot blind`, then `pilot score`
-  (DEC-042). `pilot start` does the whole first try with one command (DEC-058, [FIRST_TRY.md](FIRST_TRY.md)). Not used by a team yet.
+  (DEC-042). `pilot start` does the whole first try with one command (DEC-058, [FIRST_TRY.md](FIRST_TRY.md)). Not used by a team yet. A practice trial on an empty computer with
+  untidy real data found a defect that gave all channels of a satellite the same score, and several dead ends; all repaired (DEC-069).
 - **Short faults, one pass on a test plant:** the 5-minute method was weak on faults of minutes outside ESA's data (EXP-032, EXP-033).
   `pilot rank` now orders events of at most 2 hours by a finer score (DEC-046). On staged attacks at a real plant (HAI) the tampered loop was among its
   first three for 54 of 58 (EXP-042), against 35 for the old order and 23 for a z-score. The stricter test before it, first channel only, failed

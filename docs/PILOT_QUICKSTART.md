@@ -123,7 +123,8 @@ source:
 
 | Setting | Meaning |
 |---|---|
-| `source.time_format` | `unix_s`, `unix_ms`, `unix_us`, `unix_ns`, or a pattern such as `"%d/%m/%Y %H:%M:%S"` |
+| `source.time_format` | `unix_s`, `unix_ms`, `unix_us`, `unix_ns`, or a pattern such as `"%d/%m/%Y %H:%M:%S"`. Files that write it differently: a list, `["%d.%m.%Y %H:%M:%S", "iso"]` (`iso` is 2026-03-01T12:00:00Z) |
+| `source.epoch` | for a clock that only counts: the moment it was zero, with `time_format: unix_s` |
 | `source.delimiter`, `skip_rows`, `missing` | separator, lines to skip at the top, list of words that mean "no value" |
 | `source.decimal`, `encoding` | `","` for numbers like 7,6; `cp1252` for files that Excel on Windows wrote and that are not UTF-8 |
 | `channels.include`, `exclude` | channel names, `*` allowed |

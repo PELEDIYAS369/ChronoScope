@@ -18,17 +18,29 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from src.chronoscope.pilot.config import PilotConfig, PilotError
+from src.chronoscope.pilot.config import PilotConfig, PilotError, utc
 
 MISSING = ["", "nan", "NaN", "null", "NULL"]
 _UNIX = {"unix_s": 1e9, "unix_ms": 1e6, "unix_us": 1e3, "unix_ns": 1.0}
 _OFFSET = r"(?:[zZ]|[+-]\d{2}:?\d{2})$"
+ISO = "iso"  # in a list of formats: 2026-03-01T12:00:00Z and the like
 BLOCK = 1 << 22  # bytes hashed at a time
 COMPRESSED = (".gz", ".bz2", ".xz", ".zip", ".zst")  # pandas reads these by their name, as one whole file
 
 
-def parse_times(values: pd.Series, fmt: str | None = None, timezone: str = "UTC") -> pd.DatetimeIndex:
-    """Naive-UTC times; NaT where unreadable. Times without an offset are in ``timezone``."""
+def parse_times(values: pd.Series, fmt: str | list[str] | None = None, timezone: str = "UTC") -> pd.DatetimeIndex:
+    """Naive-UTC times; NaT where unreadable. Times without an offset are in ``timezone``. With several formats, each time
+    gets the first that reads it."""
+    if isinstance(fmt, list):
+        out = parse_times(values, fmt[0], timezone)
+        for f in fmt[1:]:
+            if not (left := np.asarray(out.isna())).any():
+                break
+            out = out.to_series(index=range(len(out)))
+            out[left] = parse_times(values[left], f, timezone)
+            out = pd.DatetimeIndex(out)
+        return out
+    fmt = None if fmt == ISO else fmt
     if isinstance(values.dtype, pd.DatetimeTZDtype):
         return pd.DatetimeIndex(values).tz_convert("UTC").tz_localize(None).as_unit("ns")
     if fmt in _UNIX:
@@ -62,6 +74,11 @@ def parse_times(values: pd.Series, fmt: str | None = None, timezone: str = "UTC"
             raise PilotError(f"unknown time zone {timezone!r}") from e
         t = t.where(offset, local)
     return pd.DatetimeIndex(t)
+
+
+def after(epoch: str | None, times: pd.DatetimeIndex) -> pd.DatetimeIndex:
+    """Times of a clock that was zero at ``epoch`` instead of 1970."""
+    return times if epoch is None else times + (utc(epoch) - pd.Timestamp(0))
 
 
 def _read(path: Path, src: dict, data: bytes | None = None) -> pd.DataFrame:
@@ -114,7 +131,7 @@ def read_file(path: str | Path, cfg: PilotConfig,
             raise PilotError(f"{path.name} has no column {c!r}; its columns are: {', '.join(map(str, df.columns[:30]))}")
     if df.empty:
         return {}, 0
-    times = parse_times(df[tcol], src.get("time_format"), src.get("timezone", "UTC"))
+    times = after(src.get("epoch"), parse_times(df[tcol], src.get("time_format"), src.get("timezone", "UTC")))
     good = ~times.isna()
     if good.mean() < 0.5:
         raise PilotError(f"{path.name}: most times are unreadable, e.g. {df[tcol].iloc[int(np.argmin(good))]!r}. "

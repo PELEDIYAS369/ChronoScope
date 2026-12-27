@@ -183,6 +183,97 @@ def test_options_settle_what_is_open(tmp_path):
     assert f.source["layout"] == "long" and f.source["time_format"] == "%m/%d/%Y %H:%M"
 
 
+# ------------------------------------------------------------------ a machine's own clock
+
+
+def _clock(tmp_path, **more):
+    df = _table((T - T[0]) // pd.Timedelta("1s") + 500, **more).rename(columns={"time": "OBT"})
+    df.to_csv(tmp_path / "hk.csv")  # with pandas' row numbers in front, as many exports have
+    return tmp_path / "hk.csv"
+
+
+def test_a_clock_that_only_counts_is_named_and_can_be_used(tmp_path, capsys):
+    p = _clock(tmp_path)
+    assert _start(p) == 1
+    assert '--time-column "OBT" --time-format unix_s --epoch' in capsys.readouterr().err
+    zero = T[0] - pd.Timedelta("500s")
+    a = int((FAULT - zero).total_seconds())
+    (tmp_path / "p.csv").write_text(f"start,end\n{a},{a + 3600}\n", encoding="utf-8")
+    assert _start(p, "--problems", tmp_path / "p.csv") == 1
+    assert "are counts, not dates" in capsys.readouterr().err
+    options = "--time-column", "OBT", "--epoch", f"{zero.isoformat()}Z", "--problems", tmp_path / "p.csv"
+    assert _start(p, *options) == 0
+    said = capsys.readouterr().out
+    assert "'500' is read as 01 January 2026, 00:00:00 UTC" in said and "only numbers the rows is left out" in said
+    store = Store(tmp_path / "out/store")
+    assert store.last_time() == T[-1] and store.channels == ["v0", "v1", "v2", "v3", "v4"]
+    answers = blind.read_answers(tmp_path / "out/test/answers.json")["answers"][0]
+    assert answers["start"] == "2026-01-25T14:00:00Z" and answers["ranking"][0] == "v2"
+    assert _start(p, *options[:4]) == 0  # the same options again
+
+
+def test_without_the_moment_it_was_zero_the_counts_still_work(tmp_path):
+    p = _clock(tmp_path)
+    a = int((FAULT - T[0]).total_seconds()) + 500
+    (tmp_path / "p.csv").write_text(f"start,end\n{a},{a + 3600}\n", encoding="utf-8")
+    assert _start(p, "--time-column", "OBT", "--time-format", "unix_s", "--problems", tmp_path / "p.csv") == 0
+    assert blind.read_answers(tmp_path / "out/test/answers.json")["answers"][0]["ranking"][0] == "v2"
+
+
+def test_an_epoch_needs_a_clock_that_counts(tmp_path):
+    with pytest.raises(PilotError, match="only counts"):
+        _look(tmp_path, "time,a\n" + "".join(f"2026-01-{i:02d} 10:00,{i}\n" for i in range(1, 29)), epoch="2026-01-01")
+
+
+def test_long_rows_of_digits_are_patterns_of_bits(tmp_path):
+    f = _look(tmp_path, "time,flags,a\n" + "".join(f"2026-01-{i:02d} 10:00,{'1' * 39 + str(i % 2)},{i}\n" for i in range(1, 29)))
+    assert f.status == ["flags"] and "patterns of bits" in " ".join(f.said)
+
+
+# ------------------------------------------------------------------ a folder of files
+
+
+def _folder(tmp_path, *formats, **columns):
+    d = tmp_path / "hk"
+    d.mkdir()
+    df = _table(T)
+    for i, (part, fmt) in enumerate(zip(np.array_split(np.arange(len(df)), len(formats)), formats)):
+        df.iloc[part].assign(time=T[part].strftime(fmt)).to_csv(d / f"{i}.csv", index=False)
+    return d
+
+
+def test_files_that_write_the_time_in_different_ways(tmp_path, capsys):
+    d = _folder(tmp_path, "%d.%m.%Y %H:%M", "%Y-%m-%d %H:%M:%S", "%d.%m.%Y %H:%M")
+    assert _start(d) == 0
+    assert "1.csv writes them another way: '2026-01-11 00:00:00' is read as 11 January 2026" in capsys.readouterr().out
+    assert load_config(tmp_path / "out/mapping.yaml").source["time_format"] == ["%d.%m.%Y %H:%M", "iso"]
+    pd.testing.assert_index_equal(Store(tmp_path / "out/store").load("v2")[1].index, T, check_names=False, check_exact=True, exact=False)
+
+
+def test_day_and_month_in_different_orders_are_refused(tmp_path):
+    with pytest.raises(PilotError, match="mixed up"):
+        st.look(_folder(tmp_path, "%d/%m/%Y %H:%M", "%m/%d/%Y %H:%M"))
+
+
+def test_files_that_do_not_belong_together_are_named_before_the_import(tmp_path, capsys):
+    d = _folder(tmp_path, "%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M")
+    (d / "2.csv").write_text("clock,x\n" + "1,2\n" * 9)
+    assert _start(d) == 1
+    assert "1 of the 3 files have no column 'time': 2.csv" in (err := capsys.readouterr().err) and len(err) < 400
+    assert not (tmp_path / "out").exists()
+
+
+def test_a_failed_import_is_not_in_the_way_of_the_next_try(tmp_path, monkeypatch):
+    from src.chronoscope.pilot import sources
+
+    p = tmp_path / "hk.csv"
+    _table(T).to_csv(p, index=False)
+    with monkeypatch.context() as m:
+        m.setattr(sources, "read_csv_new", lambda *a: (_ for _ in ()).throw(PilotError("no")))
+        assert _start(p) == 1
+    assert _start(p, "--timezone", "Asia/Kolkata") == 0
+
+
 # ------------------------------------------------------------------ dates
 
 
@@ -199,6 +290,12 @@ def test_a_list_of_problems_with_unclear_dates(tmp_path, text, says):
     (tmp_path / "p.csv").write_text(text, encoding="utf-8")
     with pytest.raises(PilotError, match=says):
         blind.read_events(tmp_path / "p.csv")
+
+
+@pytest.mark.parametrize("text", ["1767225600", "1767225600000", "20260101000000"])
+def test_dates_written_as_one_number_are_not_counts(tmp_path, text):
+    (tmp_path / "p.csv").write_text(f"start\n{text}\n", encoding="utf-8")
+    assert blind.read_events(tmp_path / "p.csv", clock=("unix_s", "2020-01-01"))[0][0]["start"] == pd.Timestamp("2026-01-01")
 
 
 def test_one_clear_date_settles_the_whole_list(tmp_path):

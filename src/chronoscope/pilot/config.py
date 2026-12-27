@@ -29,7 +29,7 @@ _MESSAGE_KEYS = {"format", "time_key", "time_format", "timezone", "layout", "cha
 _STREAM_NEEDED = {"postgres": {"table", "time_column", "start"}, "kafka": {"servers", "topics"},
                   "mqtt": {"host", "topics"}}  # Postgres, Kafka, MQTT: see pilot/streams.py
 
-_FILE = {"path", "layout", "time_column", "time_format", "timezone", "channel_column", "value_column",
+_FILE = {"path", "layout", "time_column", "time_format", "epoch", "timezone", "channel_column", "value_column",
          "delimiter", "skip_rows", "missing", "decimal", "encoding"}
 _SOURCE_KEYS = {
     "csv": _FILE,
@@ -166,6 +166,13 @@ def load_config(path: str | Path) -> PilotConfig:
             raise PilotError("source.layout must be wide or long")
         if layout == "long" and not {"channel_column", "value_column"} <= set(src):
             raise PilotError("a long layout needs source.channel_column and source.value_column")
+        fmt = src.get("time_format")
+        if isinstance(fmt, list) and (not fmt or not all(isinstance(f, str) and not f.startswith("unix_") for f in fmt)):
+            raise PilotError('source.time_format as a list can hold patterns such as "%d.%m.%Y %H:%M:%S" and "iso" (for 2026-03-01T12:00:00Z), not unix times')
+        if src.get("epoch") is not None:
+            if not str(fmt).startswith("unix_"):
+                raise PilotError("source.epoch is the moment a counting clock was zero, so it needs source.time_format: unix_s, unix_ms, unix_us or unix_ns")
+            src["epoch"] = str(utc(str(src["epoch"])))
         if src.get("decimal", ".") not in (".", ","):
             raise PilotError('source.decimal must be "." or ","')
         try:

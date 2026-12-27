@@ -368,3 +368,20 @@ def test_where_nothing_stands_out_nothing_is_explained(tmp_path):
     store = _store(tmp_path, data)
     got = rank(store, quiet, quiet + pd.Timedelta("9min"))
     assert max(x.short for x in got.ranked) < 1.3 and not got.explained
+
+
+def test_a_huge_number_does_not_spoil_the_scores_of_the_others(tmp_path):
+    """Packed bits that were read as a number, about 1e53: in single precision that is an infinity, and all channels had the same score."""
+    rng = np.random.default_rng(0)
+    t = pd.date_range("2026-01-01", periods=30 * 1440, freq="1min")
+    data = {f"v{k}": pd.Series(rng.normal(size=len(t)), t) for k in range(6)}
+    at = t[25 * 1440]
+    data["v3"].loc[at:at + pd.Timedelta(minutes=30)] += 25
+    scores = []
+    for name, more in (("without", {}), ("with", {"bits": pd.Series(rng.integers(0, 2, len(t)) * 1.1e53, t)})):
+        store = Store(tmp_path / name, create=True)
+        store.append(data | more)
+        got = rank(store, at)
+        assert got.ranked[0].channel == "v3" and got.ranked[0].shown > got.ranked[1].shown + 1
+        scores.append({x.channel: x.shown for x in got.ranked if x.channel != "bits"})
+    assert scores[1]["v3"] == pytest.approx(scores[0]["v3"], abs=0.5)

@@ -6,6 +6,12 @@ the failures, is in [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md).
 Before 1.0, a new middle number (0.2 to 0.3) may change commands, settings or the store; the entry says so under
 "Before you update". A new last number (0.2.0 to 0.2.1) only repairs.
 
+## Not released yet
+
+- **Repaired: one huge number could spoil a whole ranking.** If a channel holds packed bits that read as a number above about 1e38, all channels could get the same score. If you have such a channel, make old reports again.
+- **`pilot start` copes with more kinds of files:** a clock that only counts (`--epoch`), files in one folder that write the time differently, row numbers without a column name. Files that do not belong together are named before the import.
+- The first-try guide has one step less.
+
 ## 0.5.0 (2026-12-27)
 
 A better order for short events, and a note that says how far to trust an answer. "First three" means that the right channel is among the first three that ChronoScope names.
