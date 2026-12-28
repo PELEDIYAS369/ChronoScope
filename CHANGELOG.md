@@ -23,6 +23,12 @@ Live mode is harder to break. It was given 36 kinds of bad data and live problem
 - **New messages for `send: [problems]`:** a channel that sends nothing any more while others do (with `expect_data`), and samples with a wrong date. A marked time that cannot be ranked is told too, to those who get the answers.
 - **New alert:** a sensor that sends a word such as ERR instead of a number for the first time.
 
+A power cut no longer costs anything that was stored, and an update takes one command. Whole virtual computers (Linux, Docker, Windows) were restarted, lost their power, were updated and went back to 0.5.1.
+
+- **Repaired: a power cut could lose marked times and answers of the last seconds, and leave empty reports.** On Windows, one of 12 power cuts even damaged the store, so that live mode did not run until a backup was restored. Everything is now on the disk before it counts as written. A report that is empty from an earlier power cut is written again; if its mark is gone too, the log names the time.
+- **Updating is one command** on Linux (`deploy/systemd/update.sh`, new) and Windows (`install.ps1`), with a backup first. On Windows, the interval, port and backup settings stay as they were. See [OPERATIONS.md](docs/OPERATIONS.md#upgrade).
+- **A damaged store** says which file it is and what to do.
+
 The live alerts themselves are still not validated: these repairs make sure that they are not lost, not that they are right.
 
 **What it does not change:** which channels are named. Rankings of data without wrong dates are the same as in 0.5.1, unless a channel holds a single number above 1e15 before the event; that number is now left out.

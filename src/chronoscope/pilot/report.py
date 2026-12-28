@@ -13,6 +13,7 @@ from src.chronoscope.pilot.hints import NOTE, hints
 from src.chronoscope.pilot.ranking import FLAG, TOO_SHORT, RankResult
 from src.chronoscope.pilot.seen import NOTE as SEEN_NOTE
 from src.chronoscope.pilot.seen import lines as seen_before
+from src.chronoscope.pilot.state import write_text
 from src.chronoscope.pilot.store import Store
 
 TOP = 5
@@ -303,6 +304,6 @@ def write_report(store: Store, r: RankResult, folder: str | Path) -> tuple[Path,
     folder.mkdir(parents=True, exist_ok=True)
     stem = f"anomaly_{r.start:%Y%m%dT%H%M%S}" + ("_early" if r.full is not None else "")
     md, page = folder / f"{stem}.md", folder / f"{stem}.html"
-    md.write_text(markdown(store, r), encoding="utf-8")
-    page.write_text(html(store, r), encoding="utf-8")
+    write_text(md, markdown(store, r))
+    write_text(page, html(store, r))  # last and whole: live mode takes a page that is there for a finished report
     return md, page

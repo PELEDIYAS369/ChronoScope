@@ -37,6 +37,12 @@ until_ok page
 [ "$(cs check --store $s | sed -n 1p)" = "$before" ]
 echo "restored and running: $before"
 
+sudo "$repo/deploy/systemd/update.sh"
+until_ok page
+[ "$(sudo sh -c 'ls /var/backups/chronoscope/*.zip' | wc -l)" = 2 ]
+[ "$(cs check --store $s | sed -n 1p)" = "$before" ]
+echo "updated after a backup, same data"
+
 t=/etc/chronoscope/tls; sudo install -d -m 750 -o root -g chronoscope $t
 sudo openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=localhost -addext subjectAltName=DNS:localhost \
   -keyout $t/server.key -out $t/server.pem 2>/dev/null
