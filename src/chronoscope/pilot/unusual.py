@@ -24,6 +24,7 @@ import pandas as pd
 
 from src.chronoscope.pilot.harmless import SECOND, marks
 from src.chronoscope.pilot.state import replace
+from src.chronoscope.pilot.usual import ALONE, beyond, no_reading
 from src.chronoscope.spacecraft.change_alert import ChangeAlert
 from src.chronoscope.spacecraft.range_alert import GUARD, NEVER, SMOOTH
 
@@ -50,10 +51,11 @@ class Channel:
     """The rule, the time of its newest sample, and its own alerts so far (first and last time of each incident)."""
 
     def __init__(self, rule: ChangeAlert, until: int, known: np.ndarray, alerts: np.ndarray, history: int,
-                 quiet: int = MERGE + 1, harmless: np.ndarray = NONE) -> None:
+                 quiet: int = MERGE + 1, harmless: np.ndarray = NONE, spike: int = -1) -> None:
         self.rule, self.until, self.known, self.alerts = rule, until, known, alerts
         self.history = history  # samples seen so far
         self.quiet = quiet  # samples since the last alert
+        self.spike = spike  # samples of an alert that began with one number ALONE times further off than the whole range; else -1
         self.harmless = harmless  # times of the alerts an operator marked harmless
 
     @classmethod
@@ -61,6 +63,7 @@ class Channel:
               harmless: np.ndarray = NONE) -> "Channel | None":
         if len(past) < MIN_PAST:
             return None
+        past = past[~no_reading(past.to_numpy(float))]
         t = past.index.as_unit("ns").asi8
         guard = int(GUARD * np.median(np.diff(t)))
         first, last = alerts[:, :1], alerts[:, 1:]
@@ -83,16 +86,21 @@ class Channel:
                     low, high = rule.lo, rule.hi
                 if self.quiet > MERGE:
                     self.alerts = np.r_[self.alerts, _spans([[t, t]])]
+                    self.spike = 0 if high > low and not self.rule.counter and max(v - high, low - v) > ALONE * (high - low) else -1
                     told = told or (pd.Timestamp(t), sum(rule.last) / len(rule.last), low, high)
                     if every is not None:
                         every.append(pd.Timestamp(t))
                 self.alerts[-1, 1] = t
                 self.quiet = 0
+                self.spike += self.spike >= 0
                 if rule.alerted == NEVER:  # a lasting change, now normal
                     self.alerts = self.alerts[:-1]
                     self.quiet = MERGE + 1
             else:
                 self.quiet += 1
+                if 0 <= self.spike <= SMOOTH:  # a flipped bit, and over: what comes next is not the same incident
+                    self.quiet = MERGE + 1
+                self.spike = -1
             self.until = t
             self.history += 1
         return told
@@ -101,7 +109,7 @@ class Channel:
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_name(path.stem + ".tmp.npz")
         np.savez(tmp, until=self.until, quiet=self.quiet, history=self.history, known=self.known,
-                 alerts=self.alerts, harmless=self.harmless, **self.rule.state())
+                 alerts=self.alerts, harmless=self.harmless, spike=self.spike, **self.rule.state())
         replace(tmp, path)
 
     @classmethod
@@ -109,7 +117,8 @@ class Channel:
         try:
             with np.load(path) as z:
                 return cls(ChangeAlert.restore(z), int(z["until"]), _spans(z["known"]), _spans(z["alerts"]),
-                           int(z["history"]), int(z["quiet"]), z["harmless"] if "harmless" in z else NONE)
+                           int(z["history"]), int(z["quiet"]), z["harmless"] if "harmless" in z else NONE,
+                           int(z["spike"]) if "spike" in z else -1)
         except Exception:  # missing, unreadable, or from an older version: build it again
             return None
 
@@ -127,16 +136,20 @@ def _numbers(s: pd.Series) -> pd.Series:
     return pd.to_numeric(s, errors="coerce").dropna()
 
 
-def check(store, c: str, new: pd.Series, baseline_days: float, prefix: str) -> tuple[bool, str | None]:
-    """(whether the rule checked every new sample, the alert line for the first new incident or None)."""
+def check(store, c: str, new: pd.Series, baseline_days: float, prefix: str, limit: pd.Timestamp | None = None) -> tuple[bool, str | None]:
+    """(whether the rule checked every new sample, the alert line for the first new incident or None). It passes over samples after
+    ``limit``, whose date is wrong, since it goes forward in time only, and numbers that are no readings (``usual.py``)."""
     new = _numbers(new)
+    given = len(new)
+    if limit is not None:
+        new = new.loc[:limit]
     if new.empty:
         return False, None
     path = store.root / FOLDER / f"{store.meta['channels'][c]}.npz"
     known = _spans([[pd.Timestamp(a).value, pd.Timestamp(b).value] for a, b in store.meta.get("known_events") or []])
     harmless = np.array(sorted(t.value for t in marks(store.root).get(c, ())), np.int64)
     ch, first = Channel.load(path), new.index[0]
-    if ch is None or not np.array_equal(ch.known, known) or not np.array_equal(ch.harmless, harmless):
+    if ch is None or (limit is not None and ch.until > limit.value) or not np.array_equal(ch.known, known) or not np.array_equal(ch.harmless, harmless):
         start = first - pd.Timedelta(days=baseline_days)
         _, past = store.load(c, start=start, end=first - pd.Timedelta(1))
         ch = Channel.build(_numbers(past), known, ch.alerts if ch is not None else Channel.told(path), harmless)
@@ -145,9 +158,11 @@ def check(store, c: str, new: pd.Series, baseline_days: float, prefix: str) -> t
     after = pd.Timestamp(ch.until) + pd.Timedelta(1)
     if first > after:  # stored while no watch was running
         _, missed = store.load(c, start=after, end=first - pd.Timedelta(1))
-        ch.feed(_numbers(missed))
-    whole = first >= after
-    told = ch.feed(new.loc[after:])
+        missed = _numbers(missed)
+        ch.feed(missed[~beyond(missed.to_numpy(float), ch.rule.level.lo, ch.rule.level.hi)])
+    odd = beyond(new.to_numpy(float), ch.rule.level.lo, ch.rule.level.hi)
+    whole = first >= after and len(new) == given and not odd.any()
+    told = ch.feed(new[~odd].loc[after:])
     ch.save(path)
     if told is None:
         return whole, None

@@ -15,7 +15,17 @@ Loading real satellite files at the first try. The first command that a team wou
 - **It refuses what would mix silently:** files of two machines with the same columns and times, and workbooks in which Excel turned only some of the times into dates.
 - **Less memory:** CSV files are read in parts. A 1.2 GB file with two past problems needs 3.3 GB instead of 8.2 GB, a 0.6 GB import 0.6 GB instead of 3.6 GB. It is not faster.
 
-**What it does not change:** which channels are named. Rankings of data without wrong dates are the same as in 0.5.1.
+Live mode is harder to break. It was given 36 kinds of bad data and live problems, each in three ways. Before, everything that had to be told was told in 56 of 102 runs, now in all of them.
+
+- **Repaired: silence could be hidden.** One sample dated in the future made the data look fresh for years, so `pilot status --max-data-age` stayed OK after the data had stopped. It now also goes by when samples came in. Reports no longer come before their data because of such a sample.
+- **Repaired: bad numbers and dates could switch alerts off.** One 1e30 or -9999 widened a channel's past range so far that no later fault was outside it. A line dated 1970 kept the live samples of the same round from being checked.
+- **Repaired: one broken line or file could stop everything.** A few broken lines are left out and counted, a file that cannot be read no longer keeps the others from being read, and one marked time or channel with a problem no longer holds up the rest.
+- **New messages for `send: [problems]`:** a channel that sends nothing any more while others do (with `expect_data`), and samples with a wrong date. A marked time that cannot be ranked is told too, to those who get the answers.
+- **New alert:** a sensor that sends a word such as ERR instead of a number for the first time.
+
+The live alerts themselves are still not validated: these repairs make sure that they are not lost, not that they are right.
+
+**What it does not change:** which channels are named. Rankings of data without wrong dates are the same as in 0.5.1, unless a channel holds a single number above 1e15 before the event; that number is now left out.
 
 **One new package:** python-calamine (MIT) reads the workbooks.
 

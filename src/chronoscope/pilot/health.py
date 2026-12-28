@@ -67,7 +67,14 @@ class Heartbeat:
         self.note = {"started": _t(now()), "software": software(), "interval_seconds": interval, "rounds": 0, "in_round": False,
                      "round_started": None, "round_ended": None, "round_seconds": None, "new_samples": None,
                      "newest_sample": None, "problems_in_a_row": 0, "last_problem": None, "last_good_round": None,
-                     "stopped": None}
+                     "stopped": None, "data_arrived": self._arrived()}
+
+    def _arrived(self) -> str:
+        """When the watch before this one last stored new samples; now if that is not known."""
+        try:
+            return _t(min(_ts(json.loads(self.path.read_text(encoding="utf-8"))["data_arrived"]), now()))
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            return _t(now())
 
     def start(self) -> None:
         self.note.update(in_round=True, round_started=_t(now()))
@@ -76,11 +83,13 @@ class Heartbeat:
     def end(self, new: int | None = None, problem: str | None = None) -> None:
         n, t = self.note, now()
         try:
-            newest = _t(self.store.last_time())
+            newest = _t(self.store.newest(t))
         except Exception:  # a store left odd by the failed round: keep the last known time
             newest = n["newest_sample"]
         n.update(in_round=False, round_ended=_t(t), rounds=n["rounds"] + 1, new_samples=new, newest_sample=newest,
                  round_seconds=round((t - _ts(n["round_started"])).total_seconds(), 3) if n["round_started"] else None)
+        if new:
+            n["data_arrived"] = _t(t)
         if problem is None:
             n.update(problems_in_a_row=0, last_good_round=n["round_ended"])
         else:
@@ -143,6 +152,8 @@ def status(root: str | Path, max_data_age: pd.Timedelta | None = None, clock=Non
             reasons.append("no samples yet")
         elif t - _ts(newest) > max_data_age:
             reasons.append(f"no new samples for {ago(t - _ts(newest))}: the newest is from {newest}")
+        elif note.get("data_arrived") and t - _ts(note["data_arrived"]) > max_data_age:  # whatever their dates say
+            reasons.append(f"no new samples have arrived for {ago(t - _ts(note['data_arrived']))}, though the newest is dated {newest}")
     return {"ok": state == "running" and not reasons, "state": state, "reasons": reasons, "checked": _t(t), **note}
 
 

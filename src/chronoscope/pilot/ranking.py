@@ -33,6 +33,8 @@ from scipy.ndimage import maximum_filter1d
 from src.chronoscope.pilot.config import PilotError, utc
 from src.chronoscope.pilot.steps import late_steps
 from src.chronoscope.pilot.store import Store
+from src.chronoscope.pilot.usual import HUGE as HUGE_READING
+from src.chronoscope.pilot.usual import no_reading
 from src.chronoscope.spacecraft import root_channel as rc
 from src.chronoscope.spacecraft.esa_adb import AnomalyEvent
 from src.chronoscope.spacecraft.calm_before import WEIGHT, unrest
@@ -410,6 +412,10 @@ def rank(store: Store, start, end=None, *, baseline_days: float | None = None, c
             loaded[c] = (kind, s)
     if not loaded:
         raise PilotError(f"the store has no data before {b} UTC")
+    for c, (kind, s) in loaded.items():
+        if kind == "numeric" and np.abs(s.to_numpy()).max() >= HUGE_READING:  # next to it the channel would seem to have stood still ever since
+            flipped = no_reading(s.to_numpy()) & (np.abs(s.to_numpy()) >= HUGE_READING) & (s.index < start)
+            loaded[c] = (kind, s[~flipped])
     first, _, wrong = dated_right([s for _, s in loaded.values()])
     if wrong and first <= start:
         loaded = {c: (kind, s) for c, (kind, full) in loaded.items() if len((s := full.loc[first:]).loc[:b])}

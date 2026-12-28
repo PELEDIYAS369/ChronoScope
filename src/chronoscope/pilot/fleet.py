@@ -26,6 +26,7 @@ import pandas as pd
 from src.chronoscope.pilot.config import PilotError, utc
 from src.chronoscope.pilot.ranking import RankResult, rank
 from src.chronoscope.pilot.report import SHORT_LIMITS
+from src.chronoscope.pilot.sources import now
 from src.chronoscope.pilot.state import replace
 from src.chronoscope.pilot.store import Store
 
@@ -171,7 +172,7 @@ def fleet(stores: list[str | Path], time=None, end=None, *, baseline_days: float
         st = Store(path)
         sat = Satellite(st.meta.get("name") or path.name, str(path))
         try:
-            sat.last_data = st.last_time()
+            sat.last_data = st.newest(now())
             if sat.last_data is None:
                 raise PilotError("the store is empty")
             if time is None:

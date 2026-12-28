@@ -6,6 +6,27 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-071: Live mode with bad data
+
+**Date:** 2026-12-28
+**Status:** Accepted with the merge of its pull request
+
+**Context:** a team that leaves live mode running must be able to take silence for "nothing is wrong". DEC-070 left open that one sample dated in the future hides that the data have stopped. `scripts/live_stress_check.py` gives live mode 36 kinds of bad data and live problems (wrong dates, huge numbers, broken lines, late and repeated data, sensors that go away or appear), each as one growing file, as a file per round and with the unusual-change alerts. After them come a real change, a value outside the team's limits, a marked time and a silence. All that had to be told was told in 56 of 102 runs.
+
+**Decision:**
+- *Newest data:* samples dated more than a day after the computer's clock do not count, nor does a channel ahead of the clock while most are not. A store that lies mostly in the future (a simulated mission) is taken at its word. `pilot status` also goes by when samples last came in, which no wrong date can change.
+- *Past range:* numbers of at least 1e15 and the usual markers of a missing reading (-9999 and the like) are left out if they are rare and far from everything else, and so are up to three samples a thousand ranges away. They raise an alert the first time. The same numbers of at least 1e15 before an event are left out of its ranking; everything else in the ranking stays as it is.
+- *New samples more than a day apart* are measured each against what came before them.
+- *CSV files:* at most 1% of the lines, or three, may be broken and are left out and counted. When the last four lines cannot be read, the logger writes in another way from now on, and that is a problem to be told, not lines to be dropped.
+- *One bad thing at a time:* a file, a channel or a marked time that fails does not hold up the others, and is told.
+- *A channel that is gone* is told to the `problems` targets when `expect_data` is set, after that time or twice its own longest gap, whichever is longer.
+
+**Checked:** all 102 runs are right now. EIRSAT-1's ground test (255 channels, seven faults) and in-orbit data of Quetzal-1 (95 channels) were replayed round by round: all 13 answers are the same as after one import, also with bad lines mixed in. A live round takes as long as before (1,000 channels: 7.6 s against 7.4 s).
+
+**Not shown:** that the live alerts are right. They are still not validated. Databases, Kafka and MQTT were not part of this check.
+
+---
+
 ## DEC-070: Files as teams publish them load at the first try
 
 **Date:** 2026-12-28
@@ -25,7 +46,7 @@ Format: most recent decisions at the top.
 
 **Not shown:** a better hit rate, or how a person who does not know the program gets on.
 
-**Still open:** in live mode one sample dated in the future can keep the warning about missing data from coming.
+**Still open:** in live mode one sample dated in the future can keep the warning about missing data from coming. (Repaired: DEC-071.)
 
 ---
 

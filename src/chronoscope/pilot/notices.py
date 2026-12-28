@@ -8,7 +8,10 @@ Messages about more than finished reports, for the ``notify`` targets that ask f
 - ``limits``: a sample outside the team's own limits, or one value for longer than ``channels.unchanged`` allows;
 - ``unvalidated``: the other live alerts (outside the past range, a new state, an unusual change);
 - ``problems``: ``pilot watch`` has failed to read the data for ten minutes, or no data have arrived for the mapping file's
-  ``expect_data``; and once more when it is over.
+  ``expect_data``, or a channel sends nothing for that long while others do (``_gone``); and once more when it is over. Also
+  samples with a wrong date.
+
+A marked time that cannot be ranked is told to those who get the answers.
 
 Someone may be woken by these, so they are kept few. All alerts of one round go in one message. A channel is told once,
 and again only after it was back to normal (at most every 30 minutes) or when it has stayed out for a day. What has been told is
@@ -35,6 +38,10 @@ AGAIN = pd.Timedelta(minutes=30)  # a channel that goes in and out is told at mo
 REMIND = pd.Timedelta(days=1)  # one that stays out is told again after this
 FAILING = pd.Timedelta(minutes=10)  # a source may be away for a moment; this long is worth a message
 OWN_LIMIT = "This is a limit your team set. It does not say what caused it."
+MISSED = 2  # a channel is gone after this many times its longest gap ...
+GAPS = pd.Timedelta(days=14)  # ... in this much time before its last sample
+KNOWN = 10  # samples it must have in that time
+LONG_GONE = pd.Timedelta(days=30)  # a channel that ended this long before the newest sample is no news
 UNVALIDATED = "Unvalidated alert: it says \"look here\", nothing more."
 
 
@@ -67,7 +74,11 @@ def _state(path, log) -> dict:
             return all(utc(x["sent"]) is not None and isinstance(x["out"], bool) for x in value.values())
         if key == "failing":
             return utc(value["since"]) is not None and isinstance(value["rounds"], int) and isinstance(value["told"], bool)
-        return utc(value) is not None if key == "arrived" else key == "silent"
+        if key == "gone":
+            return all(utc(x["last"]) is not None and isinstance(x["told"], bool) and (x["due"] is None or utc(x["due"]) is not None) for x in value.values())
+        if key == "no_report":
+            return all(isinstance(x, str) for x in value)
+        return utc(value) is not None if key in ("arrived", "dates") else key == "silent"
 
     for key in list(state):
         try:
@@ -118,6 +129,79 @@ def alerts(cfg: PilotConfig, store: Store, found: list[Alert], checked: set[str]
                 alerts=[{"time": _z(a.time), "channel": a.channel, "message": a.what, "own_limit": a.own} for a in some]), log, kind)
 
 
+def wrong_dates(cfg: PilotConfig, store: Store, note: str, log=print) -> None:
+    """Tell that samples with a wrong date came, at most once a day."""
+    if not wanted(cfg.notify, "problems"):
+        return
+    path, t = store.root / FILE, now()
+    state = _state(path, log)
+    if "dates" in state and pd.Timedelta(0) <= t - utc(state["dates"]) < REMIND:
+        return
+    state["dates"] = _z(t)
+    write_json(path, state)
+    enqueue(store, cfg.notify, _message(store, PROBLEM, t, t, note), log, "problems")
+
+
+def no_report(cfg: PilotConfig, store: Store, start, end, reason: str, log=print) -> None:
+    """Tell once that there will be no report for a marked time, to those who get the reports."""
+    if not wanted(cfg.notify, "answers"):
+        return
+    path = store.root / FILE
+    state = _state(path, log)
+    told = state.setdefault("no_report", [])
+    if _z(start) in told:
+        return
+    state["no_report"] = [*told, _z(start)][-1000:]
+    write_json(path, state)
+    enqueue(store, cfg.notify, _message(store, PROBLEM, start, end, f"There is no report for the marked time {_z(start)}: {reason[:500]}"), log)
+
+
+def _longest_gap(store: Store, c: str, last: pd.Timestamp) -> pd.Timedelta | None:
+    """The longest time between two samples of the channel in the GAPS before its last one; None if it has too few."""
+    t = store.frame(c, last - GAPS, last, ["timestamp"])["timestamp"]
+    return None if len(t) < KNOWN else t.diff().max()
+
+
+def _gone(cfg: PilotConfig, store: Store, state: dict, t: pd.Timestamp) -> list[dict]:
+    """
+    Messages about channels that send nothing any more while others do, and about those that are back.
+
+    By the times of the samples: a channel is gone when the newest sample of all is later than its last one by more than
+    ``expect_data`` and by more than MISSED times its own longest gap. So one that speaks once an hour, or only when something changes,
+    is given its time. ``gone`` in notices.json: channel -> its last sample, when it is due at the latest, whether it was told.
+    """
+    first, seen = "gone" not in state, state.setdefault("gone", {})
+    newest, latest, expect = store.newest(t), store.latest(t), pd.Timedelta(cfg.expect_data)
+    lost, back = [], []
+    for c, last in latest.items():
+        old = seen.get(c)
+        if old and _z(last) != old["last"]:
+            if old["told"]:
+                back.append((c, utc(old["last"])))
+            del seen[c]
+            old = None
+        if newest - last <= expect:
+            continue
+        if old is None:
+            gap = _longest_gap(store, c, last)
+            over = first and newest - last > LONG_GONE
+            due = None if gap is None or over else last + max(expect, MISSED * gap)
+            old = seen[c] = {"last": _z(last), "due": None if due is None else _z(due), "told": False}
+        if old["due"] is not None and not old["told"] and newest > utc(old["due"]):
+            old["told"] = True
+            lost.append((c, last))
+    for c in seen.keys() - latest.keys():
+        del seen[c]
+    out = []
+    for some, status, what in ((lost, PROBLEM, "sends nothing any more while others do"), (back, SOLVED, "sends again")):
+        if some:
+            some.sort(key=lambda x: (x[1], x[0]))
+            names = ", ".join(f"{c} (last {_z(x)})" if status == PROBLEM else c for c, x in some[:10]) + (f" and {len(some) - 10} more" if len(some) > 10 else "")
+            out.append(_message(store, status, some[0][1], t, f"1 channel {what}: {names}." if len(some) == 1 else
+                                f"{len(some)} channels {what.replace('sends', 'send')}: {names}."))
+    return out
+
+
 def round_ended(cfg: PilotConfig, store: Store, new: int | None, problem: str | None, session=None, log=print) -> None:
     """After each round: tell a lasting failure or silence, and its end. ``problem``: why the round failed, if it did."""
     if not cfg.notify:
@@ -125,6 +209,9 @@ def round_ended(cfg: PilotConfig, store: Store, new: int | None, problem: str | 
     t, path, messages = now(), store.root / FILE, []
     if wanted(cfg.notify, "problems"):
         state = _state(path, log)
+        for x, key in ((state, "arrived"), (state.get("failing") or {}, "since")):
+            if key in x and utc(x[key]) > t:  # the computer's clock was ahead for a while: do not wait until then
+                x[key] = _z(t)
         failing = state.get("failing")
         if problem is not None:
             failing = state.setdefault("failing", {"since": _z(t), "rounds": 0, "told": False})
@@ -132,7 +219,7 @@ def round_ended(cfg: PilotConfig, store: Store, new: int | None, problem: str | 
             since = utc(failing["since"])
             if not failing["told"] and failing["rounds"] > 1 and t - since >= FAILING:
                 failing["told"] = True
-                messages.append(_message(store, PROBLEM, since, t, f"'pilot watch' has failed for {ago(t - since)}, so new data are not "
+                messages.append(_message(store, PROBLEM, since, t, f"'pilot watch' has failed for {ago(t - since)}, so some or all new data are not "
                                          f"checked. It keeps trying. The last reason: {problem[:500]}"))
         elif failing:
             if failing["told"]:
@@ -146,10 +233,15 @@ def round_ended(cfg: PilotConfig, store: Store, new: int | None, problem: str | 
             quiet = t - utc(state["arrived"])
             if quiet > pd.Timedelta(cfg.expect_data):
                 state["silent"] = True
-                newest = store.last_time()
+                newest = store.newest(t)
                 messages.append(_message(store, PROBLEM, utc(state["arrived"]), t, f"No new data have arrived for {ago(quiet)}; you expect "
                                          f"some every {cfg.expect_data}. " + (f"The newest sample is from {_z(newest)}." if newest is not None
                                                                               else "The store is still empty.")))
+        if cfg.expect_data and new:
+            try:
+                messages += _gone(cfg, store, state, t)
+            except Exception as e:  # noqa: BLE001 - the other messages still go out
+                log(f"cannot check which channels are gone: {type(e).__name__}: {e}")
         write_json(path, state)
         for m in messages:
             enqueue(store, cfg.notify, m, log, "problems")
