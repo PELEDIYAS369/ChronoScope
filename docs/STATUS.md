@@ -72,6 +72,8 @@ Read this first in every session. Update it at the end. The detailed record is i
   fewer false alarms, but also fewer faults found (EXP-038).
 - **Live alert on real satellites (EXP-049, EXP-050):** an alarm for several channels that jump together failed twice: too many alarms in flight on EIRSAT-1, too few anomalies found on ESA Mission 1 (12 of 79). It is not in live mode.
   The shipped alert was repaired for coarse sensors and counters (DEC-051): on 11 years of Mission 1 it found the same 43 of 79 anomalies with 147 instead of 446 other alarms. A good sign on data used before, not a pass.
+- **A live alert learned from people's marks (EXP-073, DEC-073), two passes and one fail, not in the product:** on four years of river sensors not used before it found 11.0% of 1,114 marked troubles, today's alert 4.2%, with 74% instead of 67% of the messages right. A simple limit found 6.6% with fewer wrong messages, so one of three marks was missed.
+  At a weather station it was of no use, it went off when it rained. About nine of ten marked troubles stay unseen.
 - **A frozen sensor (EXP-043), automatic alert failed:** on ESA Mission 2, 4 of 13 incidents matched an ESA label on the same channel, and half were needed. Not in live mode. A team can set
   the longest time a channel may keep one value (`channels.unchanged`, DEC-047), and `pilot rehearse` names limits that would have stayed quiet.
 - **Version 0.2.0, the first numbered one:** [published](https://github.com/PELEDIYAS369/ChronoScope/releases/tag/v0.2.0) on 2026-12-23, meant for trials. What it does and does not do is in [CHANGELOG.md](../CHANGELOG.md).
@@ -136,7 +138,7 @@ Read this first in every session. Update it at the end. The detailed record is i
 6. ~~OpenMCT or Grafana panel~~ (done, DEC-031)
 
 Live detection stays research (DEC-020, DEC-032): do not promise it. Used up for detection: ESA Missions
-1, 2 and 3, SMAP, MSL, CATS, SMD, QAPPD, RCF-Power, PSM, SKAB, CARE to Compare, PreDist, MetroPT2 and EIRSAT-1. Used up for ranking: also CARE to Compare, HAI 20.07, 21.03 and 22.04;
+1, 2 and 3, SMAP, MSL, CATS, SMD, QAPPD, RCF-Power, PSM, SKAB, CARE to Compare, PreDist, MetroPT2, EIRSAT-1, the Logan River and its weather stations, Cache la Poudre, Red Butte Creek, Provo River, the Oak Ridge towers and the weather station at Falling Creek. Used up for ranking: also CARE to Compare, HAI 20.07, 21.03 and 22.04;
 for causes: also 3W. HAI 23.05, the marine engine set and the wind farms Kelmarsh and Penmanshiel are used up for ranking too.
 
 ## Next
