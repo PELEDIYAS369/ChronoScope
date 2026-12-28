@@ -11,6 +11,48 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-073: A live alert that adds up weak signs. Does it find more real sensor troubles than today's alert?
+
+**Date:** 2026-12-28
+**Status:** PLAN, written before any reading of the test data was scored.
+
+**Why:** live alerts are the weakest part. On nine sets of real data used before, today's alert (`channels.unusual`, DEC-051) sends a message for 3 to 17% of the troubles that people had marked, and for 25% on ESA Mission 1.
+
+**Why troubles are missed and alerts are wrong (used data):** about two thirds of the missed troubles in the rivers show nothing in any of 11 signs that does not also happen by itself every 50 days or so. Most of the others jump, stop following the other channels, drift or stand still inside their usual range, where
+today's alert cannot see them. Two thirds of its wrong messages on the Cache la Poudre come while several channels move together, so they are the river, not a sensor.
+
+**The new rule (`spacecraft/weighted_signs.py`):** 15 signs per sample (jump, difference from what the other channels predict, difference from the same hour of the last seven days, drift, standing still and others), each as a rarity against the channel's own last 60 days and against all earlier days. A message is sent when their weighted sum
+reaches 4, or when a value is more than 10 standard deviations from the mean of everything before. The weights come from the marks, by a logistic regression without negative weights. No reading from later is used.
+
+**Practice, on data used before.** The weights for each place were learned from the other places only. The choice of signs, the threshold of 4 and the 10 standard deviations were made on the same data, after about 40 variants, so these numbers are optimistic. Troubles found, and wrong messages per sensor and year:
+
+| | Troubles | New rule | Today's alert | Limit at 5 standard deviations |
+|---|---|---|---|---|
+| Logan River 2014 to 2020 | 2,354 | 13.7%, 0.65 | 4.4%, 0.64 | 11.0%, 0.83 |
+| Cache la Poudre 2019 to 2022 | 2,439 | 6.1%, 0.23 | 2.7%, 0.69 | 7.5%, 0.19 |
+| Cache la Poudre 2024 and 2025 | 699 | 5.9%, 0.36 | 3.9%, 0.66 | 4.1%, 0.33 |
+| Red Butte Creek | 630 | 18.4%, 1.46 | 16.8%, 0.80 | 15.2%, 1.79 |
+| Provo River | 227 | 22.0%, 1.26 | 15.4%, 1.06 | 18.1%, 1.34 |
+| Oak Ridge weather towers | 839 | 11.9%, 5.61 | 4.8%, 2.32 | 12.4%, 6.37 |
+| ESA Mission 1, a value every 15 minutes | 1,181 | 37.4%, 0.27 | 25.3%, 0.08 | 19.0%, 0.17 |
+
+**Rejected in practice:** each sign alone (too many wrong messages); the last 60 days alone as memory (on ESA Mission 1 up to 25 times as many wrong messages as today's alert); a model of 150 decision trees (no better than the sum).
+
+**Test data 1: five stations of the Logan River, Utah, 2021 to 2024** (hydroshare.org, resource 61a71043bc5240bea4baf3ec18872e9d), 30 sensors that technicians went through and marked, a value every 15 minutes. 2020 was used before and serves as history only. The same stations until 2020 are in the practice table, so for this test the
+weights are learned without any data from the Logan River. Read so far: the marks and which readings are there. 1,114 troubles in 192 weeks; half of them last half an hour or less, 407 are on the turbidity sensors.
+
+**Counting:** a trouble is found when a message comes from an hour before its begin to six hours after its end or its first day. A message is right when the same sensor has any mark within six hours. Alerts of one sensor at most 250 samples apart are one message, as in live mode. All three rules have the same history.
+
+**Question 1, is it better than today's alert? Pass:** more troubles found, with a 95% interval above zero (whole weeks drawn), and at least as large a share of right messages.
+
+**Question 2, is it better than a simple limit? Pass:** more troubles found than with a limit at 5 standard deviations, with a 95% interval above zero, and no more wrong messages.
+
+**Question 3, can it be used? Pass:** at least half of the messages are right, and at most one wrong message per sensor and year.
+
+**Test data 2, shown without a mark because it is small:** the weather station at Falling Creek Reservoir, Virginia, 2018 to 2025 (github.com/FLARE-forecast/FCRE-data), 13 sensors, with the log of the people who run it: 57 troubles in 21 weeks. Not every trouble is in the log.
+
+**Limits known before:** a river again, and the same stations and team as in part of the practice. Technicians' marks also hold troubles that no reading shows. No spacecraft data are left that were not used before.
+
 ## EXP-072: Something about a sensor only looked odd to a person. Do three weak hints together help to name it?
 
 **Date:** 2026-12-27
