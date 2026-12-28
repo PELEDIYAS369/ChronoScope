@@ -104,7 +104,8 @@ foreach ($f in 'feeder.py', 'look.py') { curl.exe -s -o C:\$f http://10.0.2.2:80
 $py = 'C:\Program Files\Python312\python.exe'
 Register-ScheduledTask -TaskName feeder -User SYSTEM -RunLevel Highest -Action (New-ScheduledTaskAction -Execute $py -Argument 'C:\feeder.py C:\telemetry') `
   -Trigger (New-ScheduledTaskTrigger -AtStartup) -Settings (New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero)) | Out-Null
-Start-ScheduledTask feeder""")
+Start-ScheduledTask feeder
+bcdedit /set '{current}' bootstatuspolicy ignoreallfailures   # docs/OPERATIONS.md: or Windows waits for a person after two power cuts""")
 
     def copy(self, version):
         self.do(rf"""if (-not (Test-Path C:\c-{version})) {{ curl.exe -sSfL -o C:\c.zip {ZIP.format(ref(version))}; Expand-Archive C:\c.zip C:\c-{version}; Move-Item C:\c-{version}\ChronoScope-* C:\c-{version}\repo }}""")

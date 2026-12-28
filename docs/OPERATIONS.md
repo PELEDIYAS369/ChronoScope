@@ -88,6 +88,9 @@ page, its token and the log are.
 
   Only stopping is not enough: a task that is not disabled starts again within a minute. Stopping ends the program at
   once, so `pilot status` then says late, not stopped. The store is built to survive that.
+- **After two power cuts in a row** Windows can stop at "It looks like Windows didn't load correctly" and wait for somebody to press a button, and nothing
+  runs until then. On a computer that nobody sits at, `bcdedit /set '{current}' bootstatuspolicy ignoreallfailures` in PowerShell as administrator makes it start
+  anyway (`displayallfailures` undoes it). Ask whoever looks after the computer first: Windows then no longer offers its repair by itself.
 - **Remove:** `deploy\windows\uninstall.ps1 -Name mysat` removes the tasks and keeps the data.
 
 ## Watch the watcher

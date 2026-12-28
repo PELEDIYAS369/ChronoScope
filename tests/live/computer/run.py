@@ -27,9 +27,10 @@ def say(*x):
     print(time.strftime("%H:%M:%S"), *x, flush=True)
 
 
-def result(ok, what):
-    say("PASS" if ok else "FAIL", what)
-    if not ok:
+def result(ok, what, known=False):
+    """``known``: a failure of the old version, which nobody can repair any more; said, but not counted."""
+    say("PASS" if ok else "OLD" if known else "FAIL", what)
+    if not ok and not known:
         failed.append(what)
 
 
@@ -223,7 +224,7 @@ def wait_healthy(c, seconds=300):
     return False
 
 
-def check(c, what, marks, before=None):
+def check(c, what, marks, before=None, known=False):
     """After ``what``: live mode runs by itself, and nothing is missing."""
     t = time.time()
     up = wait_healthy(c)
@@ -249,7 +250,7 @@ def check(c, what, marks, before=None):
         a, b = before[k], s[k]
         if isinstance(b, str) or (len(b) < len(a) if isinstance(a, list) else b < a):
             problems.append(f"{k}: {a} before, {b} after")
-    result(not problems, f"{what}: " + ("; ".join(problems) or f"runs by itself after {took:.0f} s, nothing missing"))
+    result(not problems, f"{what}: " + ("; ".join(problems) or f"runs by itself after {took:.0f} s, nothing missing"), known)
     say({k: v for k, v in s.items() if k not in ("marks", "reports")}, "marks", len(s["marks"]), "reports", len(s["reports"]))
     if not up or "error" in s:
         say("the backup is restored, so that the test can go on")
@@ -262,7 +263,7 @@ def check(c, what, marks, before=None):
     return s
 
 
-def cuts(c, n, name, marks, before):
+def cuts(c, n, name, marks, before, known=False):
     for i in range(n):
         c.spike()
         time.sleep(random.uniform(8, 20))
@@ -271,7 +272,7 @@ def cuts(c, n, name, marks, before):
         c.pc.cut_power()
         c.pc.power_on()
         c.wait_up()
-        before = check(c, f"power cut {i + 1} with {name}", marks, before)
+        before = check(c, f"power cut {i + 1} with {name}", marks, before, known)
     return before
 
 
@@ -316,7 +317,7 @@ def main():
         c.restart()
         c.wait_up()
         s = check(c, f"restart of the computer with {a.old}", marks, s)
-        s = cuts(c, a.cuts, a.old, marks, s)
+        s = cuts(c, a.cuts, a.old, marks, s, known=True)
         c.backup()
         old = s.get("version")
         lost_before.extend(r for r in s["empty_reports"] if not any(m.replace("-", "").replace(":", "").replace(" ", "T") in r for m in marks))
