@@ -6,8 +6,8 @@ bring it back after a failure, upgrade it. First get a mapping file that passes 
 
 > **Tested:** every change runs the three setups below on fresh machines (Linux for the first two, Windows Server for
 > the third): start, restart after the process is killed, back up while it runs, lose the store, restore, go on. That
-> uses invented data, not a team's own servers. A restart of the whole computer is not part of the test. There is no
-> ready setup for macOS; the commands themselves are tested there.
+> uses invented data, not a team's own servers. Before a release, whole virtual computers are also restarted, lose their power, are updated and go
+> back to the old version (DEC-072). There is no ready setup for macOS; the commands themselves are tested there.
 
 One satellite = one mapping file, one store, one `pilot watch`. ChronoScope only reads from your ground system, so
 stopping it never affects operations. Its alerts are not validated: keep your own alarms.
@@ -90,7 +90,8 @@ page, its token and the log are.
   once, so `pilot status` then says late, not stopped. The store is built to survive that.
 - **After two power cuts in a row** Windows can stop at "It looks like Windows didn't load correctly" and wait for somebody to press a button, and nothing
   runs until then. On a computer that nobody sits at, `bcdedit /set '{current}' bootstatuspolicy ignoreallfailures` in PowerShell as administrator makes it start
-  anyway (`displayallfailures` undoes it). Ask whoever looks after the computer first: Windows then no longer offers its repair by itself.
+  anyway; `bcdedit /deletevalue '{current}' bootstatuspolicy` undoes it. Ask whoever looks after the computer first: Windows then no longer offers its repair by itself, and
+  security software may report the command, since malware uses it too.
 - **Remove:** `deploy\windows\uninstall.ps1 -Name mysat` removes the tasks and keeps the data.
 
 ## Watch the watcher

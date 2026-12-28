@@ -6,6 +6,39 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-072: Restarts, power cuts and updates
+
+**Date:** 2026-12-28
+**Status:** Accepted with the merge of its pull request
+
+**Context:** a computer that runs live mode for a month is restarted, loses its power and gets a newer version. Only the end of the process had been tested (DEC-054). `tests/live/computer/run.py` sets up version 0.5.1 by the guide on whole virtual computers (Linux service, Docker, Windows Server 2022), with telemetry
+every second, and restarts them, cuts their power, updates and goes back. Nothing is done by hand after a restart. `tests/live/deploy/power_cut.py` cuts the power of a file system alone, many times in minutes.
+
+**Found:** 0.5.1 came back by itself on all three. But nothing that it wrote was forced onto the disk, so the last seconds before a power cut were still in the computer's memory. Marked times and answers were lost, and reports were left empty for good, since a file that was there counted as written.
+Samples were never lost in these tests, because the source still had them and the file systems happened to write the store's files in a good order; nothing in ChronoScope made sure of it.
+
+**Decision:**
+- *On the disk before it counts:* a mark, an answer, a report or a message is written through to the disk. New sample files are on the disk before the list that names them, and that one before anything it replaced is deleted.
+- *An empty report* is written again. If its mark was lost too, the log names the time, so that it can be marked again.
+- *A damaged store* says which file it is and to restore the newest backup, instead of failing without a reason.
+- *Updates take one command*, which makes a backup first: `deploy/systemd/update.sh` on Linux, `install.ps1` on Windows, which now also keeps the interval, port and backup settings given before. pip keeps a program that has the same number, so both force it.
+
+**Checked:** the marks were made up to 25 seconds before the cut, the worst moment.
+
+| | 0.5.1 | this change |
+|---|---|---|
+| Whole computers, Linux and Docker: cuts that lost a mark | 8 of 20 | 0 of 20 |
+| File system alone (ext4, xfs), files as the source: cuts that lost marks | 34 of 34 | 0 of 34 |
+| File system alone (ext4), Kafka as the source: cuts that lost marks | 10 of 10 | 0 of 10 |
+| Samples missing after any of these cuts | 0 | 0 |
+
+Update from 0.5.1 and going back, with the same data and with the backup: nothing missing. A live round takes as long as before (1,000 channels: 5.7 s against 5.5 s to store).
+
+**Not shown:** a disk that loses its own cache or lies about writing, a real power plug, macOS, databases and MQTT as the source (Kafka was tried on the file system alone). The alerts of the round that a power cut ends can be missed: its samples may be stored before they are checked.
+Windows itself stopped at its recovery screen after two power cuts in a row and waited for a person; the guide says how to change that.
+
+---
+
 ## DEC-071: Live mode with bad data
 
 **Date:** 2026-12-28
