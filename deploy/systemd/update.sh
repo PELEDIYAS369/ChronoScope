@@ -12,10 +12,10 @@ app=/opt/chronoscope/bin stores=/var/lib/chronoscope backups=/var/backups/chrono
 mapfile -t units < <(systemctl list-units --all --plain --no-legend 'chronoscope-watch@*' 'chronoscope-listen@*' | awk '$3 == "active" || $3 == "activating" {print $1}')
 
 echo "1. Backup"
-for meta in $stores/*/meta.json; do
-  [ -e "$meta" ] || continue
-  case $meta in *.broken*) continue ;; esac
-  runuser -u chronoscope -- $app/chronoscope pilot backup --store "$(dirname "$meta")" --out $backups
+for yaml in /etc/chronoscope/*.yaml; do   # not every folder: a store that was moved away after damage has no mapping file
+  store=$stores/$(basename "$yaml" .yaml)
+  [ -e "$store/meta.json" ] || continue
+  runuser -u chronoscope -- $app/chronoscope pilot backup --store "$store" --out $backups
 done
 
 echo "2. Install"

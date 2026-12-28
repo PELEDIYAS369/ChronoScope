@@ -63,8 +63,9 @@ if (-not $BackupDir) { $BackupDir = "$Root\backups" }
 # -- a backup of every store, while live mode still runs. If it fails, nothing is changed.
 $exe = "$Root\app\Scripts\chronoscope.exe"
 if (Test-Path $exe) {
-    foreach ($meta in Get-Item "$Root\stores\*\meta.json" -ErrorAction SilentlyContinue | Where-Object { $_.Directory.Name -notlike '*.broken*' }) {
-        Invoke-Checked $exe pilot backup --store $meta.DirectoryName --out $BackupDir
+    foreach ($y in Get-Item "$Root\config\*.yaml") {   # not every folder: a store that was moved away after damage has no mapping file
+        $store = "$Root\stores\$($y.BaseName)"
+        if (Test-Path "$store\meta.json") { Invoke-Checked $exe pilot backup --store $store --out $BackupDir }
     }
 }
 
