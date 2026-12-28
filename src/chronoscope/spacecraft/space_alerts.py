@@ -76,6 +76,7 @@ KEPLER = [("loss of fine point", 55099.91, 55100.04), ("loss of fine point", 551
           ("safe mode", 55634.0, 55635.0), ("safe mode", _cadence(47035), _cadence(47148)), ("solar storm", 56103.0, 56103.7), ("wheel 2", 56121.975, 56128.9),
           ("loss of fine point, safe mode", _cadence(63887), _cadence(64083)), ("wheel 4 friction", _cadence(67920), _cadence(68100)),
           ("safe mode", _cadence(72071), _cadence(72325)), ("safe mode", _cadence(72532), _cadence(72532) + 2)]
+NOTED = 4290.774  # TJD: end of Sector 107, the last with notes; what TESS sent later cannot be judged
 # Work the teams had planned: a message then is neither right nor wrong. Downlinks and momentum dumps are everyday work and do count as wrong.
 PLANNED = {"tess": [(1791.1115, 1791.3699), (2266.1091, 2266.3700), (3124.2241, 3126.4269), (3181.0, 3184.0), (3559.4214, 3562.0339), (3595.4269, 3597.2991), (4099.34, 4100.4656)],
            "k2": [], "kepler": [(_cadence(66968), _cadence(67522))]}
@@ -315,6 +316,8 @@ def compare(told: np.ndarray, found: list[tuple[str, float, float]], planned: li
 
 def place(root: Path, where: str) -> tuple[pd.DataFrame, int, list[tuple[str, float, float]], list[tuple[float, float]], np.ndarray]:
     v, plain = read(root, where)
+    if where == "tess":
+        v = v.loc[:pd.Timestamp(float(_seconds(NOTED, where)), unit="s")]
     t = (v.index - pd.Timestamp(0)).total_seconds().to_numpy(float)
     listed = {"tess": TESS, "k2": K2, "kepler": KEPLER}[where]
     found = [(n, float(_seconds(a, where)), float(_seconds(b, where))) for n, a, b in listed]

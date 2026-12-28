@@ -28,8 +28,8 @@ Format: most recent experiments at the top. Number them sequentially
 
 ESA Mission 1, used many times before, is the second practice set.
 
-**Troubles:** what the mission teams wrote in their data release notes, for example a safe mode, a star tracker upset, a failed detector module or lost fine pointing, with the time they gave. All notes (121 of TESS, 65 of Kepler and K2) were searched by keyword and the lists written into the code before any telemetry of the test was looked at: 27 for TESS and 9 for K2.
-Left out, with the reason in the code: two full recorders after missed downlinks (nothing was wrong on board), one safe mode whose telemetry was given up, and everything in the first 67 days, which are the history. Planned work (engineering tests, shutdowns for an eclipse) is neither right nor wrong. Downlinks and momentum dumps are everyday work: a message then is wrong.
+**Troubles:** what the mission teams wrote in their data release notes, for example a safe mode, a star tracker upset, a failed detector module or lost fine pointing, with the time they gave. The test ends with the last note of TESS, on 7 September 2026. All notes (121 of TESS, 65 of Kepler and K2) were searched by keyword and the lists written into the code before any telemetry of the test was looked at: 27 for TESS and 9 for K2.
+With readings at that time, 26 and 9 are left. Left out, with the reason in the code: two full recorders after missed downlinks (nothing was wrong on board), one safe mode whose telemetry was given up, and everything in the first 67 days, which are the history. Planned work (engineering tests, shutdowns for an eclipse) is neither right nor wrong. Downlinks and momentum dumps are everyday work: a message then is wrong.
 
 **Why troubles are missed and messages are wrong (practice):**
 - Many wrong messages repeat one state: a heater that switches for weeks, a sensor that stays at a new level. On Kepler, at a level of 5, 36 of 84 wrong messages came from a channel that had already caused one in the two weeks before, and 14 others followed a gap in the data.
