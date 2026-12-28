@@ -3,7 +3,7 @@
 Read this first in every session. Update it at the end. The detailed record is in
 [DECISIONS.md](DECISIONS.md) and [EXPERIMENTS.md](EXPERIMENTS.md).
 
-**Last updated:** 2026-12-27
+**Last updated:** 2026-12-28
 
 ## Where we are
 
@@ -75,6 +75,7 @@ Read this first in every session. Update it at the end. The detailed record is i
 - **A frozen sensor (EXP-043), automatic alert failed:** on ESA Mission 2, 4 of 13 incidents matched an ESA label on the same channel, and half were needed. Not in live mode. A team can set
   the longest time a channel may keep one value (`channels.unchanged`, DEC-047), and `pilot rehearse` names limits that would have stayed quiet.
 - **Version 0.2.0, the first numbered one:** [published](https://github.com/PELEDIYAS369/ChronoScope/releases/tag/v0.2.0) on 2026-12-23, meant for trials. What it does and does not do is in [CHANGELOG.md](../CHANGELOG.md).
+- **Version 0.5.1** (2026-12-28, [changes](../CHANGELOG.md)): repairs only, after a practice trial (DEC-069).
 - **Version 0.5.0** (2026-12-27, [changes](../CHANGELOG.md)): the note on how far to trust an answer (DEC-066, its numbers counted again) and the weak hints in short events (DEC-068). Updating a 0.4.0 store with work still open was tried, nothing was lost.
 - **Version 0.4.0** (2026-12-26, [changes](../CHANGELOG.md)): the four changes to the order of the channels (DEC-060, DEC-061, DEC-063, DEC-064). Updating a running 0.3.0 was tried: the store, tokens, open marks, waiting messages and sealed answers keep working.
 - **Version 0.3.0** (2026-12-24, [releases](https://github.com/PELEDIYAS369/ChronoScope/releases)): the new order for short events, the one-command first try and the repairs from a security check of the code by the developer (DEC-059). No review from outside yet.

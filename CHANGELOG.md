@@ -6,11 +6,20 @@ the failures, is in [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md).
 Before 1.0, a new middle number (0.2 to 0.3) may change commands, settings or the store; the entry says so under
 "Before you update". A new last number (0.2.0 to 0.2.1) only repairs.
 
-## Not released yet
+## 0.5.1 (2026-12-28)
 
-- **Repaired: one huge number could spoil a whole ranking.** If a channel holds packed bits that read as a number above about 1e38, all channels could get the same score. If you have such a channel, make old reports again.
-- **`pilot start` copes with more kinds of files:** a clock that only counts (`--epoch`), files in one folder that write the time differently, row numbers without a column name. Files that do not belong together are named before the import.
-- The first-try guide has one step less.
+Repairs after a practice trial with untidy real data, on an empty computer with only the first-try guide. Update if you have 0.5.0 or older.
+
+- **Repaired: one huge number could spoil a whole ranking.** If a channel holds packed bits that read as a number above about 1e38, all channels could get the same score. This happened on real satellite data. Channels without such numbers are ranked as before.
+- **`pilot start` copes with more kinds of files:** a clock that only counts (`--epoch`), files in one folder that write the time differently, row numbers without a column name. Files that do not belong together are named before the import, and an import that fails leaves nothing behind.
+- **Smaller things:** a log file of `pilot watch` gets every line at once, a large import says that it takes minutes, and the first-try guide has one step less.
+
+**What it does not change:** how often the right channel is found. On seven known faults of a real satellite's ground test an affected channel was among the first three for 3, with 0.5.0 for 4, with a very simple method for 3: too few to tell.
+
+**Before you update**
+
+- Back up first (`pilot backup`). Stores, mapping files and sealed answers from 0.5.0 keep working.
+- If you have a channel with such huge numbers, make its satellite's old reports again.
 
 ## 0.5.0 (2026-12-27)
 
