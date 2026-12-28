@@ -290,3 +290,17 @@ def test_a_damaged_store_says_so_and_what_to_do(sat, capsys):
         chunk.write_bytes(left)
         with pytest.raises(PilotError, match="damaged.*pilot restore"):
             st.frame(st.channels[0])
+
+
+def test_a_report_that_a_power_cut_left_empty_is_written_again(sat):
+    s, cfg = sat / "s", load_config(sat / "sat.yaml")
+    st = Store(s, create=True)
+    w.cycle(cfg, st, s / "reports", log=lambda *_: None)
+    w.mark(st, AT)
+    w.cycle(cfg, st, s / "reports", log=lambda *_: None)
+    page, = (s / "reports").glob("anomaly_*.html")
+    good = page.read_bytes()
+    for left in (b"", b"\0" * len(good)):
+        page.write_bytes(left)
+        w.cycle(cfg, st, s / "reports", log=lambda *_: None)
+        assert page.read_bytes().rstrip().endswith(b"</html>")

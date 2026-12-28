@@ -65,7 +65,7 @@ class Linux:
 
     def do(self, text, check=True, timeout=900):
         r = subprocess.run(["ssh", "-q", "-i", self.key, "-p", "2222", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o",
-                            "ConnectTimeout=5", "-o", "ServerAliveInterval=5", "ubuntu@127.0.0.1", "bash -s"], input="set -e\n" + text, capture_output=True, text=True, timeout=timeout)
+                            "ConnectTimeout=5", "-o", "ServerAliveInterval=5", "ubuntu@127.0.0.1", "bash -s"], input="set -e\n{\n" + text + "\nexit\n}\n", capture_output=True, text=True, timeout=timeout)
         if check and r.returncode:
             raise RuntimeError(f"{text[:200]}\n{r.stdout[-1500:]}\n{r.stderr[-1500:]}")
         return r.stdout
@@ -111,10 +111,11 @@ sudo systemctl enable -q --now chronoscope-watch@mysat chronoscope-listen@mysat 
 
     def update(self, version):
         repo = self.copy(version)
-        script = self.do(f"ls {repo}/deploy/systemd/update.sh", check=False).strip()
-        if script:
-            say(self.do(f"sudo bash {script} 2>&1").strip())
-            return
+        for copy in (repo, getattr(self, "newest", "")):  # going back: with the new copy's script, as the guide says
+            if copy and self.do(f"ls {copy}/deploy/systemd/update.sh", check=False).strip():
+                self.newest = copy
+                say(self.do(f"sudo {copy}/deploy/systemd/update.sh {repo} 2>&1").strip())
+                return
         self.do(f"""cd {repo}
 sudo /opt/chronoscope/bin/pip install -q "chronoscope[postgres,kafka,mqtt] @ {ZIP.format(ref(version))}"
 sudo cp deploy/systemd/chronoscope-* /etc/systemd/system/
@@ -263,7 +264,7 @@ def cuts(c, n, name, marks, before):
     for i in range(n):
         c.spike()
         time.sleep(random.uniform(8, 20))
-        marks.append(mark(c, 60 + 7 * len(marks)))
+        marks.append(mark(c))
         time.sleep(random.uniform(1, 25))
         c.pc.cut_power()
         c.pc.power_on()
@@ -272,7 +273,12 @@ def cuts(c, n, name, marks, before):
     return before
 
 
-def mark(c, minutes):
+made = []
+
+
+def mark(c):
+    made.append(1)
+    minutes = 60 + 7 * len(made)
     t = time.gmtime(time.time() - 60 * minutes)
     c.pilot(f"mark --store {c.store} --time {time.strftime('%Y-%m-%dT%H:%M:%SZ', t)}")
     return time.strftime("%Y-%m-%d %H:%M:%S", t)
@@ -283,7 +289,7 @@ def main():
     p.add_argument("system", choices=["linux", "docker", "windows"])
     p.add_argument("--old", default="v0.5.1")
     p.add_argument("--new", required=True)
-    p.add_argument("--cuts", type=int, default=4)
+    p.add_argument("--cuts", type=int, default=5)
     p.add_argument("--work", type=Path, default=Path("/mnt/computer"))
     a = p.parse_args()
     a.work.mkdir(parents=True, exist_ok=True)
@@ -300,7 +306,7 @@ def main():
         c.install(a.old)
         result(wait_healthy(c), f"{a.old} installed by the guide")
         c.pilot(f"people --store {c.store} --add Asha")
-        marks.append(mark(c, 60))
+        marks.append(mark(c))
         c.spike()
         time.sleep(25)
         s = check(c, "before anything happens", marks)
@@ -310,16 +316,17 @@ def main():
         s = check(c, f"restart of the computer with {a.old}", marks, s)
         s = cuts(c, a.cuts, a.old, marks, s)
         c.backup()
+        old = s.get("version")
         c.update(a.new)
         s = check(c, f"update to {a.new[:12]}", marks, s)
-        result("0.5.1," not in s.get("version", "") or a.old != "v0.5.1" or True, f"version after the update: {s.get('version')}")
+        result(s.get("version") != old, f"the new version runs: {s.get('version')}")
         c.restart()
         c.wait_up()
         s = check(c, "restart of the computer with the new version", marks, s)
         s = cuts(c, a.cuts, "the new version", marks, s)
         c.update(a.old)
         s = check(c, f"back to {a.old} with the same data", marks, s)
-        say("version after going back:", s.get("version"))
+        result(s.get("version") == old, f"the old version runs: {s.get('version')}")
         kept = len(s["marks"])
         c.restore()
         result(wait_healthy(c), f"back to {a.old} with the backup from before the update")

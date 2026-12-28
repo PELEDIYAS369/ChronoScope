@@ -341,7 +341,7 @@ def cycle(cfg: PilotConfig, store: Store, out: Path, *, baseline_days: float = 3
     for start, end in anomalies:
         key = str(start)
         page = out / f"anomaly_{start:%Y%m%dT%H%M%S}.html"
-        if page.exists():
+        if _whole(page):
             # Data that arrive late (a second file, a stored-telemetry downlink) can still land
             # inside the examined window after the report was written: then write it again.
             if not got["new"] or key not in written:
@@ -405,7 +405,7 @@ def _early(cfg: PilotConfig, store: Store, out: Path, start: pd.Timestamp, end: 
     The first answer to a marked time while its full report still waits for data (EXP-046): from the data up to 2, 5 or
     10 minutes after the start, the first of them at which a channel stands out. ``tried``: how many were looked at.
     """
-    if (out / f"anomaly_{start:%Y%m%dT%H%M%S}_early.html").exists():
+    if _whole(out / f"anomaly_{start:%Y%m%dT%H%M%S}_early.html"):
         return
     for n, step in enumerate(EARLY):
         if n < tried.get(str(start), 0):
@@ -429,6 +429,16 @@ def _early(cfg: PilotConfig, store: Store, out: Path, start: pd.Timestamp, end: 
         log(f"early report written, the full one follows: {page}")
         _answered(cfg, store, res, page, "early", log)
         return
+
+
+def _whole(page: Path) -> bool:
+    """The report is there and complete. A power cut could leave an empty one before version 0.5.2; it is then written again."""
+    try:
+        with open(page, "rb") as fh:
+            fh.seek(max(page.stat().st_size - 20, 0))
+            return fh.read().rstrip().endswith(b"</html>")
+    except FileNotFoundError:
+        return False
 
 
 def _answered(cfg: PilotConfig, store: Store, res, page: Path, why: str, log=print, send: bool = True) -> None:
