@@ -15,7 +15,7 @@ Format: most recent decisions at the top.
 every second, and restarts them, cuts their power, updates and goes back. Nothing is done by hand after a restart. `tests/live/deploy/power_cut.py` cuts the power of a file system alone, many times in minutes.
 
 **Found:** 0.5.1 came back by itself on all three. But nothing that it wrote was forced onto the disk, so the last seconds before a power cut were still in the computer's memory. Marked times and answers were lost, and reports were left empty for good, since a file that was there counted as written.
-Samples were never lost in these tests, because the source still had them and the file systems happened to write the store's files in a good order; nothing in ChronoScope made sure of it.
+On Windows, one cut also damaged the file that lists the samples, and live mode did not run until a backup was restored. In all other cuts the samples were complete, because the source still had them and the file systems happened to write the store's files in a good order; nothing in ChronoScope made sure of it.
 
 **Decision:**
 - *On the disk before it counts:* a mark, an answer, a report or a message is written through to the disk. New sample files are on the disk before the list that names them, and that one before anything it replaced is deleted.
@@ -28,14 +28,16 @@ Samples were never lost in these tests, because the source still had them and th
 | | before | this change |
 |---|---|---|
 | Whole computers, Linux and Docker: cuts that lost a mark | 8 of 20 | 0 of 20 |
+| Whole computer, Windows: cuts that lost a mark | 9 of 12 | 0 of 18 |
+| Whole computers: cuts that damaged the store | 1 of 32 | 0 of 38 |
 | File system alone (ext4, xfs), files as the source: cuts that lost marks | 34 of 34 | 0 of 34 |
 | File system alone (ext4), Kafka as the source: cuts that lost marks | 10 of 10 | 0 of 10 |
-| Samples missing after any of these cuts | 0 | 0 |
+| Samples missing after a cut that left the store readable | 0 | 0 |
 
 Update from 0.5.1 and going back, with the same data and with the backup: nothing missing. A live round takes as long as before (1,000 channels: 5.7 s against 5.5 s to store).
 
 **Not shown:** a disk that loses its own cache or lies about writing, a real power plug, macOS, databases and MQTT as the source (Kafka was tried on the file system alone). The alerts of the round that a power cut ends can be missed: its samples may be stored before they are checked.
-Windows itself stopped at its recovery screen after two power cuts in a row and waited for a person; the guide says how to change that.
+Windows itself stopped at its recovery screen after two power cuts in a row and waited for a person; the guide says how to change that. One virtual Windows no longer started at all after its second cut with this change ("A disk read error occurred"), before ChronoScope could run. The likely cause is the test, which ended the virtual machine in the middle of writing its own disk image. It now halts the machine first, and that did not happen again in 20 cuts.
 
 ---
 
