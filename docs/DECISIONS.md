@@ -23,9 +23,9 @@ Samples were never lost in these tests, because the source still had them and th
 - *A damaged store* says which file it is and to restore the newest backup, instead of failing without a reason.
 - *Updates take one command*, which makes a backup first: `deploy/systemd/update.sh` on Linux, `install.ps1` on Windows, which now also keeps the interval, port and backup settings given before. pip keeps a program that has the same number, so both force it.
 
-**Checked:** the marks were made up to 25 seconds before the cut, the worst moment.
+**Checked:** the marks were made up to 25 seconds before the cut, the worst moment. "Before" is 0.5.1, and for some of the file system cuts the code just before this change, which writes in the same way.
 
-| | 0.5.1 | this change |
+| | before | this change |
 |---|---|---|
 | Whole computers, Linux and Docker: cuts that lost a mark | 8 of 20 | 0 of 20 |
 | File system alone (ext4, xfs), files as the source: cuts that lost marks | 34 of 34 | 0 of 34 |
