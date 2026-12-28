@@ -6,16 +6,18 @@ the failures, is in [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md).
 Before 1.0, a new middle number (0.2 to 0.3) may change commands, settings or the store; the entry says so under
 "Before you update". A new last number (0.2.0 to 0.2.1) only repairs.
 
-## Not released yet
+## 0.5.2 (2026-12-28)
 
-Loading real satellite files at the first try. The first command that a team would type failed for 7 of 9 files and folders of five real satellites as their teams published them; now none fails.
+Real satellite files load at the first try, and live mode copes with bad data. Update if you run live mode: one sample dated in the future could hide that your data had stopped.
+
+**Loading.** The first command that a team would type failed for 7 of 9 files and folders of five real satellites as their teams published them; now none fails.
 
 - **`pilot start` reads more by itself:** Excel workbooks, folders inside folders, folders with files of several kinds (it names the files it leaves out), and times with the clock before the date. For a machine's own clock it asks two questions instead of stopping.
 - **Repaired: one wrong date could spoil a ranking.** A single line dated 1970 or 2000, from a clock that was not set yet, made every channel look unusual and hid that the history is too short. A few samples dated more than a year away from all others are not used, and `pilot check` counts them.
 - **It refuses what would mix silently:** files of two machines with the same columns and times, and workbooks in which Excel turned only some of the times into dates.
 - **Less memory:** CSV files are read in parts. A 1.2 GB file with two past problems needs 3.3 GB instead of 8.2 GB, a 0.6 GB import 0.6 GB instead of 3.6 GB. It is not faster.
 
-Live mode is harder to break. It was given 36 kinds of bad data and live problems, each in three ways. Before, everything that had to be told was told in 56 of 102 runs, now in all of them.
+**Live mode.** It was given 36 kinds of bad data and live problems, each in three ways. Before, everything that had to be told was told in 56 of 102 runs, now in all of them. It also ran for five hours without a stop, with and without bad lines: no good sample was lost, and memory levelled off.
 
 - **Repaired: silence could be hidden.** One sample dated in the future made the data look fresh for years, so `pilot status --max-data-age` stayed OK after the data had stopped. It now also goes by when samples came in. Reports no longer come before their data because of such a sample.
 - **Repaired: bad numbers and dates could switch alerts off.** One 1e30 or -9999 widened a channel's past range so far that no later fault was outside it. A line dated 1970 kept the live samples of the same round from being checked.
@@ -27,7 +29,11 @@ The live alerts themselves are still not validated: these repairs make sure that
 
 **What it does not change:** which channels are named. Rankings of data without wrong dates are the same as in 0.5.1, unless a channel holds a single number above 1e15 before the event; that number is now left out.
 
-**One new package:** python-calamine (MIT) reads the workbooks.
+**Before you update**
+
+- Back up first (`pilot backup`). Stores, mapping files and sealed answers from 0.5.1 keep working.
+- One new package comes along: python-calamine (MIT), which reads the workbooks. A computer without internet needs it too.
+- If your live mode has `send: [problems]`, expect a few new messages, about channels that went silent and wrong dates.
 
 ## 0.5.1 (2026-12-28)
 
