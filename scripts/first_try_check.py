@@ -27,11 +27,18 @@ FAULTS = [(2016048, 2016361), (2126671, 2187012), (2263495, 2288321), (2337571, 
 
 def fetch(url: str, to: Path) -> Path:
     to.parent.mkdir(parents=True, exist_ok=True)
-    with requests.get(url, stream=True, timeout=120) as r, open(to, "wb") as f:
-        r.raise_for_status()
-        for block in r.iter_content(1 << 20):
-            f.write(block)
-    return to
+    for wait in (10, 30, 60, None):  # a server that is busy for a moment says nothing about reading the files
+        try:
+            with requests.get(url, stream=True, timeout=120) as r, open(to, "wb") as f:
+                r.raise_for_status()
+                for block in r.iter_content(1 << 20):
+                    f.write(block)
+            return to
+        except requests.RequestException as e:
+            if wait is None:
+                raise
+            print(f"{e}; trying again in {wait} s", flush=True)
+            time.sleep(wait)
 
 
 def check(work: Path) -> list[str]:
