@@ -235,3 +235,58 @@ def test_ingest_stops_while_a_watch_writes_the_store(sat, capsys):
         assert main(args) == 1
     assert "is writing" in capsys.readouterr().err
     assert main(args) == 0
+
+
+def test_a_power_cut_finds_what_was_written_on_the_disk(tmp_path, monkeypatch):
+    """New chunks reach the disk before the meta.json that lists them, and that one before what it replaced is deleted."""
+    st = Store(tmp_path / "s", create=True)
+    t = pd.date_range("2026-01-01", periods=4, freq="1min")
+    st.append({"a": pd.Series([1.0, 2.0], index=t[:2]), "b": pd.Series([1.0, 2.0], index=t[:2])})
+    st.append({"a": pd.Series([3.0], index=t[2:3])})
+    did, fsync, replace, unlink = [], os.fsync, os.replace, Path.unlink
+    names = {}  # inode -> name
+
+    def sync(fd):
+        did.append(("disk", os.fstat(fd).st_ino))
+        fsync(fd)
+
+    def rename(a, b):
+        names[os.stat(a).st_ino] = Path(b).relative_to(st.root).as_posix()
+        did.append(("name", Path(b).relative_to(st.root).as_posix()))
+        replace(a, b)
+
+    def delete(self, **kw):
+        did.append(("gone", self.relative_to(st.root).as_posix()))
+        unlink(self, **kw)
+
+    monkeypatch.setattr(os, "fsync", sync)
+    monkeypatch.setattr(os, "replace", rename)
+    monkeypatch.setattr(Path, "unlink", delete)
+    st.append({"a": pd.Series([4.0], index=t[3:]), "b": pd.Series([4.0], index=t[3:])})
+    steps = [(k, names.get(v, "a folder") if k == "disk" else v) for k, v in did]
+    listed = steps.index(("name", "meta.json"))
+    for name in ("a", "b"):
+        assert ("disk", st.meta["chunks"][name][-1]["file"]) in steps[:listed]
+    assert ("disk", "meta.json") in steps[:listed]
+    gone = [i for i, (k, _) in enumerate(steps) if k == "gone"]
+    assert gone and min(gone) > listed
+    did.clear()
+    w.mark(st, "2026-01-01T00:00:00Z")
+    assert [k for k, _ in did] == ["disk"]
+
+
+def test_a_damaged_store_says_so_and_what_to_do(sat, capsys):
+    s = sat / "s"
+    assert main(["pilot", "ingest", "--store", str(s), "--config", str(sat / "sat.yaml")]) == 0
+    good = (s / "meta.json").read_bytes()
+    (s / "meta.json").write_bytes(b"\0" * len(good))  # what a power cut can leave on some disks
+    assert main(["pilot", "check", "--store", str(s)]) == 1
+    said = capsys.readouterr().err
+    assert "meta.json is damaged" in said and "pilot restore" in said
+    (s / "meta.json").write_bytes(good)
+    st = Store(s)
+    chunk = s / st.meta["chunks"][st.channels[0]][0]["file"]
+    for left in (b"", b"\0" * 5000):
+        chunk.write_bytes(left)
+        with pytest.raises(PilotError, match="damaged.*pilot restore"):
+            st.frame(st.channels[0])

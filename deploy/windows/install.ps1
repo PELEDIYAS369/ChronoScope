@@ -6,7 +6,8 @@
   Installs ChronoScope into C:\ProgramData\ChronoScope and makes three scheduled tasks under \ChronoScope\:
   NAME-watch (live mode) and NAME-listen (web page), started with Windows and looked at every minute, so that one
   that ended starts again; and NAME-backup, every night. They run as LOCAL SERVICE, an account with few rights.
-  Only administrators can open the folder. Run it again to update: settings, data and secrets are kept.
+  Only administrators can open the folder. Run the new version's copy again to update, or the old one's to go back: it makes a
+  backup first, and settings, data and secrets are kept.
 
 .EXAMPLE
   .\install.ps1 -Name mysat -Config C:\work\mysat.yaml
@@ -47,7 +48,25 @@ if ($base -like "$env:SystemDrive\Users\*") {
 $yaml = "$Root\config\$Name.yaml"
 if ($Config) { $Config = (Resolve-Path $Config).Path }
 elseif (-not (Test-Path $yaml)) { throw "Give the mapping file with -Config the first time" }
+
+# -- an update keeps the settings that were given before, unless they are given again
+$had = @{}
+foreach ($t in Get-ScheduledTask -TaskPath $folder -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -in "$Name-watch", "$Name-listen", "$Name-backup" }) {
+    foreach ($m in [regex]::Matches($t.Actions[0].Arguments, '-(Interval|Port|Keep) (\d+)|-(BackupDir) "([^"]+)"')) {
+        if ($m.Groups[1].Success) { $had[$m.Groups[1].Value] = $m.Groups[2].Value } else { $had['BackupDir'] = $m.Groups[4].Value }
+    }
+    if ($t.TaskName -eq "$Name-backup") { $had['BackupAt'] = ([datetime] $t.Triggers[0].StartBoundary).ToString('HH:mm') }
+}
+foreach ($k in $had.Keys) { if (-not $PSBoundParameters.ContainsKey($k)) { Set-Variable $k $had[$k] } }
 if (-not $BackupDir) { $BackupDir = "$Root\backups" }
+
+# -- a backup of every store, while live mode still runs. If it fails, nothing is changed.
+$exe = "$Root\app\Scripts\chronoscope.exe"
+if (Test-Path $exe) {
+    foreach ($meta in Get-Item "$Root\stores\*\meta.json" -ErrorAction SilentlyContinue | Where-Object { $_.Directory.Name -notlike '*.broken*' }) {
+        Invoke-Checked $exe pilot backup --store $meta.DirectoryName --out $BackupDir
+    }
+}
 
 # -- stop what runs, so that its files can be replaced. Every satellite: they share the program.
 $running = @(Get-ScheduledTask -TaskPath $folder -ErrorAction SilentlyContinue | Where-Object State -ne 'Disabled')
@@ -107,7 +126,6 @@ finally {  # also after a failed update: the other satellites go on
 foreach ($job in 'watch', 'listen') { Start-ScheduledTask -TaskPath $folder -TaskName "$Name-$job" }
 
 # -- say how it went
-$exe = "$Root\app\Scripts\chronoscope.exe"
 Write-Host "Waiting for the first round (up to 2 minutes)..."
 $ErrorActionPreference = 'Continue'   # under Stop, Windows PowerShell ends here at the first "no store yet"
 for ($i = 0; $i -lt 24; $i++) {
