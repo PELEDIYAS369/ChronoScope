@@ -21,7 +21,7 @@ Format: most recent decisions at the top.
 - *Files of two machines* with the same columns and times are refused, and so are workbooks where Excel turned only some times into dates.
 - *CSV files are read in parts of 32 MB.* The stored samples are the same.
 
-**Checked:** 3 of 3 rankings on Mars Express power data and both problems of a 1.2 GB compressor file are identical to 0.5.1. So are the seven of EIRSAT-1 and all 31 anomalies of ESA Mission 2 (29 right, as before). The first commands run on Windows, macOS and Linux with real files (`scripts/first_try_check.py`).
+**Checked:** 3 of 3 rankings on Mars Express power data and both problems of a 1.2 GB compressor file are identical to 0.5.1. So are the seven of EIRSAT-1 and all 149 anomalies of ESA Missions 1 and 2 (143 right, as before). A workflow runs the first commands on real files under Windows, macOS and Linux (`scripts/first_try_check.py`).
 
 **Not shown:** a better hit rate, or how a person who does not know the program gets on.
 

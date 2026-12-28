@@ -243,3 +243,14 @@ def test_a_file_of_mostly_unreadable_times_is_refused_also_in_blocks(tmp_path, m
     _add(tmp_path / "t.csv", "time,a,b\n" + _lines(0, 10) + "x,1,2\n" * 200, "w")
     with pytest.raises(PilotError, match="most times are unreadable"):
         list(csv_parts(tmp_path / "t.csv", _cfg(tmp_path), None))
+
+
+def test_a_long_stretch_of_broken_lines_does_not_stop_a_file(tmp_path, monkeypatch):
+    from src.chronoscope.pilot import files
+
+    cfg, f = _cfg(tmp_path), tmp_path / "t.csv"
+    _add(f, "time,a,b\n" + _lines(0, 60) + "x,1,2\n" * 100 + _lines(60, 60), "w")
+    whole, bad, *_ = read_csv_new(f, cfg, None)
+    monkeypatch.setattr(files, "PART", 200)
+    got, bad2, *_ = read_csv_new(f, cfg, None)
+    assert bad == bad2 == 100 and len(whole["a"]) == len(got["a"]) == 120

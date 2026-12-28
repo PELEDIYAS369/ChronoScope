@@ -199,12 +199,13 @@ def decimal_points(values: pd.Series) -> pd.Series:
 
 
 def read_file(path: str | Path, cfg: PilotConfig, data: bytes | None = None,
-              part: bool = False) -> tuple[dict[str, pd.Series], int]:
+              part: str = "") -> tuple[dict[str, pd.Series], int]:
     """
     All wanted channels of one file, and the number of rows dropped for an unreadable time.
 
     ``data``: the CSV file's bytes, when they were read already (``path`` then only names the file).
-    ``part``: these are some lines of a longer file, so whether most of its times can be read is not said here.
+    ``part``: these are some lines of a longer file, so whether most of its times can be read is not said here. In the "first"
+    ones at least one must be readable, or the format is wrong; "later" ones may be a stretch of broken lines.
     """
     src, path = dict(cfg.source), Path(path)
     try:
@@ -224,7 +225,7 @@ def read_file(path: str | Path, cfg: PilotConfig, data: bytes | None = None,
         return {}, 0
     times = after(src.get("epoch"), parse_times(df[tcol], src.get("time_format"), src.get("timezone", "UTC")))
     good = np.asarray(times >= EARLIEST) & np.asarray(times <= LATEST)  # also False where unreadable
-    if good.mean() < 0.5 and not (part and good.any()):
+    if good.mean() < 0.5 and part != "later" and not (part and good.any()):
         raise _unreadable(path, df[tcol].iloc[int(np.argmin(good))])
     df, times = df[good], times[good]
     if src.get("decimal") == ",":
@@ -310,7 +311,7 @@ def _parts(f, path: Path, cfg: PilotConfig, head: bytes, size: int, h, tail: dic
         cut = len(data) if end else _whole_lines(data)
         if not cut and not end:
             continue  # one very long line, or a quote that is still open
-        batch, dropped, done = _read_lines(path, cfg, head, data[:cut])
+        batch, dropped, done = _read_lines(path, cfg, head, data[:cut], "later" if rows > bad and not only_new else "first")
         rows, bad = rows + data.count(b"\n", 0, done), bad + dropped
         if end and bad > 0.5 * rows:
             raise _unreadable(path)
@@ -332,11 +333,11 @@ def _whole_lines(data: bytes) -> int:
     return cut + 1
 
 
-def _read_lines(path: Path, cfg: PilotConfig, head: bytes, rest: bytes) -> tuple[dict[str, pd.Series], int, int]:
+def _read_lines(path: Path, cfg: PilotConfig, head: bytes, rest: bytes, part: str) -> tuple[dict[str, pd.Series], int, int]:
     """The complete lines of ``rest`` read under the header ``head``, plus an unfinished last line whose time
     can be read; with the rows dropped and the length of the complete lines."""
     cut = rest.rfind(b"\n") + 1
-    batch, bad = read_file(path, cfg, head + rest[:cut], part=True)
+    batch, bad = read_file(path, cfg, head + rest[:cut], part=part)
     if cut < len(rest):
         try:
             more, unreadable = read_file(path, cfg, head + rest[cut:])
