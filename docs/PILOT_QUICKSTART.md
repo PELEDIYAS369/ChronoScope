@@ -121,8 +121,12 @@ source:
   value_column: value
 ```
 
+**An Excel workbook:** `type: excel` with `path` and `time_column`. The largest sheet is read, and every sheet with the same columns. A CSV file is read in parts, a workbook as a whole, so
+export very large tables as CSV.
+
 | Setting | Meaning |
 |---|---|
+| `source.subfolders`, `skip_other_files` | `true`: also read the folders inside `path`; pass over files that lack the needed columns, and name them |
 | `source.time_format` | `unix_s`, `unix_ms`, `unix_us`, `unix_ns`, or a pattern such as `"%d/%m/%Y %H:%M:%S"`. Files that write it differently: a list, `["%d.%m.%Y %H:%M:%S", "iso"]` (`iso` is 2026-03-01T12:00:00Z) |
 | `source.epoch` | for a clock that only counts: the moment it was zero, with `time_format: unix_s` |
 | `source.delimiter`, `skip_rows`, `missing` | separator, lines to skip at the top, list of words that mean "no value" |

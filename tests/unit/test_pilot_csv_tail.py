@@ -1,11 +1,11 @@
-"""A CSV file that a logger keeps appending to is read from where the last read stopped (files.read_csv_new)."""
+"""A CSV file that a logger keeps appending to is read from where the last read stopped (files.csv_parts)."""
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from src.chronoscope.pilot.config import load_config
-from src.chronoscope.pilot.files import read_csv_new, read_file
+from src.chronoscope.pilot.config import PilotError, load_config
+from src.chronoscope.pilot.files import csv_parts, read_file
 from src.chronoscope.pilot.sources import ingest
 from src.chronoscope.pilot.store import Store
 
@@ -27,6 +27,15 @@ def _lines(start, n, seed=0):
 def _add(path, text, mode="a"):
     with open(path, mode, encoding="utf-8", newline="") as f:
         f.write(text)
+
+
+def read_csv_new(path, cfg, tail):
+    """What all parts together say: samples, rows dropped, the last tail, whether only new lines were read."""
+    parts = list(csv_parts(path, cfg, tail))
+    parts = [p for p in parts if p.only_new == parts[-1].only_new]
+    channels = dict.fromkeys(c for p in parts for c in p.batch)
+    return ({c: pd.concat([p.batch[c] for p in parts if c in p.batch]) for c in channels}, sum(p.bad for p in parts),
+            parts[-1].tail, parts[-1].only_new)
 
 
 def _whole(cfg, path):
@@ -186,3 +195,51 @@ def test_a_compressed_file_is_read_whole(tmp_path):
     store = Store(tmp_path / "store", create=True)
     ingest(cfg, store, log=lambda *_: None)
     assert sorted(store.channels) == ["a", "b"]
+
+
+@pytest.mark.parametrize("size", [40, 300, 5000])
+def test_a_file_read_in_blocks_gives_the_same_samples(tmp_path, monkeypatch, size):
+    from src.chronoscope.pilot import files
+
+    (tmp_path / "sat.yaml").write_text("source: {type: csv, path: t.csv, time_column: time, skip_rows: 1}\n", encoding="utf-8")
+    cfg, f = load_config(tmp_path / "sat.yaml"), tmp_path / "t.csv"
+    lines = _lines(0, 200).splitlines(True)
+    lines[50] = lines[50].rsplit(",", 1)[0] + ',"two\nlines, and a ""quote"""\n'
+    lines[90] = "no time,1,2\n"
+    lines[120:130] = ["\n"] * 3
+    f.write_text("Title\n\ntime,a,b\n" + "".join(lines) + "2026", encoding="utf-8", newline="")
+    whole, bad, tail, _ = read_csv_new(f, cfg, None)
+    monkeypatch.setattr(files, "PART", size)
+    parts = list(csv_parts(f, cfg, None))
+    got, bad2, tail2, _ = read_csv_new(f, cfg, None)
+    assert len(parts) > (3 if size < 5000 else 0) and bad == bad2 == 1 and tail == tail2
+    assert whole["b"].iloc[50] == 'two\nlines, and a "quote"'
+    for c in whole:
+        pd.testing.assert_series_equal(whole[c], got[c])
+    ends = [p.tail["offset"] for p in parts]  # each part can be the last one that was stored
+    k = len(parts) // 2
+    rest = list(csv_parts(f, cfg, parts[k].tail))
+    assert rest[0].only_new and rest[-1].tail == tail and ends == sorted(ends)
+    assert sum(len(p.batch.get("a", ())) for p in [*parts[:k + 1], *rest]) == len(whole["a"])
+
+
+def test_a_quote_that_never_closes_does_not_lose_lines(tmp_path, monkeypatch):
+    from src.chronoscope.pilot import files
+
+    cfg, f = _cfg(tmp_path), tmp_path / "t.csv"
+    lines = _lines(0, 100).splitlines(True)
+    lines[30] = lines[30].rstrip("\n") + '"\n'  # as in 5"
+    _add(f, "time,a,b\n" + "".join(lines), "w")
+    whole, *_ = read_csv_new(f, cfg, None)
+    monkeypatch.setattr(files, "PART", 200)
+    got, *_ = read_csv_new(f, cfg, None)
+    assert len(whole["a"]) == len(got["a"]) == 100
+
+
+def test_a_file_of_mostly_unreadable_times_is_refused_also_in_blocks(tmp_path, monkeypatch):
+    from src.chronoscope.pilot import files
+
+    monkeypatch.setattr(files, "PART", 200)
+    _add(tmp_path / "t.csv", "time,a,b\n" + _lines(0, 10) + "x,1,2\n" * 200, "w")
+    with pytest.raises(PilotError, match="most times are unreadable"):
+        list(csv_parts(tmp_path / "t.csv", _cfg(tmp_path), None))

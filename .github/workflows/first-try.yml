@@ -1,0 +1,31 @@
+name: first try on real satellite files (DEC-070)
+
+# Downloads about 70 MB from Zenodo and GitHub, so it runs only when the reading of files changes, or by hand.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - src/chronoscope/pilot/start.py
+      - src/chronoscope/pilot/files.py
+      - src/chronoscope/pilot/dates.py
+      - scripts/first_try_check.py
+      - .github/workflows/first-try.yml
+
+permissions:
+  contents: read
+
+jobs:
+  first-try:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install .
+      - run: python scripts/first_try_check.py

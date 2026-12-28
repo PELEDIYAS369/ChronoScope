@@ -6,6 +6,29 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-070: Files as teams publish them load at the first try
+
+**Date:** 2026-12-28
+**Status:** Accepted with the merge of its pull request
+
+**Context:** the first command that a team would type (`pilot start` and the name of the file or folder) was tried on nine published files and folders of EIRSAT-1, Quetzal-1, Mars Express, OPS-SAT and Aalto-1 (its radiation monitor). 7 of 9 failed in version 0.5.1.
+
+**Decision:**
+- *Ask instead of stop.* This revises DEC-069 for a clock that only counts: at a terminal `pilot start` asks what it counts and when it was zero. In a script it still stops with one message. It never guesses.
+- *Files of several kinds in one folder:* the largest kind is read and the others are named. DEC-069 stopped there.
+- *Excel workbooks* are read with python-calamine (MIT, wheels for Windows, macOS and Linux), as a new default dependency.
+- *A few samples dated more than a year away from all others* (at most 1% of a channel) are not used for a ranking, and are counted in `pilot check`. One line dated 1970 had made all 20 channels of a test unusual, and had passed as 40 years of history.
+- *Files of two machines* with the same columns and times are refused, and so are workbooks where Excel turned only some times into dates.
+- *CSV files are read in parts of 32 MB.* The stored samples are the same.
+
+**Checked:** 3 of 3 rankings on Mars Express power data and both problems of a 1.2 GB compressor file are identical to 0.5.1. So are the seven of EIRSAT-1 and all 31 anomalies of ESA Mission 2 (29 right, as before). The first commands run on Windows, macOS and Linux with real files (`scripts/first_try_check.py`).
+
+**Not shown:** a better hit rate, or how a person who does not know the program gets on.
+
+**Still open:** in live mode one sample dated in the future can keep the warning about missing data from coming.
+
+---
+
 ## DEC-069: What a practice trial with untidy data changed
 
 **Date:** 2026-12-27

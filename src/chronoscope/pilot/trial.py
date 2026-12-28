@@ -100,7 +100,7 @@ def _sample(cfg: PilotConfig, hours: float, until, seconds: float, session) -> t
     so that the names in the mapping file can be compared with all the names in the data.
     """
     src, kind, notes = cfg.source, cfg.source["type"], []
-    if kind in ("csv", "parquet", "ccsds"):
+    if kind in ("csv", "parquet", "excel", "ccsds"):
         from src.chronoscope.pilot.files import read_file, source_files
 
         paths = source_files(cfg)

@@ -27,7 +27,7 @@ import pandas as pd
 
 from src.chronoscope.pilot import tls
 from src.chronoscope.pilot.config import PilotConfig, PilotError, utc
-from src.chronoscope.pilot.files import parse_times, read_csv_new, read_file, source_files
+from src.chronoscope.pilot.files import NoColumn, Part, csv_parts, parse_times, read_file, source_files
 from src.chronoscope.pilot.store import Store
 
 Batch = dict[str, pd.Series]
@@ -553,34 +553,50 @@ def ingest(cfg: PilotConfig, store: Store, *, session=None, log=print) -> dict:
 
         log(f"read {read_commands(cfg, store):,} commands")
     src = cfg.source
-    if src["type"] in ("csv", "parquet", "ccsds"):
+    if src["type"] in ("csv", "parquet", "excel", "ccsds"):
         paths = source_files(cfg)
         if not paths:
             raise PilotError(f"no files found at {cfg.path(src['path'])}")
-        tails = store.meta.setdefault("tails", {})  # how far each CSV file was read (files.read_csv_new)
+        tails = store.meta.setdefault("tails", {})  # how far each CSV file was read (files.csv_parts)
+        others = []
         for p in paths:
             st = p.stat()
-            mark, key, only_new = [st.st_size, st.st_mtime_ns], str(p.resolve()), False
+            mark, key = [st.st_size, st.st_mtime_ns], str(p.resolve())
             if store.meta["files"].get(key) == mark:
                 continue
+            what = "rows dropped (unreadable time)"
             if src["type"] == "ccsds":
                 from src.chronoscope.pilot.ccsds import read_packets
 
-                batch, bad, why = read_packets(p, cfg)
+                batch, skipped, why = read_packets(p, cfg)
                 what = "packets skipped: " + "; ".join(f"{n} x {w}" for w, n in why.items())
-            elif src["type"] == "csv":
-                batch, bad, tail, only_new = read_csv_new(p, cfg, tails.get(key))
-                what = "rows dropped (unreadable time)"
+                parts = [Part(batch, skipped, None, False)]
             else:
-                batch, bad = read_file(p, cfg)
-                what = "rows dropped (unreadable time)"
-            new, dropped, files = new + store.append(batch), dropped + bad, files + 1
-            if src["type"] == "csv":  # only once its samples are stored
-                tails[key] = tail
+                parts = csv_parts(p, cfg, tails.get(key)) if src["type"] == "csv" else (Part(*read_file(p, cfg), None, False) for _ in range(1))
+            samples, names, bad, only_new = 0, set(), 0, False
+            try:
+                for part in parts:
+                    if only_new and not part.only_new:  # the new lines made no sense alone: the whole file is read
+                        samples, bad = 0, 0
+                    new += store.append(part.batch)
+                    samples, bad, only_new = samples + sum(map(len, part.batch.values())), bad + part.bad, part.only_new
+                    names |= set(part.batch)
+                    if src["type"] == "csv":  # only once its samples are stored
+                        tails[key] = part.tail
+            except NoColumn:
+                if not src.get("skip_other_files"):
+                    raise
+                others.append(p.name)
+                store.meta["files"][key] = mark
+                continue
+            dropped, files = dropped + bad, files + 1
             store.meta["files"][key] = mark
             store.save()
-            log(f"read {p.name}{' (new lines)' if only_new else ''}: {sum(map(len, batch.values())):,} samples "
-                f"in {len(batch)} channels" + (f", {bad} {what}" if bad else ""))
+            log(f"read {p.name}{' (new lines)' if only_new else ''}: {samples:,} samples "
+                f"in {len(names)} channels" + (f", {bad} {what}" if bad else ""))
+        if others:
+            store.save()
+            log(f"left out {len(others)} file{'s' * (len(others) > 1)} with other columns: {', '.join(others[:6])}{', ...' if len(others) > 6 else ''}")
     elif src["type"] in ("kafka", "mqtt"):
         from src.chronoscope.pilot.streams import stream
 

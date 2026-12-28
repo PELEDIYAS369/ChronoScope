@@ -26,6 +26,7 @@ _CLOCK = r"(?:(?P<gap>T|, ?| +)(?P<clock>\d{1,2}:\d{2}(?P<sec>:\d{2})?(?P<frac>\
 _ISO = re.compile(r"\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}.*)?$")
 _PARTS = re.compile(r"(?P<a>\d{1,4})(?P<sep>[./-])(?P<b>\d{1,2})(?P=sep)(?P<c>\d{4}|\d{2})" + _CLOCK)
 _MONTH = re.compile(r"(?:(?P<d1>\d{1,2})(?P<s1>[ -])(?P<m1>[A-Za-z]{3,9})(?P=s1)|(?P<m2>[A-Za-z]{3,9}) (?P<d2>\d{1,2}),? )(?P<y>\d{4})" + _CLOCK)
+_CLOCK_FIRST = re.compile(r"(?P<time>\d{1,2}:\d{2}(?P<sec>:\d{2})?(?P<frac>\.\d+)?)(?P<gap>,? (?:- )?)(?P<date>\d{1,4}[./ -].*)$")
 _YEARDAY = re.compile(r"\d{4}(?P<sep>[-/.])\d{3}" + _CLOCK)
 
 
@@ -47,6 +48,9 @@ def _candidates(text: str) -> list[str | None]:
         return [None]
     if re.fullmatch(r"\d{14}", text):
         return ["%Y%m%d%H%M%S"]
+    if m := _CLOCK_FIRST.match(text):  # 16:43:55 - 28/04/2020
+        clock = "%H:%M" + (":%S" if m["sec"] else "") + (".%f" if m["frac"] else "") + m["gap"]
+        return [clock + (f or "%Y-%m-%d") for f in _candidates(m["date"]) if "%H" not in (f or "")]
     if m := _YEARDAY.match(text):
         return [f"%Y{m['sep']}%j{_clock(m)}"]
     if m := _MONTH.match(text):  # 1 Jan 2026 or Jan 1, 2026: no doubt about the month

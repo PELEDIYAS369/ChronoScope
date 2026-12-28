@@ -207,22 +207,25 @@ def off_closest(v: np.ndarray, a: int, b: int, avoid: np.ndarray, begin: np.ndar
     normal = np.flatnonzero(~avoid[:a])
     if len(normal) > MOST_ROWS:
         normal = np.sort(np.random.default_rng(0).choice(normal, MOST_ROWS, replace=False))
-    x = np.asarray(v[:b], float)
-    middle, sd = np.median(x[normal], axis=0), x[normal].std(axis=0)
-    z = np.clip((x - middle) / np.where(sd > 1e-9 * np.maximum(np.abs(middle), 1), sd, 1.0), -CLIP, CLIP)
+    z = np.array(v[:b], float)  # changed in place: with many samples every copy counts
+    middle, sd = np.median(z[normal], axis=0), z[normal].std(axis=0)
+    z -= middle
+    z /= np.where(sd > 1e-9 * np.maximum(np.abs(middle), 1), sd, 1.0)
+    np.clip(z, -CLIP, CLIP, out=z)
     known = z[normal] - z[normal].mean(axis=0)
     square = known.T @ known / len(normal)
     size = np.sqrt(np.diag(square))
     alike = np.abs(square / np.maximum(np.outer(size, size), 1e-12))
     np.fill_diagonal(alike, -1.0)
     square[np.diag_indices_from(square)] += RIDGE
-    rest = np.empty_like(z)
+    s = np.r_[a, begin]
+    rest, before = np.empty_like(z), np.empty((len(s), v.shape[1]))
     for c in range(v.shape[1]):
         k = np.argsort(-alike[c], kind="stable")[:min(CLOSEST, v.shape[1] - 1)]
         rest[:, c] = z[:, c] - z[:, k] @ np.linalg.solve(square[np.ix_(k, k)], square[k, c])
-    s = np.r_[a, begin]
-    total = np.concatenate([np.zeros((1, v.shape[1])), np.cumsum(rest, axis=0)])
-    before = (total[s] - total[s - ORDINARY]) / ORDINARY
+        total = np.r_[0.0, np.cumsum(rest[:, c])]
+        before[:, c] = (total[s] - total[s - ORDINARY]) / ORDINARY
+    del z
     top, low = rest[s], rest[s]
     away = np.abs(top - before)
     for i in range(1, b - a):

@@ -22,6 +22,7 @@ Longer events are put in order by a sum of four scores that look at the whole ev
 from __future__ import annotations
 
 import os
+from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
@@ -71,6 +72,8 @@ LEAD_FLOOR = 0.3  # a fourth score below this counts as this
 LEAD_CHANNELS = 15  # tested with at least this many channels
 LATE = 3  # times a channel's usual step without a new sample at the end of an event: its data are late
 GAP = 10  # samples: nobody sent anything for this long
+APART = pd.Timedelta(days=365)  # samples this far from all others, and few, have a wrong date (``dated_right``)
+FEW = 0.01  # share of all samples
 HUGE = 2.0 ** 50  # numbers further from their middle than this are scaled down before they are kept in single precision
 
 
@@ -161,6 +164,39 @@ class RankResult:
     def explained(self) -> bool:
         """Ordered by what the other channels do not explain."""
         return bool(self.ranked) and self.ranked[0].rest is not None
+
+
+def dated_right(series: Iterable[pd.Series]) -> tuple[pd.Timestamp, pd.Timestamp, int]:
+    """
+    First and last time of the data without the samples whose date must be wrong, and how many those are.
+
+    A satellite that restarts often counts from 1970 until its clock is set. One such line would make its history 50 years
+    long, and nearly all of it empty: every channel then seems unusual, and too little history looks like plenty. Wrong are
+    less than FEW of the samples, away from the rest by more than APART and by more than the time that the rest covers.
+    """
+    spans = []  # stretches of data between gaps of more than APART: [first, last, samples]
+    for s in series:
+        t = s.index
+        cuts = np.flatnonzero(np.diff(t.asi8) > APART // pd.Timedelta(1, t.unit)) + 1 if len(t) and t[-1] - t[0] > APART else []
+        for i, j in zip([0, *cuts], [*cuts, len(t)]):
+            if j > i:
+                spans.append([t[i], t[j - 1], int(j - i)])
+    joined = []
+    for x in sorted(spans):
+        if joined and x[0] - joined[-1][1] <= APART:
+            joined[-1][1:] = max(joined[-1][1], x[1]), joined[-1][2] + x[2]
+        else:
+            joined.append(x)
+    few, k = FEW * sum(x[2] for x in joined), max(range(len(joined)), key=lambda i: joined[i][2])
+    first, last, wrong = joined[k]
+    wrong = 0
+    for side in (joined[k - 1::-1] if k else [], joined[k + 1:]):
+        for i, (a, b, n) in enumerate(side):
+            if max(first - b, a - last) > last - first and sum(x[2] for x in side[i:]) < few:
+                wrong += sum(x[2] for x in side[i:])
+                break
+            first, last = min(first, a), max(last, b)
+    return first, last, wrong
 
 
 def _describe(kind: str, s: pd.Series, a: pd.Timestamp, b: pd.Timestamp) -> str:
@@ -374,6 +410,10 @@ def rank(store: Store, start, end=None, *, baseline_days: float | None = None, c
             loaded[c] = (kind, s)
     if not loaded:
         raise PilotError(f"the store has no data before {b} UTC")
+    first, _, wrong = dated_right([s for _, s in loaded.values()])
+    if wrong and first <= start:
+        loaded = {c: (kind, s) for c, (kind, full) in loaded.items() if len((s := full.loc[first:]).loc[:b])}
+        firsts = [s.index[0] for _, s in loaded.values()]
     t0 = min(firsts).floor("D")
     if baseline_days:
         t0 = max(t0, (a - baseline_days * DAY).floor("D"))
@@ -521,9 +561,13 @@ def rank(store: Store, start, end=None, *, baseline_days: float | None = None, c
 
 def check(store: Store) -> dict:
     """Data-quality summary of a store."""
-    rows = []
+    rows, wrong = [], 0
+    ends = [t for c in store.channels for x in store.chunks(c)[:1] + store.chunks(c)[-1:] for t in (x["first"], x["last"])]
+    if ends and max(ends) - min(ends) > APART.value:  # one channel in memory at a time
+        begin, stop, wrong = dated_right(store.load(c)[1] for c in store.channels)
     for c in store.channels:
         kind, s = store.load(c)
+        s = s.loc[begin:stop] if wrong else s
         if s.empty:
             rows.append({"channel": c, "kind": kind, "samples": 0, "notes": ["no usable samples"]})
             continue
@@ -555,4 +599,4 @@ def check(store: Store) -> dict:
     days = (pd.Timestamp(last) - pd.Timestamp(first)) / DAY
     return {"name": store.meta["name"], "first": first, "last": last, "days": round(days, 1),
             "numeric": sum(r["kind"] == "numeric" for r in have), "status": sum(r["kind"] == "status" for r in have),
-            "sparse": sum("sparse" in r["notes"] for r in have), "ready": days >= 5, "channels": rows}
+            "sparse": sum("sparse" in r["notes"] for r in have), "wrong_dates": wrong, "ready": days >= 5, "channels": rows}
