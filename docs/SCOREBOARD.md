@@ -2,7 +2,7 @@
 
 One row per job that ChronoScope does. Every new version is compared with the best result here before it goes in. The numbers come from [EXPERIMENTS.md](EXPERIMENTS.md), failures included.
 
-**Last updated:** 2026-12-27, up to EXP-072 (EXP-048: first part, EXP-061: running).
+**Last updated:** 2026-12-28, up to EXP-073 (EXP-048: first part, EXP-061: running).
 
 | Job | Best so far | The simple method next to it | The next version has to beat |
 |---|---|---|---|
@@ -31,6 +31,7 @@ One row per job that ChronoScope does. Every new version is compared with the be
 | How soon is that answer right? | After 2 minutes for 31 of 51 attacks, 1 wrong early answer, EXP-046 | z-score at 2 minutes: 23 of 51, and it does not say when to trust it | More than 31 of 51 within 10 minutes, with at least 97% right and at most 3 of 100 ordinary moments |
 | How long does live data take to become a report? | Samples 2 to 5 minutes old on arrival, then 9 to 12 s to the report, 0 of 442,151 samples lost, EXP-048 (two satellites, 40 minutes) | - | The same without a loss over a week, and on a source with a delay of seconds |
 | What was it last time? (one satellite's own past events) | Same main cause for 47 of 52 and 226 of 261, EXP-036 | Most common cause: 12 of 52 | The same between machines: 50 of 64 was not enough, EXP-040 |
+| Alert by itself, live, single sensors (a river, technicians' marks, 30 sensors) | **Partly passed.** 11.0% of 1,114 troubles found, 74% of the messages right, 0.64 wrong ones per sensor and year, EXP-073; not in the product. Weather station: 1 of 57 | today's alert 4.2%, 67%, 0.52. Limit at 5 standard deviations 6.6%, 75%, 0.43 | 11.0% with at most 0.43 wrong messages per sensor and year, at another place |
 | Alert by itself, live | **No pass on real machines.** Best sign: the repaired alert on 11 years of ESA Mission 1, 43 of 79 anomalies with 1.1 other alarms a month, EXP-050 | Fixed threshold there: 35 of 79 with 5.2 a month. A tuned one was ahead on most other sets, EXP-031, EXP-034 | At least 40% of the anomalies with at most one other alarm a month, on a satellite not used yet |
 | Alarm only when several channels jump together | **No pass.** 5 of 7 real faults within a minute, but 3.7 alarms a week in flight, EXP-049; then 3 other alarms in 11 years, but 12 of 79 anomalies, EXP-050 | The alert above | 40% of the anomalies with at most one other alarm a month |
 | Alert on a frozen sensor by itself | **No pass.** 4 of 13 incidents, EXP-043 | A limit set by the team, now in the product | Half of the incidents right, at most 4 unlabelled a year |

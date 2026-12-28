@@ -14,11 +14,12 @@ Format: most recent experiments at the top. Number them sequentially
 ## EXP-073: A live alert that adds up weak signs. Does it find more real sensor troubles than today's alert?
 
 **Date:** 2026-12-28
-**Status:** PLAN, written before any reading of the test data was scored.
+**Status:** COMPLETE: questions 1 and 3 PASS, question 2 FAIL. On four years of a river the new rule found 11.0% of 1,114 marked troubles, today's alert 4.2% and a simple limit 6.6%, but the limit sent fewer wrong messages. At a weather station the new rule was of no use. It is not in the product.
+Plan and code were pushed (9656699) before any reading was scored; run once.
 
-**Why:** live alerts are the weakest part. On nine sets of real data used before, today's alert (`channels.unusual`, DEC-051) sends a message for 3 to 17% of the troubles that people had marked, and for 25% on ESA Mission 1.
+**Why:** live alerts are the weakest part. On the seven sets of real data in the table below, today's alert (`channels.unusual`, DEC-051) sends a message for 3 to 17% of the troubles that people had marked, and for 25% on ESA Mission 1.
 
-**Why troubles are missed and alerts are wrong (used data):** about two thirds of the missed troubles in the rivers show nothing in any of 11 signs that does not also happen by itself every 50 days or so. Most of the others jump, stop following the other channels, drift or stand still inside their usual range, where
+**Why troubles are missed and alerts are wrong (used data):** about two thirds of the missed troubles in the Logan River and the Cache la Poudre (44% in Red Butte Creek) show nothing in any of 11 signs that does not also happen by itself every 50 days or so. Most of the others jump, stop following the other channels, drift or stand still inside their usual range, where
 today's alert cannot see them. Two thirds of its wrong messages on the Cache la Poudre come while several channels move together, so they are the river, not a sensor.
 
 **The new rule (`spacecraft/weighted_signs.py`):** 15 signs per sample (jump, difference from what the other channels predict, difference from the same hour of the last seven days, drift, standing still and others), each as a rarity against the channel's own last 60 days and against all earlier days. A message is sent when their weighted sum
@@ -52,6 +53,37 @@ weights are learned without any data from the Logan River. Read so far: the mark
 **Test data 2, shown without a mark because it is small:** the weather station at Falling Creek Reservoir, Virginia, 2018 to 2025 (github.com/FLARE-forecast/FCRE-data), 13 sensors, with the log of the people who run it: 57 troubles in 21 weeks. Not every trouble is in the log.
 
 **Limits known before:** a river again, and the same stations and team as in part of the practice. Technicians' marks also hold troubles that no reading shows. No spacecraft data are left that were not used before.
+
+**Result, Logan River 2021 to 2024** (30 sensors, 119 sensor years):
+
+| | New rule | Today's alert | Limit at 5 standard deviations |
+|---|---|---|---|
+| Troubles found, of 1,114 | **11.0%** | 4.2% | 6.6% |
+| The same messages moved to other times (chance) | 0.4% | 0.3% | 0.3% |
+| Messages | 295 | 186 | 201 |
+| Right messages | 74% | 67% | 75% |
+| Wrong messages per sensor and year | 0.64 | 0.52 | 0.43 |
+| Found, one reading (391) | 9% | 1% | 5% |
+| Found, up to 2 hours (529) | 10% | 2% | 5% |
+| Found, up to a day (130) | 12% | 11% | 10% |
+| Found, longer (64) | 34% | 27% | 23% |
+| Median time from the begin to the message | 0 min | 30 min | 0 min |
+
+- **Question 1: PASS.** 6.7 points more than today's alert, interval 5.0 to 8.5, and 74% of the messages are right instead of 67%.
+- **Question 2: FAIL.** 4.4 points more than the limit, interval 2.7 to 6.1, but 0.64 wrong messages per sensor and year instead of 0.43. Both were asked for.
+- **Question 3: PASS.** 74% right, 0.64 wrong messages per sensor and year.
+
+**Result, weather station at Falling Creek Reservoir** (13 sensors, 97 sensor years, 57 troubles, no mark set): the new rule found 1 and sent 2.3 wrong messages per sensor and year; today's alert found the same 1 with 0.6, the limit found 4 with 3.8. 137 of the 227 wrong messages of the new rule are about the rain gauge, which means that it rained.
+
+**Looked at afterwards, not planned:**
+
+- With a threshold of 5 instead of 4 the new rule finds 8.6% with 0.28 wrong messages per sensor and year, 84% right: more found and fewer wrong than both others. These data are used up by now, so that is a sign, not a pass.
+- By kind of sensor, found with the new rule against today's alert: water temperature 13 and 3 of 27, water level 19 and 2 of 119, pH 25 and 12 of 188, conductivity 25 and 13 of 212, oxygen 14 and 2 of 161, turbidity 26 and 15 of 407. On turbidity the simple limit has 29.
+
+**What it means:** on river sensors a sum of signs learned at other places finds more than twice as many troubles as today's alert, and most of the gain is in troubles of up to two hours. Still, nine of ten marked troubles stay unseen. The rule does not carry over to every kind of place: a channel that is 0 nearly all the
+time, like a rain gauge, is strange by nature whenever something happens.
+
+**To beat:** 11.0% with at most 0.43 wrong messages per sensor and year, on a place that is not on the Logan River. To try first, on used data: a threshold of 5, and no alert for channels that rest at one value most of the time.
 
 ## EXP-072: Something about a sensor only looked odd to a person. Do three weak hints together help to name it?
 

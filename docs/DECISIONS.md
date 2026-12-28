@@ -6,6 +6,21 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-073: The learned live alert stays out of the product for now
+
+**Date:** 2026-12-28
+**Status:** Accepted with the merge of its pull request
+
+**Decision:** `channels.unusual` keeps the rule of DEC-051. The new rule of EXP-073, a weighted sum of signs with weights learned from people's marks, is kept as research code only.
+
+**Why:** on a river, in years not used before, it found 11.0% of 1,114 marked troubles against 4.2%, with 74% instead of 67% of the messages right. But it failed the comparison with a simple limit, which sent fewer wrong messages (0.43 instead of 0.64 per sensor and year), and at a weather station it was of no use: 2.3 wrong messages per sensor and year, most of them because it rained.
+
+**Rejected:** using it with a threshold of 5, which would have passed. That was seen only after the test.
+
+**Consequences:** live alerts are still not validated. The next test needs another place, with the threshold of 5 and a rule for channels that rest at one value fixed before.
+
+---
+
 ## DEC-072: Restarts, power cuts and updates
 
 **Date:** 2026-12-28
