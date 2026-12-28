@@ -200,12 +200,18 @@ still waiting when the backup was made can be sent a second time.
 
 ## Upgrade
 
-1. Read [CHANGELOG.md](../CHANGELOG.md), then `pilot backup`. A newer version may change the store's format, and an older one then refuses to read it.
-2. Try the new version beside the old one: restore that backup into another folder, and run `pilot check` and a
-   `pilot report` on it.
-3. Install it. With systemd, run the `pip install` line above with the new number, copy the new `deploy/systemd/chronoscope-*` over
-   the old ones as above, then run `sudo systemctl daemon-reload` and
-   `sudo systemctl restart chronoscope-watch@mysat chronoscope-listen@mysat`. With Docker, check out the new tag and run
-   `docker compose up -d --build`. On Windows, run the new copy's `install.ps1` again, without `-Config`. Then
-   `pilot status` says which version runs.
-4. To go back: install the old release the same way and restore the backup from step 1.
+Read [CHANGELOG.md](../CHANGELOG.md) first: it says when something changes for you. Then get a copy of the new release beside the old one (keep the old copy) and run
+one command from the new copy. Settings, passwords, data, tokens and open marks stay.
+
+| Setup | Command |
+|---|---|
+| Linux service | `sudo deploy/systemd/update.sh` |
+| Windows, as administrator | `powershell -ExecutionPolicy Bypass -File deploy\windows\install.ps1 -Name mysat` |
+| Docker, in `deploy/docker` of your copy | `docker compose run --rm -T backup && git fetch --tags && git checkout vX.Y.Z && docker compose up -d --build` |
+
+Each makes a backup, installs, starts again and, on Linux and Windows, says whether live mode runs. If the backup or the installation fails, the old version goes on. Live mode
+is away for less than a minute or so, and reads what arrived meanwhile (MQTT excepted, see [Restore](#restore)).
+
+**To go back**, use the old copy: `sudo NEW_COPY/deploy/systemd/update.sh OLD_COPY` on Linux, the old copy's `install.ps1` on Windows (from 0.5.1 or older, give `-Interval`, `-Port` and the
+others again), `git checkout` of the old number and `docker compose up -d --build` with Docker. The data stay as they are. Only if the old version then says that the store "was written by a newer ChronoScope",
+[restore](#restore) the backup that the update made.
