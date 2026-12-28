@@ -20,6 +20,9 @@ One process writes a store at a time (``Store.writer``); any number may read it 
 new file names, meta.json is replaced in one step, and the files a write replaced are deleted only by the
 next write, so a reader that loaded meta.json just before a write still finds its files (and a reader that
 does not reloads meta.json and tries again).
+
+A power cut leaves the store as it was before or after a write (DEC-072): new chunks are on the disk before the meta.json that
+lists them, and that one is before anything it replaced is deleted.
 """
 
 from __future__ import annotations
@@ -36,7 +39,7 @@ import numpy as np
 import pandas as pd
 
 from src.chronoscope.pilot.config import PilotConfig, PilotError
-from src.chronoscope.pilot.state import replace, when_free
+from src.chronoscope.pilot.state import replace, to_disk, when_free, write_text
 
 NUMERIC_SHARE = 0.99
 LOCK_FILE = "writer.lock"
@@ -50,6 +53,7 @@ AHEAD = pd.Timedelta(days=1)  # samples dated further than this after the clock 
 SKEW = pd.Timedelta(minutes=10)  # two clocks may differ by this much
 STATE_CAP = 50  # distinct words kept per chunk, as many as the ranking takes for a status channel (MAX_STATES)
 TEXT = pd.StringDtype("pyarrow")  # words stay in Arrow: copying, sorting and saving them is then fast
+RESTORE = "Restore the newest backup with 'pilot restore' (docs/OPERATIONS.md)"
 _CHUNK_NAME = re.compile(r"^\d{6}\.(parquet|tmp)$")
 
 
@@ -231,6 +235,7 @@ class Store:
         self.earliest: pd.Timestamp | None = None  # earliest sample given to append() since this was reset
         self.arrived: Arrivals | None = None  # set to Arrivals() to collect what append() adds or changes
         self._meta_path = self.root / "meta.json"
+        self._fresh: list[str] = []  # chunk files written since the last save(), perhaps not on the disk yet
         if self._meta_path.exists():
             self.meta = self._read_meta()
         elif create:
@@ -242,7 +247,10 @@ class Store:
             raise PilotError(f"no telemetry store at {self.root}; run 'pilot ingest' first")
 
     def _read_meta(self) -> dict:
-        meta = json.loads(when_free(lambda: self._meta_path.read_text(encoding="utf-8")))
+        try:
+            meta = json.loads(when_free(lambda: self._meta_path.read_text(encoding="utf-8")))
+        except ValueError as e:  # includes a bad encoding
+            raise PilotError(f"{self._meta_path} is damaged, so the store cannot be read: {str(e)[:80]}. {RESTORE}") from e
         fmt = meta.get("format", 1)
         if fmt > FORMAT:
             raise PilotError(f"{self.root} was written by a newer ChronoScope (store format {fmt}); update "
@@ -307,9 +315,21 @@ class Store:
         self.save()
 
     def save(self) -> None:
-        tmp = self._meta_path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.meta, indent=1, default=str), encoding="utf-8")
-        replace(tmp, self._meta_path)
+        if self._fresh:  # side by side: the disk then takes many of them at once
+            with ThreadPoolExecutor(min(16, len(self._fresh))) as pool:
+                list(pool.map(self._to_disk, self._fresh))
+            self._fresh = []
+        write_text(self._meta_path, json.dumps(self.meta, indent=1, default=str))
+
+    def _to_disk(self, file: str) -> None:
+        def sync():
+            with open(self.root / file, "rb+") as fh:  # Windows wants a file that is open for writing
+                to_disk(fh)
+
+        try:
+            when_free(sync)
+        except FileNotFoundError:
+            pass  # merged into another chunk in the same write
 
     def append(self, batch: dict[str, pd.Series]) -> int:
         """Add samples; returns how many timestamps are new."""
@@ -446,6 +466,7 @@ class Store:
         tmp = path.with_suffix(".tmp")
         df.to_parquet(tmp, index=False)
         replace(tmp, path)
+        self._fresh.append(file)
         return {"file": file, **figures(df)}
 
     def _delete(self, file: str) -> bool:
@@ -474,7 +495,10 @@ class Store:
         import pyarrow.parquet as pq
 
         def one(f):
-            return pq.read_table(self.root / f, columns=columns)
+            try:
+                return pq.read_table(self.root / f, columns=columns)
+            except pa.ArrowInvalid as e:
+                raise PilotError(f"{self.root / f} is damaged and cannot be read. {RESTORE}") from e
 
         if len(files) == 1:
             tables = [one(files[0])]
