@@ -177,6 +177,8 @@ def _check(store: Store, path: Path | None) -> None:
         tail = f"{r['range']} {r['unit']}".strip()
         notes = f"; {', '.join(r['notes'])}" if r["notes"] else ""
         print(f"{r['channel'][:32]:<32} {r['kind']:<8} {r['samples']:>9,} {step:>8} {gap:>9} {r['coverage']:>7.0%}  {tail}{notes}")
+    if c["wrong_dates"]:
+        print(f"{c['wrong_dates']:,} samples are dated years away from all others, perhaps from before the clock was set. They are not used.")
     if not c["ready"]:
         print("Not ready: the ranking needs about 5 days of history at least; months are better.")
     if c["sparse"]:
@@ -235,30 +237,33 @@ def _start(args: argparse.Namespace) -> None:
     out = out or Path(f"{data.resolve().name.split('.')[0]}_chronoscope")
     if problems and not problems.exists():
         raise PilotError(f"there is no file {problems}")
-    if problems:  # its mistakes first: the import can take minutes
-        blind.read_events(problems, args.timezone or "UTC", st.clock(out, args.time_format, args.epoch))
+    zone = args.timezone or "UTC"
+    if problems:  # its mistakes first: the import can take minutes. Whether counts are fine is known once the telemetry was looked at
+        blind.read_events(problems, zone, st.clock(out, args.time_format, args.epoch) or ("unix_s", None))
     if args.timezone:
         try:
             pd.Timestamp.now(args.timezone)
         except Exception as e:
             raise PilotError(f"unknown time zone {args.timezone!r}; write it like Europe/Paris") from e
     store, cfg = st.start(data, out, name=args.name, timezone=args.timezone, time_column=args.time_column, time_format=args.time_format, epoch=args.epoch,
-                          channel_column=args.channel_column, value_column=args.value_column)
-    lines, ready = st.quality(store)
+                          channel_column=args.channel_column, value_column=args.value_column,
+                          ask=input if sys.stdin.isatty() and sys.stdout.isatty() else None,
+                          check=(lambda clock: blind.read_events(problems, zone, clock)) if problems else None)
+    lines, ready, last = st.quality(store)
     print("Your data:\n" + "\n".join(f"  {x}" for x in lines))
     if not ready:
         raise PilotError(f"more history is needed before a test makes sense. Add files, then delete the folder {out} and start again")
     where = args.out and f" --out {_quoted(args.out)}" or ""
-    zone = f" --timezone {args.timezone}" if args.timezone else ""
+    more = f" --timezone {args.timezone}" if args.timezone else ""
     if not problems:
-        day = store.last_time().floor("D") - pd.Timedelta(days=1)  # a day that the telemetry has
+        day = pd.Timestamp(last).floor("D") - pd.Timedelta(days=1)  # a day that the telemetry has
         print("\nNext: write the times of past problems that you understand into a CSV file, for example problems.csv:\n\n"
               f"  start,end\n  {day:%Y-%m-%d} 14:05,{day:%Y-%m-%d} 15:00\n\nLeave out which channels were affected. Then run\n\n"
-              f"  chronoscope pilot start {_quoted(data)} --problems problems.csv{where}{zone}\n\nOr look at one moment now:\n\n"
+              f"  chronoscope pilot start {_quoted(data)} --problems problems.csv{where}{more}\n\nOr look at one moment now:\n\n"
               f"  chronoscope pilot report --store {_quoted(out / st.STORE)} --time {day:%Y-%m-%d}T14:05:00Z")
         return
     print("\nRanking your past problems, once:")
-    rec = blind.answer(store, problems, out / st.TEST, zone=args.timezone or "UTC", clock=st.clock(out))
+    rec = blind.answer(store, problems, out / st.TEST, zone=zone, clock=st.clock(out))
     if rec["channels_named_in_the_list"]:
         print("Warning: the list names channels, so this is not a blind test. The result will say so.")
     form = out / st.TEST / blind.FORM

@@ -30,10 +30,11 @@ _STREAM_NEEDED = {"postgres": {"table", "time_column", "start"}, "kafka": {"serv
                   "mqtt": {"host", "topics"}}  # Postgres, Kafka, MQTT: see pilot/streams.py
 
 _FILE = {"path", "layout", "time_column", "time_format", "epoch", "timezone", "channel_column", "value_column",
-         "delimiter", "skip_rows", "missing", "decimal", "encoding"}
+         "delimiter", "skip_rows", "missing", "decimal", "encoding", "subfolders", "skip_other_files"}
 _SOURCE_KEYS = {
     "csv": _FILE,
     "parquet": _FILE,
+    "excel": _FILE - {"delimiter", "skip_rows", "encoding"},
     "satnogs": {"frames", "norad", "decoder", "start"},
     "influxdb": {"url", "version", "org", "bucket", "database", "measurements", "channel_tags", "token_env",
                  "user_env", "password_env", "ca_file", "start", "chunk_days"},
@@ -44,7 +45,7 @@ _SOURCE_KEYS = {
     "kafka": _STREAM_KEYS["kafka"] | _MESSAGE_KEYS,
     "mqtt": _STREAM_KEYS["mqtt"] | _MESSAGE_KEYS,
 }
-_NEEDED = {"csv": {"path", "time_column"}, "parquet": {"path"}, "satnogs": {"decoder"},
+_NEEDED = {"csv": {"path", "time_column"}, "parquet": {"path"}, "excel": {"path", "time_column"}, "satnogs": {"decoder"},
            "influxdb": {"url", "measurements", "start"}, "yamcs": {"url", "instance", "parameters", "start"},
            "ccsds": {"path", "xtce", "time"}, **_STREAM_NEEDED}
 MAX_OPERATING = 6
@@ -160,12 +161,15 @@ def load_config(path: str | Path) -> PilotConfig:
         raise PilotError(f"source needs: {', '.join(sorted(missing))}")
     if src.get("alarms", "WATCH") not in ("WATCH", "WARNING", "DISTRESS", "CRITICAL", "SEVERE"):
         raise PilotError("source.alarms must be WATCH, WARNING, DISTRESS, CRITICAL or SEVERE")
-    if kind in ("csv", "parquet"):
+    if kind in ("csv", "parquet", "excel"):
         layout = src.setdefault("layout", "wide")
         if layout not in ("wide", "long"):
             raise PilotError("source.layout must be wide or long")
         if layout == "long" and not {"channel_column", "value_column"} <= set(src):
             raise PilotError("a long layout needs source.channel_column and source.value_column")
+        for key in ("subfolders", "skip_other_files"):
+            if not isinstance(src.get(key, False), bool):
+                raise PilotError(f"source.{key} must be true or false")
         fmt = src.get("time_format")
         if isinstance(fmt, list) and (not fmt or not all(isinstance(f, str) and not f.startswith("unix_") for f in fmt)):
             raise PilotError('source.time_format as a list can hold patterns such as "%d.%m.%Y %H:%M:%S" and "iso" (for 2026-03-01T12:00:00Z), not unix times')

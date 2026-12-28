@@ -436,7 +436,7 @@ python -m uvicorn src.chronoscope.api.app:app --port 8000
 ## Deployment
 
 Runs fully on-premise. No cloud dependency. No API keys required for NOAA DSCOVR
-data. Python 3.11 or newer. The pilot kit reads CSV,
+data. Python 3.11 or newer. The pilot kit reads CSV, Excel,
 Parquet, InfluxDB and Yamcs, and can be started by Grafana or Yamcs alarms. Its
 readers pass tests against real InfluxDB (1.8, 2.7 and 3), Grafana and Yamcs servers in CI, but
 haven't been used on a team's own server yet. It also reads raw CCSDS space packets

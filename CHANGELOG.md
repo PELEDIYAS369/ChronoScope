@@ -6,6 +6,19 @@ the failures, is in [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md).
 Before 1.0, a new middle number (0.2 to 0.3) may change commands, settings or the store; the entry says so under
 "Before you update". A new last number (0.2.0 to 0.2.1) only repairs.
 
+## Not released yet
+
+Loading real satellite files at the first try. The first command that a team would type failed for 7 of 9 files and folders of five real satellites as their teams published them; now none fails.
+
+- **`pilot start` reads more by itself:** Excel workbooks, folders inside folders, folders with files of several kinds (it names the files it leaves out), and times with the clock before the date. For a machine's own clock it asks two questions instead of stopping.
+- **Repaired: one wrong date could spoil a ranking.** A single line dated 1970 or 2000, from a clock that was not set yet, made every channel look unusual and hid that the history is too short. A few samples dated more than a year away from all others are not used, and `pilot check` counts them.
+- **It refuses what would mix silently:** files of two machines with the same columns and times, and workbooks in which Excel turned only some of the times into dates.
+- **Less memory:** CSV files are read in parts. A 1.2 GB file with two past problems needs 3.3 GB instead of 8.2 GB, a 0.6 GB import 0.6 GB instead of 3.6 GB. It is not faster.
+
+**What it does not change:** which channels are named. Rankings of data without wrong dates are the same as in 0.5.1.
+
+**One new package:** python-calamine (MIT) reads the workbooks.
+
 ## 0.5.1 (2026-12-28)
 
 Repairs after a practice trial with untidy real data, on an empty computer with only the first-try guide. Update if you have 0.5.0 or older.

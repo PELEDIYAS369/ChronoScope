@@ -21,6 +21,7 @@ dependencies = [
     "pandas>=2.2,<3",
     "pyarrow>=18",
     "pydantic>=2.10,<3",
+    "python-calamine>=0.3",
     "requests>=2.32",
     "ruamel.yaml>=0.18",
     "scipy>=1.14,<2",

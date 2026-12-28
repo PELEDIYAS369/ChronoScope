@@ -1,0 +1,52 @@
+name: first try on real satellite files (DEC-070)
+
+# Needs about 70 MB from Zenodo and GitHub, so it runs only when the reading of files changes, or by hand. The files are
+# downloaded once and kept: Zenodo refuses some of the machines that this runs on.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - src/chronoscope/pilot/start.py
+      - src/chronoscope/pilot/files.py
+      - src/chronoscope/pilot/dates.py
+      - scripts/first_try_check.py
+      - .github/workflows/first-try.yml
+
+permissions:
+  contents: read
+
+jobs:
+  files:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: real-files
+          key: real-satellite-files-1
+          enableCrossOsArchive: true
+      - run: pip install requests
+      - run: python scripts/first_try_check.py real-files --only-download
+
+  first-try:
+    needs: files
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: real-files
+          key: real-satellite-files-1
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install .
+      - run: python scripts/first_try_check.py real-files

@@ -20,9 +20,9 @@ chronoscope pilot start --example
 
 ## 2. Get your two files ready
 
-**Telemetry**, as CSV or Parquet: one file, or a folder of files with the same columns. One column per channel, or one row per sample
+**Telemetry**, as CSV, Parquet or Excel: one file, or a folder (folders inside it count too). One column per channel, or one row per sample
 with a name and a value. It needs a line with column names, and the time in one column. At least 5 days before the first problem; months are better.
-Excel workbooks: save the sheet as "CSV UTF-8" first.
+In a folder with files of several kinds the largest kind is read, and the files that were left out are named. Give one machine at a time.
 
 **Past problems**, as a CSV file named `problems.csv`, for example:
 
@@ -52,6 +52,7 @@ It first shows how it reads your file:
 ```
 
 **Check the time line.** A wrong day or zone spoils the whole test. When a file can be read in two ways it stops and names the option that settles it.
+If the file has only the machine's own clock, a number that counts up, it asks what the number counts and when it was zero.
 Then it imports the data (about a minute for every 300 MB) and ranks every problem once. Do not look at the answers yet.
 
 ## 4. Say what was really affected, and compare
@@ -73,8 +74,12 @@ Most messages name the option to add. These need more:
 
 | Message | What to do |
 |---|---|
-| no column has dates, but 'OBT' counts up | The file has the machine's own clock. Add `--time-column OBT --epoch 2023-12-01T00:00:00Z` with the moment it was zero. Don't know it? Write `--time-format unix_s` instead of `--epoch ...`: the dates then start in 1970, which does no harm. `problems.csv` may use the same counts |
-| files have no column, or another separator | Put the files with the same columns in a folder of their own |
+| no column has dates, but 'OBT' counts up | You see this in a script, where it cannot ask. The file has the machine's own clock. Add `--time-column OBT --epoch 2023-12-01T00:00:00Z` with the moment it was zero. Don't know it? Write `--time-format unix_s` instead of `--epoch ...`: the dates then start in 1970, which does no harm. `problems.csv` may use the same counts |
+| files were left out | They have other columns. If you wanted those, put them in a folder of their own |
+| another separator | Put the files that are written the same way in a folder of their own |
+| from two machines | Two files have the same columns and times, but other values. Give the folder or file of one machine |
+| some times are dates and others are text | Excel may have swapped day and month. Export the data again as CSV, and don't open it in Excel before |
+| samples are dated years away from all others | Often a clock that was not set yet. They are not used, and nothing has to be done |
 | most times are there more than once | One row per sample: `--channel-column "NAME" --value-column "NAME"` |
 | problems are outside the telemetry | A date or the time zone is wrong, or there are no data for that time: take the line out |
 | NOT ENOUGH HISTORY | It needs about 5 days before a problem |

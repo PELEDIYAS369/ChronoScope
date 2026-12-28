@@ -171,7 +171,7 @@ def test_header_lines_and_month_names(tmp_path, head, row, column, skip):
     assert "is read as 01 January 2026, 10:00:00 UTC" in " ".join(f.said)
 
 
-@pytest.mark.parametrize("name, says", [("hk.xlsx", "CSV UTF-8"), ("hk.bin", "PILOT_QUICKSTART")])
+@pytest.mark.parametrize("name, says", [("hk.xlsx", "cannot read"), ("hk.bin", "PILOT_QUICKSTART")])
 def test_files_that_are_not_tables(tmp_path, name, says):
     with pytest.raises(PilotError, match=says):
         _look(tmp_path, "x", name)
@@ -200,7 +200,8 @@ def test_a_clock_that_only_counts_is_named_and_can_be_used(tmp_path, capsys):
     a = int((FAULT - zero).total_seconds())
     (tmp_path / "p.csv").write_text(f"start,end\n{a},{a + 3600}\n", encoding="utf-8")
     assert _start(p, "--problems", tmp_path / "p.csv") == 1
-    assert "are counts, not dates" in capsys.readouterr().err
+    assert '--time-column "OBT" --time-format unix_s' in capsys.readouterr().err  # the telemetry's clock settles the list's too
+    assert not (tmp_path / "out").exists()
     options = "--time-column", "OBT", "--epoch", f"{zero.isoformat()}Z", "--problems", tmp_path / "p.csv"
     assert _start(p, *options) == 0
     said = capsys.readouterr().out
@@ -210,6 +211,37 @@ def test_a_clock_that_only_counts_is_named_and_can_be_used(tmp_path, capsys):
     answers = blind.read_answers(tmp_path / "out/test/answers.json")["answers"][0]
     assert answers["start"] == "2026-01-25T14:00:00Z" and answers["ranking"][0] == "v2"
     assert _start(p, *options[:4]) == 0  # the same options again
+
+
+def _typed(*answers):
+    """A person at the keyboard: gives these answers and keeps the questions."""
+    left, asked = list(answers), []
+
+    def ask(question):
+        asked.append(question)
+        return left.pop(0)
+    return ask, asked
+
+
+def test_a_person_is_asked_what_the_clock_counts(tmp_path):
+    p = _clock(tmp_path, boot=np.arange(len(T)) + 3)
+    ask, asked = _typed("1", "x", "2", "the first of May", "", "2026-01-01")
+    f = st.look(p, ask=ask)
+    assert "1  OBT" in asked[0] and "2  milliseconds: this file then covers 43.2 minutes" in asked[1] and asked[2] == asked[1]
+    assert "cannot read the time" in asked[4]
+    assert (f.source["time_column"], f.source["time_format"], f.source["epoch"]) == ("OBT", "unix_ms", "2026-01-01T00:00:00Z")
+    ask, asked = _typed("1", "")
+    f = st.look(_clock(tmp_path), ask=ask)  # one clock: only its unit and its start are asked
+    assert len(asked) == 2 and f.source["time_format"] == "unix_s" and "epoch" not in f.source
+    with pytest.raises(PilotError, match="no answer"):
+        st.look(p, ask=_typed("", "", "")[0])
+
+
+def test_a_list_of_counts_does_not_fit_a_telemetry_with_dates(tmp_path, capsys):
+    _table(T).to_csv(tmp_path / "hk.csv", index=False)
+    (tmp_path / "p.csv").write_text("start\n500\n", encoding="utf-8")
+    assert _start(tmp_path / "hk.csv", "--problems", tmp_path / "p.csv") == 1
+    assert "are counts, not dates" in capsys.readouterr().err and not (tmp_path / "out").exists()
 
 
 def test_without_the_moment_it_was_zero_the_counts_still_work(tmp_path):
@@ -255,12 +287,54 @@ def test_day_and_month_in_different_orders_are_refused(tmp_path):
         st.look(_folder(tmp_path, "%d/%m/%Y %H:%M", "%m/%d/%Y %H:%M"))
 
 
-def test_files_that_do_not_belong_together_are_named_before_the_import(tmp_path, capsys):
+def test_files_of_another_kind_are_left_out_and_named(tmp_path, capsys):
     d = _folder(tmp_path, "%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M")
+    (d / "0 first.csv").write_text("clock,x\n" + "1,2\n" * 9)
+    (d / "notes.txt").write_text("only words here\n" * 9)
+    assert _start(d) == 0
+    said = capsys.readouterr().out
+    assert "left out  2 of the 4 files, which have no column 'time': 0 first.csv, notes.txt" in said and "left out 2 files" in said
+    store = Store(tmp_path / "out/store")
+    assert store.last_time() == T[-1] and "x" not in store.channels
+    assert _start(d) == 0 and "left out" not in capsys.readouterr().out  # nothing new: nothing is said again
+
+
+def test_a_mapping_file_that_does_not_allow_other_files_stops_at_them(tmp_path):
+    from src.chronoscope.pilot.sources import ingest
+
+    d = _folder(tmp_path, "%Y-%m-%d %H:%M")
     (d / "2.csv").write_text("clock,x\n" + "1,2\n" * 9)
-    assert _start(d) == 1
-    assert "1 of the 3 files have no column 'time': 2.csv" in (err := capsys.readouterr().err) and len(err) < 400
-    assert not (tmp_path / "out").exists()
+    (tmp_path / "m.yaml").write_text("source: {type: csv, path: hk, time_column: time}\n")
+    with pytest.raises(PilotError, match="2.csv has no column 'time'"):
+        ingest(load_config(tmp_path / "m.yaml"), Store(tmp_path / "s", create=True), log=lambda m: None)
+
+
+def test_folders_in_the_folder_are_read_but_not_what_was_written_there_before(tmp_path, capsys, monkeypatch):
+    d = _folder(tmp_path, "%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M")
+    for n in "01":
+        (d / n).mkdir()
+        (d / f"{n}.csv").rename(d / n / "hk.csv")
+        (d / n / "._hk.csv").write_bytes(b"\0\5\26\7" * 50)  # what a Mac adds to a zip file
+    monkeypatch.chdir(d)
+    assert pilot(["start", "."]) == 0
+    assert "hk.csv, the first of 2 files in 2 folders" in capsys.readouterr().out
+    assert pilot(["start", ".", "--out", "again"]) == 0
+    assert "the first of 2 files in 2 folders" in capsys.readouterr().out
+    assert Store("again/store").last_time() == T[-1]
+
+
+def test_two_machines_with_the_same_columns_are_not_mixed(tmp_path):
+    d = tmp_path / "fleet"
+    for n, shift in ("sat1", 0), ("sat2", 1):
+        (d / n).mkdir(parents=True)
+        df = _table(T)
+        df["v0"] += shift * np.arange(len(df))
+        df["v1"] += shift
+        df.to_csv(d / n / "hk.csv", index=False)
+    with pytest.raises(PilotError, match="two machines"):
+        st.look(d)
+    (d / "sat2/hk.csv").write_bytes((d / "sat1/hk.csv").read_bytes())  # a copy is no other machine
+    assert st.look(d).source["subfolders"] is True
 
 
 def test_a_failed_import_is_not_in_the_way_of_the_next_try(tmp_path, monkeypatch):
@@ -269,12 +343,77 @@ def test_a_failed_import_is_not_in_the_way_of_the_next_try(tmp_path, monkeypatch
     p = tmp_path / "hk.csv"
     _table(T).to_csv(p, index=False)
     with monkeypatch.context() as m:
-        m.setattr(sources, "read_csv_new", lambda *a: (_ for _ in ()).throw(PilotError("no")))
+        m.setattr(sources, "csv_parts", lambda *a: (_ for _ in ()).throw(PilotError("no")))
         assert _start(p) == 1
     assert _start(p, "--timezone", "Asia/Kolkata") == 0
 
 
+# ------------------------------------------------------------------ spreadsheets
+
+
+def _workbook(path, **sheets):
+    from openpyxl import Workbook
+
+    book = Workbook()
+    book.remove(book.active)
+    for name, rows in sheets.items():
+        sheet = book.create_sheet(name)
+        for row in rows:
+            sheet.append(row)
+    book.save(path)
+    return path
+
+
+def test_a_workbook_with_a_title_and_a_sheet_a_month(tmp_path, capsys):
+    pytest.importorskip("openpyxl")
+    df = _table(T.to_pydatetime(), mode=np.where(np.arange(len(T)) % 9, "SUN", "ECLIPSE"))
+    df["on"] = np.arange(len(T)) % 7 > 2
+    head, rows = ["Time", *df.columns[1:]], df.values.tolist()
+    rows[100][1] = None
+    half = len(rows) // 2
+    p = _workbook(tmp_path / "hk.xlsx", Notes=[["made by", "Excel"]], Jan=[["Housekeeping"], [], head, *rows[:half], []], Jan2=[["More"], head, *rows[half:]])
+    (tmp_path / "p.csv").write_text("start\n2026-01-25 14:00\n", encoding="utf-8")
+    assert _start(p, "--problems", tmp_path / "p.csv") == 0
+    said = capsys.readouterr().out
+    assert "sheet Jan, Jan2 (not read: Notes)" in said and "01 January 2026, 00:00:00 UTC" in said
+    store = Store(tmp_path / "out/store")
+    pd.testing.assert_index_equal(store.load("v2")[1].index, T, check_names=False, exact=False)
+    assert store.load("v2")[1].tolist() == df["v2"].tolist() and len(store.load("v0")[1]) == len(T) - 1
+    assert store.kind("mode") == store.kind("on") == "status"
+    assert blind.read_answers(tmp_path / "out/test/answers.json")["answers"][0]["ranking"][0] == "v2"
+
+
+def test_a_workbook_where_excel_mixed_up_day_and_month_is_refused(tmp_path):
+    pytest.importorskip("openpyxl")
+    days = pd.date_range("2026-01-01", periods=40)
+    cells = [d.strftime("%d/%m/%Y 10:00") if d.day > 12 else d.to_pydatetime() for d in days]
+    with pytest.raises(PilotError, match="some times are dates and others are text"):
+        st.look(_workbook(tmp_path / "hk.xlsx", a=[["time", "x"], *([c, i] for i, c in enumerate(cells))]))
+
+
 # ------------------------------------------------------------------ dates
+
+
+@pytest.mark.parametrize("text, day", [("16:43:55 - 28/04/2020", "2020-04-28 16:43:55"), ("9:05 2020-04-28", "2020-04-28 09:05"), ("10:00:00.5, 28 Apr 2020", "2020-04-28 10:00:00.5")])
+def test_the_time_of_day_may_come_first(text, day):
+    assert next(iter(dates.readings(pd.Series([text])).values()))[0] == pd.Timestamp(day)
+
+
+def test_the_time_of_day_first_does_not_settle_day_and_month():
+    assert len(dates.readings(pd.Series(["16:43 03/02/2026"]))) == 2
+
+
+def test_a_few_lines_with_a_wrong_date_do_not_make_a_long_history(tmp_path, capsys):
+    df = _table(T.strftime("%Y-%m-%d %H:%M:%S"))
+    wrong = df.head(4).assign(time=["1970-01-01 00:00:03", "1970-01-01 00:00:13", "2098-01-01 00:00:00", "1650-01-01 00:00:00"])
+    pd.concat([df.head(300), wrong, df.iloc[300:]]).to_csv(tmp_path / "hk.csv", index=False)
+    (tmp_path / "p.csv").write_text("start,end\n2026-01-25 14:00,2026-01-25 18:00\n", encoding="utf-8")
+    assert _start(tmp_path / "hk.csv", "--problems", tmp_path / "p.csv") == 0
+    said = capsys.readouterr().out
+    assert "15 samples are dated years away" in said and "30 days: 2026-01-01" in said and "1 rows dropped" in said
+    from src.chronoscope.pilot.ranking import rank
+    got = rank(Store(tmp_path / "out/store"), "2026-01-25 14:00", "2026-01-25 18:00")
+    assert got.reference[0] == T[0] and got.ranked[0].channel == "v2" and sum(r.flagged for r in got.ranked) == 1
 
 
 def test_a_date_that_countries_read_differently_is_refused_everywhere():

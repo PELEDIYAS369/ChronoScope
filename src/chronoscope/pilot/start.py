@@ -9,8 +9,8 @@ It looks at the file (separator, header line, time column and how its times are 
 channel or one row per sample), writes what it found to a mapping file that can be read and changed, imports the data, and
 runs ``pilot blind`` when a list of past problems is given. docs/FIRST_TRY.md is the guide.
 
-What it cannot tell for certain it does not guess: it stops and says which option settles it. A wrong date order would
-otherwise move every problem to another day without any error.
+What it cannot tell for certain it does not guess. It asks the person at the keyboard, or, when there is none, stops and
+says which option settles it. A wrong date order would otherwise move every problem to another day without any error.
 """
 
 from __future__ import annotations
@@ -27,13 +27,13 @@ import pandas as pd
 
 from src.chronoscope.pilot import dates
 from src.chronoscope.pilot.config import PilotConfig, PilotError, load_config, utc
-from src.chronoscope.pilot.files import COMPRESSED, ISO, MISSING, after, decimal_points, parse_times, source_files
+from src.chronoscope.pilot.files import (COMPRESSED, ENDINGS, ISO, MISSING, after, decimal_points, in_folder, parse_times,
+                                         read_workbook, source_files)
 from src.chronoscope.pilot.store import Store
 
 MAPPING, STORE, TEST = "mapping.yaml", "store", "test"
 EXAMPLE = Path(__file__).resolve().parent / "example" / "demosat.csv"
 EXAMPLE_PROBLEMS = "id,start,end\nradio,2026-01-25T14:00:00Z,2026-01-25T16:00:00Z\n"
-ENDINGS = {"csv": (".csv", ".tsv", ".txt"), "parquet": (".parquet", ".pq")}
 HEAD, ROWS = 1 << 18, 200_000  # bytes for the separator and header; rows for everything else
 TIME_NAMES = ("time", "timestamp", "datetime", "date_time", "time_utc", "utc", "utc_time", "ts", "zeit", "date", "datum")
 CHANNEL_NAMES = ("channel", "parameter", "param", "sensor", "signal", "tag", "mnemonic", "variable", "metric", "measurement",
@@ -63,16 +63,50 @@ def _plain(name: str) -> str:
 def _files(data: Path) -> tuple[str, list[Path]]:
     if not data.exists():
         raise PilotError(f"there is no file or folder {data}")
-    paths = sorted(p for p in data.iterdir() if p.is_file()) if data.is_dir() else [data]
+    paths = in_folder(data, True) if data.is_dir() else [data]
     for kind, endings in ENDINGS.items():
         if got := [p for p in paths if p.suffix.lower() in endings or (
                 kind == "csv" and not data.is_dir() and p.suffix.lower() in COMPRESSED)]:
             return kind, got
-    if any(p.suffix.lower() in (".xlsx", ".xls", ".ods") for p in paths):
-        raise PilotError(f"{data} is a spreadsheet; in Excel use 'Save as' and choose 'CSV UTF-8', then give that file")
-    raise PilotError(f"no CSV or Parquet file in {data}" if data.is_dir() else
-                     f"{data.name} is not a CSV (.csv, .tsv, .txt) or Parquet file. For a database, a ground system or raw "
+    raise PilotError(f"no CSV, Parquet or Excel file in {data}" if data.is_dir() else
+                     f"{data.name} is not a CSV (.csv, .tsv, .txt), Parquet or Excel file. For a database, a ground system or raw "
                      "packets, see docs/PILOT_QUICKSTART.md, section 4")
+
+
+@dataclass
+class Kind:
+    """The files of a folder that have the same column names, separator and lines above the names."""
+    columns: list[str]
+    shape: tuple[str, int] | None  # separator and lines above the names of a CSV file
+    paths: list[Path] = field(default_factory=list)
+
+
+def _kinds(kind: str, paths: list[Path]) -> list[Kind]:
+    """The files by kind, the kind with the most data first. A file that cannot be read as a table is a kind of its own."""
+    kinds: dict[tuple, Kind] = {}
+    for p in paths:
+        shape = None
+        try:
+            if kind == "parquet":
+                import pyarrow.parquet as pq
+
+                columns = pq.read_schema(p).names
+            elif kind == "excel":
+                columns = [str(c) for c in read_workbook(p)[0].columns]
+            else:
+                encoding, sep, skip = _shape(p)
+                shape = sep, skip
+                columns = _names(pd.read_csv(p, dtype=str, sep=sep, skiprows=skip, encoding=encoding, encoding_errors="replace", nrows=0))
+        except (PilotError, pd.errors.ParserError, pd.errors.EmptyDataError):
+            if len(paths) == 1:
+                raise
+            columns = []
+        kinds.setdefault((tuple(columns), shape), Kind(columns, shape)).paths.append(p)
+    return sorted(kinds.values(), key=lambda k: (not k.columns, -sum(p.stat().st_size for p in k.paths)))
+
+
+def _names(df: pd.DataFrame) -> list[str]:
+    return [str(c).strip().removeprefix("\ufeff") for c in df.columns]
 
 
 def _shape(path: Path) -> tuple[str, str, int]:
@@ -121,6 +155,53 @@ def _unpacked(path: Path):
     return opener(path, "rb")
 
 
+class Counts(PilotError):
+    """No column has dates, but these ones count up: the likeliest clock first."""
+
+    def __init__(self, columns: list[str]):
+        c = columns[0]
+        super().__init__(
+            f"no column has dates, but {c!r} counts up, perhaps the machine's own clock. If it counts seconds, add\n"
+            f'  --time-column "{c}" --time-format unix_s --epoch 2023-12-01T00:00:00Z\n'
+            "with the moment when it was zero. If you don't know that moment, leave out --epoch: the dates then start in 1970, which does no harm. "
+            "Your list of problems may use the same counts" + (f". Other columns that count up: {_some(columns[1:])}" if len(columns) > 1 else ""))
+        self.columns = columns
+
+
+def _long(seconds: float) -> str:
+    for unit, n in (("years", 365.25 * 86400), ("days", 86400), ("hours", 3600), ("minutes", 60)):
+        if seconds >= 2 * n:
+            return f"{seconds / n:,.1f} {unit}"
+    return f"{seconds:.3g} seconds"
+
+
+def _ask_clock(df: pd.DataFrame, columns: list[str], ask) -> tuple[str, str, str | None]:
+    """(column, unix format, moment it was zero) of a clock that only counts, from the person who knows the machine."""
+    c = columns[0]
+    if len(columns) > 1:
+        c = _choice(ask, "No column has dates, but these count up. Which one is the machine's clock?", columns[:9])
+    v = pd.to_numeric(df[c], errors="coerce").dropna()
+    units = list(dates.UNIX)[:3]
+    fits = [f"{what}: this file then covers {_long((v.max() - v.min()) / dates.UNIX[u])}"
+            + (" or more" if len(df) == ROWS else "") for u, what in zip(units, ("seconds", "milliseconds", "microseconds"))]
+    unit = units[fits.index(_choice(ask, f"{c!r} only counts, it is not a date. What does it count?", fits))]
+    while True:
+        text = ask("When was it zero? For example 2023-12-01T00:00:00Z. Press Enter if you don't know: the dates then start in 1970, "
+                   "which does no harm: ").strip()
+        try:
+            return c, unit, f"{utc(text).isoformat()}Z" if text else None
+        except PilotError as e:
+            ask(f"{e}. Press Enter to try again: ")
+
+
+def _choice(ask, question: str, options: list[str]) -> str:
+    lines = "\n".join(f"  {i}  {o}" for i, o in enumerate(options, 1))
+    for _ in range(3):
+        if (text := ask(f"{question}\n{lines}\nType the number: ").strip()).isdigit() and 1 <= int(text) <= len(options):
+            return options[int(text) - 1]
+    raise PilotError("no answer to the question; run the same command again when you know it")
+
+
 def _time_column(df: pd.DataFrame, name: str | None, fmt: str | None, timezone: str) -> tuple[str, str | None, pd.DatetimeIndex, list[str]]:
     """(column, format, times, other columns that also hold times)."""
     how = 'say how with --time-format, for example --time-format "%d/%m/%Y %H:%M:%S" (day first)'
@@ -146,11 +227,7 @@ def _time_column(df: pd.DataFrame, name: str | None, fmt: str | None, timezone: 
         if name is None and clock:
             raise PilotError(f"column {clock[0]!r} has only the time of day; put date and time together in one column")
         if counts := [c for c in ([name] if name is not None else df.columns) if not c.startswith("Unnamed: ") and _counts_up(df[c])]:
-            c = min(counts, key=lambda c: (_rank(c), not _CLOCK.search(c)))
-            raise PilotError(f"no column has dates, but {c!r} counts up, perhaps the machine's own clock. If it counts seconds, add\n"
-                             f'  --time-column "{c}" --time-format unix_s --epoch 2023-12-01T00:00:00Z\n'
-                             "with the moment when it was zero. If you don't know that moment, leave out --epoch: the dates then start in 1970, which does no harm. "
-                             "Your list of problems may use the same counts" + (f". Other columns that count up: {_some([x for x in counts if x != c])}" if len(counts) > 1 else ""))
+            raise Counts(sorted(counts, key=lambda c: (_rank(c), not _CLOCK.search(c))))
         what = f"the times in column {name!r}" if name is not None else "a column with dates and times"
         raise PilotError(f"cannot find {what}. Name the column with --time-column and {how}")
     order = sorted(found, key=_rank)
@@ -179,16 +256,29 @@ def _days(found: dict) -> list[bool]:
     return [bool((t[t.notna()] == t[t.notna()].normalize()).all()) for t in found.values()]
 
 
-def look(data: Path, *, time_column=None, time_format=None, epoch=None, timezone="UTC", channel_column=None, value_column=None) -> Found:
-    """What the telemetry file, or the first file of a folder, looks like."""
+def look(data: Path, *, time_column=None, time_format=None, epoch=None, timezone="UTC", channel_column=None, value_column=None,
+         ask=None) -> Found:
+    """
+    What the telemetry file, or the first file of a folder's largest kind, looks like. ``ask`` puts a question to the person
+    at the keyboard and returns the answer; without it, what only they can know is an error.
+    """
     kind, paths = _files(data)
-    p, src = paths[0], {"type": kind, "path": data.resolve().as_posix()}
-    said = [f"file      {p.name}" + (f", the first of {len(paths)} files read the same way" if len(paths) > 1 else "")]
+    kinds = _kinds(kind, paths)
+    p, src = kinds[0].paths[0], {"type": kind, "path": data.resolve().as_posix()}
+    said = [f"file      {p.name}" + (f", the first of {len(paths)} files" if len(paths) > 1 else "")]
+    if any(q.parent != data for q in paths) and data.is_dir():
+        src["subfolders"] = True
+        said[0] += f" in {len({q.parent for q in paths})} folders"
     if kind == "parquet":
         df = pd.read_parquet(p)
         if isinstance(df.index, pd.DatetimeIndex):
             df = df.reset_index(names=df.index.name or "time")
         df.columns = [str(c) for c in df.columns]
+    elif kind == "excel":
+        df, sheets, left = read_workbook(p)
+        said[0] += f"; sheet {_some(sheets)}" + (f" (not read: {_some(left)})" if left else "")
+        for c in df.columns:
+            _half_dates(df[c], p.name)
     else:
         encoding, sep, skip = _shape(p)
         df = pd.read_csv(p, dtype=str, sep=sep, skiprows=skip, encoding="utf-8-sig" if encoding == "utf-8" else encoding,
@@ -211,7 +301,14 @@ def look(data: Path, *, time_column=None, time_format=None, epoch=None, timezone
         tcol, fmt, others = min(t, key=_rank), None, []
         times = parse_times(df[tcol], None, timezone)
     else:
-        tcol, fmt, times, others = _time_column(df, time_column, time_format or ("unix_s" if epoch and time_column else None), timezone)
+        fmt = time_format or ("unix_s" if epoch and time_column else None)
+        try:
+            tcol, fmt, times, others = _time_column(df, time_column, fmt, timezone)
+        except Counts as e:
+            if ask is None:
+                raise
+            tcol, fmt, epoch = _ask_clock(df, e.columns, ask)
+            tcol, fmt, times, others = _time_column(df, tcol, fmt, timezone)
     src["time_column"] = tcol
     if fmt:
         src["time_format"] = fmt
@@ -235,7 +332,7 @@ def look(data: Path, *, time_column=None, time_format=None, epoch=None, timezone
         others = [*others, *numbered]
         said.append("          a column without a name that only numbers the rows is left out")
     if len(paths) > 1:
-        _alike(paths, src, said, time_format is not None)
+        _alike(kinds, len(paths), src, said, time_format is not None)
     rest = [c for c in df.columns if c != tcol and c not in others]
     chan = channel_column or next((c for n in CHANNEL_NAMES for c in rest if _plain(c) == n), None)
     val = value_column or next((c for n in VALUE_NAMES for c in rest if _plain(c) == n), None)
@@ -247,7 +344,7 @@ def look(data: Path, *, time_column=None, time_format=None, epoch=None, timezone
         src |= {"layout": "long", "channel_column": chan, "value_column": val}
         exclude = []
         names, cells = df[chan].dropna().unique(), {val: df[val]}
-        said.append(f"layout    one row per sample: names in {chan!r}, values in {val!r}. {len(names)} channels: {_some(names)}")
+        said.append(f"layout    one row per sample: names in {chan!r}, values in {val!r}. {len(names)} channels{' or more' if len(df) == ROWS else ''}: {_some(names)}")
     else:
         if times.duplicated().mean() > 0.5:
             raise PilotError("most times are there more than once, so this looks like one row per sample. Name the column with the "
@@ -258,7 +355,7 @@ def look(data: Path, *, time_column=None, time_format=None, epoch=None, timezone
         units = {c: m[1] for c in rest if (m := _UNIT.search(c))}
         said.append(f"layout    one column per channel. {len(rest)} channels: {_some(rest)}")
     status = []
-    if kind == "csv":
+    if kind != "parquet":
         _words(src, said, cells)
         if "layout" not in src:
             status = [c for c in rest if df[c].astype("string").str.fullmatch(rf"\d{{{BITS},}}").any()]
@@ -267,52 +364,90 @@ def look(data: Path, *, time_column=None, time_format=None, epoch=None, timezone
     return Found(src, said, units, exclude, status)
 
 
-def _alike(paths: list[Path], src: dict, said: list[str], told: bool) -> None:
+def _half_dates(s: pd.Series, name: str) -> None:
+    """Refuse a column of a workbook in which Excel turned only some of the texts into dates: it may have swapped day and month in those."""
+    if s.dtype != object:
+        return
+    text = s.dropna().astype("string")
+    iso = text.str.fullmatch(r"\d{4}-\d{2}-\d{2}( \d{2}:\d{2}:\d{2}(\.\d+)?)?").fillna(False).astype(bool)
+    if iso.any() and (rest := [x for x in text[~iso].head(200) if re.match(r"\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}", x)]):
+        raise PilotError(f"{name}: in column {s.name!r} some times are dates and others are text, e.g. {rest[0]!r}. Excel does that when it reads the day "
+                         "as the month, so the dates may be wrong. Export the data again as CSV and give that file, without opening it in Excel")
+
+
+def _alike(kinds: list[Kind], n: int, src: dict, said: list[str], told: bool) -> None:
     """
-    Whether every file of a folder can be read like the first one: said before the import, which can take minutes. Another way
-    to write the times is added to ``src``, unless it could be mixed up with the first one.
+    Whether every file of a folder can be read like the first one of its largest kind: said before the import, which can take
+    minutes. Another way to write the times is added to ``src``, unless it could be mixed up with the first one. Files without
+    the needed columns are left out, and named.
     """
     tcol, first = src["time_column"], src.get("time_format") or ISO
     need = [src[k] for k in ("time_column", "channel_column", "value_column") if k in src]
-    formats, lacking, other = {first: paths[0].name}, [], []
-    for p in paths[1:]:
-        if src["type"] == "parquet":
-            import pyarrow.parquet as pq
-
-            names = pq.read_schema(p).names
-            if not set(need) <= set(names) and not any(n.startswith("__index_level") for n in names):
-                lacking.append(p.name)
+    formats, lacking, other = {first: kinds[0].paths[0].name}, [], []
+    for k in kinds:
+        if not set(need) <= set(k.columns) and not any(c.startswith("__index_level") for c in k.columns):
+            lacking += k.paths
             continue
-        encoding, sep, skip = _shape(p)
-        if (sep, skip) != (src.get("delimiter", "\t" if p.suffix.lower() == ".tsv" else ","), src.get("skip_rows", 0)):
-            other.append(p.name)
+        if k.shape != kinds[0].shape:
+            other += k.paths
             continue
-        text = pd.read_csv(p, dtype=str, sep=sep, skiprows=skip, encoding=src.get("encoding") or "utf-8-sig", encoding_errors="replace",
-                           keep_default_na=False, na_values=MISSING, skipinitialspace=True, nrows=ROWS, usecols=lambda c: str(c).strip() in need)
-        text.columns = [str(c).strip() for c in text.columns]
-        if not set(need) <= set(text.columns):
-            lacking.append(p.name)
-            continue
-        ways = dates.readings(text[tcol], src.get("timezone", "UTC"))
-        if told or first in dates.UNIX or not ways:
-            continue
-        ways = {f or ISO: t for f, t in ways.items()}
-        if len(ways) > 1:
-            ways = {f: t for f, t in ways.items() if dates.in_order(t)} or ways
-        if not set(ways) & set(formats):
-            f = next(iter(ways))
-            if len(ways) > 1 or f in dates.UNIX or any(_swapped(f, g) for g in formats):
-                raise PilotError(f"{formats[first]} and {p.name} write their times in ways that can be mixed up, e.g. {text[tcol].dropna().iloc[0]!r}. "
-                                 "Put them in folders of their own")
-            formats[f] = p.name
-            t = ways[f]
-            said.append(f"          {p.name} writes them another way: {text[tcol].dropna().iloc[0]!r} is read as {t[t.notna().argmax()]:%d %B %Y, %H:%M:%S} UTC")
-    for names, what in ((lacking, f"no column {' or '.join(map(repr, need))}"), (other, "another separator or other lines above the column names")):
-        if names:
-            raise PilotError(f"{len(names)} of the {len(paths)} files have {what}: {_some(names)}. The files of a folder must have the same kind of columns: "
-                             f"put those that belong together with {paths[0].name} in a folder of their own, and start with that")
+        for p in k.paths if src["type"] == "csv" and not told and first not in dates.UNIX else []:
+            text = _some_rows(p, k, src, lambda c: c == tcol)
+            ways = {f or ISO: t for f, t in dates.readings(text[tcol], src.get("timezone", "UTC")).items()}
+            if len(ways) > 1:
+                ways = {f: t for f, t in ways.items() if dates.in_order(t)} or ways
+            if ways and not set(ways) & set(formats):
+                f = next(iter(ways))
+                if len(ways) > 1 or f in dates.UNIX or any(_swapped(f, g) for g in formats):
+                    raise PilotError(f"{formats[first]} and {p.name} write their times in ways that can be mixed up, e.g. {text[tcol].dropna().iloc[0]!r}. "
+                                     "Put them in folders of their own")
+                formats[f] = p.name
+                t = ways[f]
+                said.append(f"          {p.name} writes them another way: {text[tcol].dropna().iloc[0]!r} is read as {t[t.notna().argmax()]:%d %B %Y, %H:%M:%S} UTC")
+    if other:
+        raise PilotError(f"{len(other)} of the {n} files have another separator or other lines above the column names: {_some(p.name for p in other)}. "
+                         f"The files of a folder must be written the same way: put those that belong together with {kinds[0].paths[0].name} in a folder of their own, "
+                         "and start with that")
+    if lacking:
+        src["skip_other_files"] = True
+        said.append(f"left out  {len(lacking)} of the {n} files, which have no column {' or '.join(map(repr, need))}: {_some(p.name for p in lacking)}. "
+                    "To use them too, start with a folder that has only those")
     if len(formats) > 1:
         src["time_format"] = list(formats)
+    if src["type"] == "csv":
+        for k in kinds:
+            if k.shape == kinds[0].shape and set(need) <= set(k.columns):
+                _one_machine(k, src)
+
+
+def _some_rows(p: Path, k: Kind, src: dict, columns=None) -> pd.DataFrame:
+    """The first rows of a file of a folder."""
+    df = pd.read_csv(p, dtype=str, sep=k.shape[0], skiprows=k.shape[1], encoding=src.get("encoding") or "utf-8-sig", encoding_errors="replace",
+                     keep_default_na=False, na_values=MISSING, skipinitialspace=True, nrows=ROWS,
+                     usecols=columns and (lambda c: columns(str(c).strip())))
+    df.columns = [str(c).strip() for c in df.columns]
+    return df
+
+
+def _one_machine(k: Kind, src: dict) -> None:
+    """
+    Refuse files with the same columns and times but other values: two machines, whose samples would replace each other
+    without a word. Files that repeat each other's samples, such as daily exports of the last week, are fine.
+    """
+    seen: list[tuple[Path, set]] = []
+    for p in k.paths:
+        times = set(_some_rows(p, k, src, lambda c: c == src["time_column"]).iloc[:, 0].dropna().head(2000))
+        for q, before in seen:
+            if len(times & before) < max(10, 0.5 * min(len(times), len(before))):
+                continue
+            key = [src[c] for c in ("time_column", "channel_column") if c in src]
+            a, b = (_some_rows(x, k, src).head(2000).drop_duplicates(key).set_index(key) for x in (p, q))
+            a, b = a.align(b, join="inner")
+            both = a.notna().to_numpy() & b.notna().to_numpy()
+            if both.sum() >= 10 and (a.to_numpy()[both] != b.to_numpy()[both]).mean() > 0.1:
+                raise PilotError(f"{q.relative_to(src['path'])} and {p.relative_to(src['path'])} have the same columns and times but other values, so they seem to be "
+                                 "from two machines. Start with the folder or file of one of them")
+        seen.append((p, times))
 
 
 def _swapped(a: str, b: str) -> bool:
@@ -389,8 +524,11 @@ def clock(out: Path, time_format: str | None = None, epoch: str | None = None) -
 
 
 def start(data: Path | None, out: Path, *, name: str | None = None, timezone: str | None = None,
-          log=print, **told) -> tuple[Store, PilotConfig]:
-    """Everything but the test itself; ``told`` are the options that settle what the file leaves open."""
+          log=print, ask=None, check=None, **told) -> tuple[Store, PilotConfig]:
+    """
+    Everything but the test itself; ``told`` are the options that settle what the file leaves open, and ``ask`` puts the
+    remaining question to a person (see ``look``). ``check`` gets the clock of the telemetry before the long import.
+    """
     from src.chronoscope.pilot.sources import ingest
 
     mapping, store_dir = out / MAPPING, out / STORE
@@ -406,7 +544,7 @@ def start(data: Path | None, out: Path, *, name: str | None = None, timezone: st
         if data is not None and cfg.path(cfg.source["path"]).resolve() != data.resolve():
             raise PilotError(f"{mapping} reads {cfg.source['path']}, not {data}; use another folder with --out")
     else:
-        found = look(data, timezone=timezone or "UTC", **told)
+        found = look(data, timezone=timezone or "UTC", ask=ask, **told)
         log("What your telemetry looks like. Please check it, above all the time:")
         for line in found.said:
             log(f"  {line}")
@@ -414,6 +552,15 @@ def start(data: Path | None, out: Path, *, name: str | None = None, timezone: st
         mapping.write_text(_yaml(name or data.stem, found), encoding="utf-8")
         cfg = load_config(mapping)
         log(f"saved {mapping}")
+    if check:
+        try:
+            check(clock(out))
+        except PilotError:
+            if fresh:
+                mapping.unlink()
+                if not any(out.iterdir()):
+                    out.rmdir()
+            raise
     store = Store(store_dir, create=True)
     size = sum(p.stat().st_size for p in source_files(cfg)) / 1e6
     if size > BIG:
@@ -433,8 +580,8 @@ def start(data: Path | None, out: Path, *, name: str | None = None, timezone: st
     return store, cfg
 
 
-def quality(store: Store) -> tuple[list[str], bool]:
-    """The few things about the data worth saying before a first test; whether there is enough history."""
+def quality(store: Store) -> tuple[list[str], bool, str]:
+    """The few things about the data worth saying before a first test; whether there is enough history; the last time."""
     from src.chronoscope.pilot.ranking import check
 
     c = check(store)
@@ -442,6 +589,8 @@ def quality(store: Store) -> tuple[list[str], bool]:
     for note in ("too many different texts, will not be ranked", "never changes", "sparse", "has times in the future", "has times before 1990"):
         if got := [r["channel"] for r in c["channels"] if note in r["notes"]]:
             out.append(f"{note}: {_some(got)}" + (f" ({len(got)} channels)" if len(got) > 6 else ""))
+    if c["wrong_dates"]:
+        out.append(f"{c['wrong_dates']:,} samples are dated years away from all others, perhaps from before the clock was set. They are not used")
     if not c["ready"]:
         out.append("NOT ENOUGH HISTORY: about 5 days before a problem are the minimum; months are better")
-    return out, c["ready"]
+    return out, c["ready"], c["last"]
