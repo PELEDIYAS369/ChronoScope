@@ -231,7 +231,7 @@ def seldom(x: np.ndarray, days: int = YEAR) -> np.ndarray:
 def together(x: np.ndarray, h: int = HOURS_8) -> np.ndarray:
     """-log10 of the share of earlier days on which all channels together changed as much within ``h`` samples."""
     n = len(x)
-    mean = pd.DataFrame(x).ffill(limit=2 * h).rolling(h, min_periods=h // 2).mean().to_numpy(np.float32)
+    mean = np.concatenate([pd.DataFrame(x[:, c:c + CHUNK]).ffill(limit=2 * h).rolling(h, min_periods=h // 2).mean().to_numpy(np.float32) for c in range(0, x.shape[1], CHUNK)], 1)
     change, size = np.full_like(mean, np.nan), np.full(n, np.nan)
     change[h:] = mean[h:] - mean[:-h]
     del mean
@@ -272,7 +272,7 @@ def scores(v: pd.DataFrame, plain: int, workers: int = 4) -> dict[str, np.ndarra
     parts = np.array_split(order, max(1, round(len(order) / CHUNK)))
     top = np.max([signs.total(x[:, p], workers).max(1) for p in parts], 0)
     top[:START] = -np.inf
-    far = signs.distance(x[:, :plain].astype(float)).astype(np.float32)
+    far = np.concatenate([signs.distance(x[:, c:min(c + CHUNK, plain)].astype(float)).astype(np.float32) for c in range(0, plain, CHUNK)], 1)
     far[:START] = 0
     with ProcessPoolExecutor(workers) as pool:
         today = np.stack(list(pool.map(signs._today, x[:, :plain].astype(float).T, chunksize=8)), 1)
@@ -359,9 +359,9 @@ def judge(root: Path, places: tuple[str, ...], workers: int = 4, keep: Path | No
         return [round(float(q), 3) for q in (d.mean(), *np.quantile(d[draw].mean(1), [0.025, 0.975]))]
 
     out: dict = {"troubles": len(names), "months": round(months, 1), "rules": {}, "limit used": level}
-    for k in hit:
+    for k, got in hit.items():
         h = np.array(late[k])
-        out["rules"][k] = {"found": int(sum(hit[k])), "share": round(float(np.mean(hit[k])), 3), "within an hour": int((h <= 1).sum()), "wrong a month": round(float(wrong[k] / months), 2),
+        out["rules"][k] = {"found": int(sum(got)), "share": round(float(np.mean(got)), 3), "within an hour": int((h <= 1).sum()), "wrong a month": round(float(wrong[k] / months), 2),
                            "by chance": round(float(sum(n for n, _ in lucky[k])) / 50 / len(names), 3), "median hours": float(np.nanmedian(h)) if np.isfinite(h).any() else None, "by place": by[k]}
     out["each"] = {f"{i} {n}": {k: None if np.isnan(late[k][i]) else round(late[k][i], 1) for k in ("new", "one channel", "all together", "today", level)} for i, n in enumerate(names)}
     out["ahead of"] = {"today": lead("today"), "limit": lead(level)}
@@ -385,7 +385,7 @@ def main(argv: list[str] | None = None) -> None:
         return
     if a.count:
         for where in ("tess", "k2"):
-            v, plain, found, _, t = place(a.count, where)
+            v, plain, found, _, _ = place(a.count, where)
             print(where, {"from": str(v.index[0]), "judged from": str(v.index[START]), "to": str(v.index[-1]), "channels": plain, "with spreads": v.shape[1], "troubles": len(found)})
             print("   ", [n for n, _, _ in found])
         return
