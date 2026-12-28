@@ -30,7 +30,7 @@ from src.chronoscope.pilot.guard import FILE as GUARD_FILE, QUEUE as GUARD_QUEUE
 from src.chronoscope.pilot.health import STATUS_FILE
 from src.chronoscope.pilot.people import PEOPLE_FILE
 from src.chronoscope.pilot.sources import now
-from src.chronoscope.pilot.state import when_free
+from src.chronoscope.pilot.state import folder_to_disk, when_free
 from src.chronoscope.pilot.store import LOCK_FILE, Store
 
 MANIFEST = "backup.json"
@@ -135,6 +135,7 @@ def backup(root: str | Path, out: str | Path, keep: int | None = None) -> dict:
             for n in note["files"]:
                 _check(z, n, note["files"][n])
         os.replace(tmp, path)
+        folder_to_disk(out)
     finally:
         tmp.unlink(missing_ok=True)
     deleted = _prune(root, out, keep) if keep else []

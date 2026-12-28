@@ -53,8 +53,12 @@ try {
     Wait-Until 'with a round of its own' { (& $exe pilot status --store $store) -match 'state|running' }
     Assert "same data: $before" ((& $exe pilot check --store $store)[0] -eq $before)
 
-    Install   # an update, without -Config
-    Wait-Until 'an update keeps the token and the data' { Test-Page }
+    # an update, as docs/OPERATIONS.md says it: only the name (and here the Python)
+    & powershell -NoProfile -ExecutionPolicy Bypass -File "$repo\deploy\windows\install.ps1" -Name demosat -Python $python
+    Assert 'updated' ($LASTEXITCODE -eq 0)
+    Wait-Until 'an update keeps the token, the data and the port' { Test-Page }
+    Assert 'and the other settings' ((Get-ScheduledTask -TaskPath $folder -TaskName demosat-watch).Actions[0].Arguments -like '*-Interval 5')
+    Assert 'and makes a backup first' (@(Get-ChildItem "$root\backups\*.zip").Count -eq 2)
 
     $cert, $key = "$root\config\server.pem", "$root\config\server.key"
     & $python -m pip install --quiet cryptography

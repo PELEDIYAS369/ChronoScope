@@ -63,6 +63,18 @@ jobs:
       - uses: actions/checkout@v4
       - run: tests/live/deploy/${{ matrix.how }}.sh
 
+  power-cut:
+    # live mode loses its power at random moments, on file systems in a file; nothing it had stored may be missing (DEC-072)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install . && sudo apt-get install -y -qq xfsprogs
+      - run: for fs in ext4 xfs; do sudo "$(which python)" tests/live/deploy/power_cut.py --exe "$(which chronoscope)" --fs $fs --cuts 12 --longest 15; done
+
   unattended-windows:
     runs-on: windows-latest
     timeout-minutes: 25
