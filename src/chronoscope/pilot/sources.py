@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import csv
 import difflib
+import errno
 import io
 import json
 import math
@@ -558,13 +559,12 @@ def ingest(cfg: PilotConfig, store: Store, *, session=None, log=print) -> dict:
         if not paths:
             raise PilotError(f"no files found at {cfg.path(src['path'])}")
         tails = store.meta.setdefault("tails", {})  # how far each CSV file was read (files.csv_parts)
-        others = []
+        others, broken = [], []
         for p in paths:
             st = p.stat()
             mark, key = [st.st_size, st.st_mtime_ns], str(p.resolve())
             if store.meta["files"].get(key) == mark:
                 continue
-            what = "rows dropped (unreadable time)"
             if src["type"] == "ccsds":
                 from src.chronoscope.pilot.ccsds import read_packets
 
@@ -573,6 +573,7 @@ def ingest(cfg: PilotConfig, store: Store, *, session=None, log=print) -> dict:
                 parts = [Part(batch, skipped, None, False)]
             else:
                 parts = csv_parts(p, cfg, tails.get(key)) if src["type"] == "csv" else (Part(*read_file(p, cfg), None, False) for _ in range(1))
+                what = "rows dropped (unreadable)"
             samples, names, bad, only_new = 0, set(), 0, False
             try:
                 for part in parts:
@@ -583,17 +584,23 @@ def ingest(cfg: PilotConfig, store: Store, *, session=None, log=print) -> dict:
                     names |= set(part.batch)
                     if src["type"] == "csv":  # only once its samples are stored
                         tails[key] = part.tail
-            except NoColumn:
-                if not src.get("skip_other_files"):
+            except (PilotError, OSError) as e:
+                if isinstance(e, NoColumn) and src.get("skip_other_files"):
+                    others.append(p.name)
+                    store.meta["files"][key] = mark
+                    continue
+                if store.arrived is None or isinstance(e, OSError) and e.errno == errno.ENOSPC:
                     raise
-                others.append(p.name)
-                store.meta["files"][key] = mark
+                broken.append(e)  # in live mode one broken file must not keep the files after it from being read
                 continue
             dropped, files = dropped + bad, files + 1
             store.meta["files"][key] = mark
             store.save()
             log(f"read {p.name}{' (new lines)' if only_new else ''}: {samples:,} samples "
                 f"in {len(names)} channels" + (f", {bad} {what}" if bad else ""))
+        if broken:
+            store.save()
+            raise PilotError(str(broken[0]) + (f" (and {len(broken) - 1} more file{'s' * (len(broken) > 2)} that cannot be read)" if len(broken) > 1 else ""))
         if others:
             store.save()
             log(f"left out {len(others)} file{'s' * (len(others) > 1)} with other columns: {', '.join(others[:6])}{', ...' if len(others) > 6 else ''}")

@@ -19,10 +19,11 @@ from pathlib import Path
 import pandas as pd
 
 from src.chronoscope.pilot.harmless import UNUSUAL, marks, recent
+from src.chronoscope.pilot.sources import now
 from src.chronoscope.pilot.store import Store
 
 _lock = threading.Lock()
-_last: dict[tuple[str, int], tuple] = {}  # (chunk file, rows) -> newest sample; a rewritten chunk gets a new key
+_last: dict[tuple[str, int, int], tuple] = {}  # (chunk file, rows, time) -> newest sample; a rewritten chunk gets a new key
 
 
 def _number(x):
@@ -33,13 +34,14 @@ def _number(x):
     return x if math.isfinite(x) else None
 
 
-def _newest(store: Store, chunk: dict) -> tuple:
-    """(time, number or None, text or None) of the chunk's last sample."""
-    key = (chunk["file"], chunk["rows"])
+def _newest(store: Store, chunk: dict, until: pd.Timestamp) -> tuple:
+    """(time, number or None, text or None) of the chunk's last sample, not after ``until``."""
+    key = (chunk["file"], chunk["rows"], until.value)
     with _lock:
         if key in _last:
             return _last[key]
     df = store._read([chunk["file"]])
+    df = df[df["timestamp"] <= until]
     if df.empty:
         out = (None, None, None)
     else:
@@ -64,25 +66,25 @@ def channels_view(root) -> dict:
         return {"store": Path(root).name, "newest_sample": None, "channels": []}
     store = Store(root)
     meta = store.meta
-    out = []
+    out, latest = [], store.latest(now())
     for name in store.channels:
         cs = meta["chunks"].get(name, [])
         kind = store.kind(name)
         low, high = (_number(x) for x in (list(meta["limits"].get(name) or []) + [None, None])[:2])
         row = {"channel": name, "kind": kind, "unit": meta["units"].get(name, ""), "low": low, "high": high,
                "rows": sum(c["rows"] for c in cs), "first": _iso(cs[0]["first"]) if cs else None,
-               "last": _iso(cs[-1]["last"]) if cs else None, "min": None, "max": None,
+               "last": _iso(latest[name].value) if cs else None, "min": None, "max": None,
                "value": None, "text": None, "out_of_limits": False}
         mins = [_number(c.get("min")) for c in cs if _number(c.get("min")) is not None]
         maxs = [_number(c.get("max")) for c in cs if _number(c.get("max")) is not None]
         row["min"], row["max"] = (min(mins) if mins else None), (max(maxs) if maxs else None)
         if cs:
-            _t, value, text = _newest(store, cs[-1])
+            _t, value, text = _newest(store, next(c for c in reversed(cs) if c["first"] <= latest[name].value), latest[name])
             row["value"], row["text"] = value, text
             if value is not None:
                 row["out_of_limits"] = (low is not None and value < low) or (high is not None and value > high)
         out.append(row)
-    newest = store.last_time()
+    newest = store.newest(now())
     return {"store": meta.get("name") or store.root.name, "newest_sample": _iso(newest.value) if newest else None,
             "channels": out}
 
@@ -119,7 +121,7 @@ def series_view(root, name: str, hours: float = 72) -> dict:
     cs = store.meta["chunks"].get(name) if name in store.meta["channels"] else None
     if not cs:
         raise KeyError(name)
-    end = pd.Timestamp(cs[-1]["last"])
+    end = store.latest(now())[name]
     kind, s = store.load(name, end - pd.Timedelta(hours=hours), end)
     s = s.dropna()
     t = s.index.asi8 // 1_000_000  # milliseconds, as the browser counts

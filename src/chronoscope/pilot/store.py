@@ -45,6 +45,9 @@ CHUNK_ROWS = 100_000  # most rows in one chunk file
 TAIL_ROWS = 5_000  # new samples join the chunk next to them only while it holds fewer rows than this (Store._merge)
 MAX_RUN = 40  # more small chunks than this side by side are merged even if they hold few rows (Store._compact)
 ARRIVED_CAP = 2_000_000  # rows that one live round keeps of what it stores, all channels together (Arrivals)
+APART = pd.Timedelta(days=365)  # samples this far from their neighbours get a chunk of their own (Store._write_pieces)
+AHEAD = pd.Timedelta(days=1)  # samples dated further than this after the clock have a wrong date (Store.latest)
+SKEW = pd.Timedelta(minutes=10)  # two clocks may differ by this much
 STATE_CAP = 50  # distinct words kept per chunk, as many as the ranking takes for a status channel (MAX_STATES)
 TEXT = pd.StringDtype("pyarrow")  # words stay in Arrow: copying, sorting and saving them is then fast
 _CHUNK_NAME = re.compile(r"^\d{6}\.(parquet|tmp)$")
@@ -401,8 +404,16 @@ class Store:
         return added, [c["file"] for c in run] + self._compact(cid, chunks)
 
     def _write_pieces(self, cid: str, df: pd.DataFrame) -> list[dict]:
-        """Write sorted samples as chunks of at most CHUNK_ROWS rows (each over half of that if there are more)."""
-        pieces = np.array_split(np.arange(len(df)), -(-len(df) // CHUNK_ROWS))
+        """
+        Write sorted samples as chunks of at most CHUNK_ROWS rows (each over half of that if there are more).
+
+        A sample with a wrong date, 1970 or 2099, goes to a chunk of its own. In one with the live samples, that chunk would
+        stay the one that every round has to rewrite, however large it grows.
+        """
+        t, runs = df["timestamp"].to_numpy(), [np.arange(len(df))]
+        if len(t) and t[-1] - t[0] > APART.to_timedelta64():
+            runs = np.split(runs[0], np.flatnonzero(np.diff(t) > APART.to_timedelta64()) + 1)
+        pieces = [p for run in runs for p in np.array_split(run, -(-len(run) // CHUNK_ROWS))]
         return [self._write_chunk(cid, df.iloc[p[0]:p[-1] + 1]) for p in pieces]
 
     def _compact(self, cid: str, chunks: list[dict]) -> list[str]:
@@ -506,6 +517,11 @@ class Store:
         Chunks that lie inside the span answer from meta.json; only the chunks that an end cuts are read.
         ``chunks``: answer from these (``Arrivals.prior``) instead of the channel's chunks now.
         """
+        return combine(self.parts(name, start, end, chunks))
+
+    def parts(self, name: str, start=None, end=None, chunks: list[dict] | None = None) -> list[dict]:
+        """What ``summary`` adds up: the figures of each chunk with samples between start and end, with its ``file``; ``cut``: only a
+        part of the file lies between them."""
         lo = _ns(start) if start is not None else None
         hi = _ns(end) if end is not None else None
 
@@ -517,10 +533,44 @@ class Store:
             parts = list(inside)
             for c in cut:
                 cols = ["timestamp", "value"] if c["numbers"] == c["rows"] else None  # no words in it
-                parts.append(figures(_between(self._read([c["file"]], cols), start, end)))
-            return combine(parts)
+                parts.append({"file": c["file"], "cut": True, **figures(_between(self._read([c["file"]], cols), start, end))})
+            return parts
 
         return self._retry(read)
+
+    def latest(self, t: pd.Timestamp) -> dict[str, pd.Timestamp]:
+        """
+        Each channel's newest sample at the time ``t``, without those dated more than AHEAD after it: one sample from
+        2099 must not make a store look up to date for the next 70 years. A store whose samples mostly lie ahead, such as one
+        of a simulated mission, is taken at its word. So is a channel that has no others.
+        """
+        limit, rows, ahead, out = _ns(t + AHEAD), 0, 0, {}
+        for name, cs in self.meta["chunks"].items():
+            for k in range(len(cs) - 1, -1, -1):
+                if cs[k]["last"] <= limit:
+                    out[name] = pd.Timestamp(cs[k]["last"])
+                    rows += sum(c["rows"] for c in cs[:k + 1])
+                    break
+                n, last = (0, None) if cs[k]["first"] > limit else self._until(cs[k], limit)
+                ahead += cs[k]["rows"] - n
+                if last is not None:
+                    out[name] = last
+                    rows += n + sum(c["rows"] for c in cs[:k])
+                    break
+        every = {name: pd.Timestamp(cs[-1]["last"]) for name, cs in self.meta["chunks"].items() if cs}
+        return every if ahead > rows else {**every, **out}
+
+    def _until(self, chunk: dict, limit: int) -> tuple[int, pd.Timestamp | None]:
+        """(how many samples of the chunk are not after ``limit``, the last of them)."""
+        t = self._retry(lambda: self._read([chunk["file"]], ["timestamp"]))["timestamp"]
+        n = int(t.searchsorted(pd.Timestamp(limit), "right"))
+        return n, pd.Timestamp(t.iloc[n - 1]) if n else None
+
+    def newest(self, t: pd.Timestamp) -> pd.Timestamp | None:
+        """The newest sample at the time ``t`` (``latest``). Channels ahead of the clock do not count while most are not."""
+        last = list(self.latest(t).values())
+        right = [x for x in last if x <= t + SKEW]
+        return max(right if 2 * len(right) >= len(last) else last, default=None)
 
     def last_time(self) -> pd.Timestamp | None:
         t = [cs[-1]["last"] for cs in self.meta["chunks"].values() if cs]

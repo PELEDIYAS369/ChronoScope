@@ -502,12 +502,18 @@ turbine data (EXP-038) false alarms fell from 20 to 8 of 50 healthy recordings, 
 - **When its own files go wrong.** If a crash or a full disk leaves a cut-off line in `anomalies.jsonl` or
   `answers.jsonl`, that line is skipped and named once, and the rest still count. A state file that cannot be read
   at all (`reports.json`, `notify_queue.json`) is moved aside as `NAME.bad-<time>` and started afresh.
+- **Bad data do not stop it.** Broken lines in a CSV file (too many cells, a quote that is never closed, bytes that are no text) are
+  left out and counted in the log, as long as they are few. A file that cannot be read is named as a problem, and the
+  other files are still read. Samples dated more than a day after the computer's clock are kept and reported, but do not count as the
+  newest data. A number that no sensor sends, such as a single 1e30 or -9999, raises an alert once and does not
+  widen the channel's past range. A sensor that starts to send words such as `ERR` instead of numbers raises an alert.
+- **A marked time that cannot be ranked**, for example for lack of history, is told once to the targets that get the answers.
 - **Running it day and night.** [OPERATIONS.md](OPERATIONS.md) has ready setups for Docker and Linux services that start
   again after a crash or a reboot, and says how to back up, restore and upgrade.
 - **Is it still running?** `chronoscope pilot status --store mysat_store` says whether the watch is running, late,
   failing or stopped, when its last round ended and how old the newest sample is. It exits with 0 only when all is
   well, so a scheduled task or a monitoring script can use it; add `--max-data-age 3h` to also count a feed that has
-  gone quiet for 3 hours. The listener gives the same answer at `GET /health`, with either token: status 200 when all
+  gone quiet for 3 hours, by the dates of the samples and by when the last ones came in. The listener gives the same answer at `GET /health`, with either token: status 200 when all
   is well, 503 when not, for an uptime monitor (`?max_data_age=3h` works there too). The watch counts as late when no
   round has started for two intervals plus two minutes, or one round has run for over an hour. `systemctl stop` and
   `docker stop` end the watch as Ctrl-C does; a crash or a power cut leaves no word, so the watch then shows as late.
@@ -627,11 +633,11 @@ expect_data: 3h
 | `answers` | a report is written (the default) |
 | `limits` | a sample is outside `channels.limits`, or a channel keeps one value for longer than `channels.unchanged` |
 | `unvalidated` | another live alert is raised: outside the past range, a new state, an unusual change. These can be false alarms: run `pilot rehearse` before you let the unusual-change alert wake anyone |
-| `problems` | `pilot watch` has failed to read the data for 10 minutes, or nothing new has arrived for `expect_data`; and once more when it is over. Also when live mode itself stops, the disk is nearly full, backups fail or a certificate expires (below) |
+| `problems` | `pilot watch` has failed to read the data for 10 minutes, or nothing new has arrived for `expect_data`, or single channels send nothing for that long while others do; and once more when it is over. Also when samples have a wrong date, when live mode itself stops, the disk is nearly full, backups fail or a certificate expires (below) |
 
 The alerts of one round go in one message. A channel is told once, then again only after it was back to normal (at most every
 30 minutes) or when it has stayed out for a day. `alerts.log` and the web page still have every alert. Choose `expect_data` longer than your
-longest gap between contacts. **A watch that is not running can send nothing**, so give `pilot listen` the same mapping file with
+longest gap between contacts. A single channel counts as gone after `expect_data` or twice its own longest gap of the two weeks before, whichever is longer. **A watch that is not running can send nothing**, so give `pilot listen` the same mapping file with
 `--config mysat.yaml`: it tells the `problems` targets when live mode has stopped or hangs, and when it runs again.
 It also warns when the disk is nearly full and when the page's certificate is about to expire, and with `--backups FOLDER` when the
 newest backup there is over two days old. If the whole computer

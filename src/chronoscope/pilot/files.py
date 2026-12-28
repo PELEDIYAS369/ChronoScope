@@ -10,6 +10,7 @@ that the memory it takes does not grow with the file.
 
 from __future__ import annotations
 
+import csv
 import datetime as dt
 import hashlib
 import io
@@ -33,6 +34,7 @@ PART = 1 << 25  # bytes of a CSV file turned into samples at a time: 32 MB of te
 COMPRESSED = (".gz", ".bz2", ".xz", ".zip", ".zst")  # pandas reads these by their name, as one whole file
 ENDINGS = {"csv": (".csv", ".tsv", ".txt"), "parquet": (".parquet", ".pq"), "excel": (".xlsx", ".xlsm", ".xlsb", ".xls", ".ods")}
 EARLIEST, LATEST = pd.Timestamp("1900-01-01"), pd.Timestamp("2190-01-01")  # further apart, two times cannot be subtracted
+BROKEN, FEW = 0.01, 3  # share of the lines of a CSV file, or this many, that may be broken and are left out
 TITLES = 50  # the line with the column names of a sheet is looked for in this many lines
 
 
@@ -180,11 +182,53 @@ def _read(path: Path, src: dict, data: bytes | None = None) -> pd.DataFrame:
             df = df.reset_index()
         return df
     sep = src.get("delimiter") or ("\t" if path.suffix.lower() == ".tsv" else ",")
-    df = pd.read_csv(path if data is None else io.BytesIO(data), dtype=str, sep=sep,
-                     skiprows=src.get("skip_rows", 0), encoding=src.get("encoding") or "utf-8-sig",
-                     keep_default_na=False, na_values=src.get("missing", MISSING), skipinitialspace=True)
+    encoding = src.get("encoding") or "utf-8-sig"
+
+    def parse(what) -> pd.DataFrame:
+        return pd.read_csv(what, dtype=str, sep=sep, skiprows=src.get("skip_rows", 0), encoding=encoding,
+                           keep_default_na=False, na_values=src.get("missing", MISSING), skipinitialspace=True)
+
+    dropped = 0
+    try:
+        df = parse(path if data is None else io.BytesIO(data))
+    except (pd.errors.ParserError, UnicodeDecodeError):
+        if path.suffix.lower() in COMPRESSED:
+            raise
+        kept = _without_broken(path.read_bytes() if data is None else data, src.get("skip_rows") or 0, sep, encoding)
+        if kept is None:
+            raise
+        rest, dropped = kept
+        df = parse(io.BytesIO(rest))
     df.columns = [str(c).strip() for c in df.columns]
+    df.attrs["dropped"] = dropped
     return df
+
+
+def _without_broken(data: bytes, skip, sep: str, encoding: str) -> tuple[bytes, int] | None:
+    """
+    A CSV file that cannot be read without its broken lines, and how many those were: more cells than the header, a quote that is
+    never closed, bytes that are no text. One such line, from a logger that was switched off while writing, must not make
+    the whole file unreadable. None if they are more than BROKEN of the lines: then the settings or the file are wrong.
+    """
+    head = _header_end(data, skip) if isinstance(skip, int) and len(sep) == 1 else None
+    if head is None:
+        return None
+    try:
+        names = [r for r in csv.reader(io.StringIO(data[:head].decode(encoding), newline=""), delimiter=sep) if r]
+    except UnicodeDecodeError:
+        return None
+    lines, good = data[head:].splitlines(keepends=True), []
+    for line in lines:
+        try:
+            text = line.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+        if text.count('"') % 2 == 0 and len(next(csv.reader([text], delimiter=sep), [])) <= len(names[-1]):
+            good.append(line)
+    broken = len(lines) - len(good)
+    if not broken or broken > max(BROKEN * len(lines), FEW) or 2 * broken > len(lines):
+        return None
+    return data[:head] + b"".join(good), broken
 
 
 _COMMA_NUMBER = r"[+-]?(?:\d{1,3}(?:\.\d{3})+|\d*),\d+(?:[eE][+-]?\d+)?"
@@ -216,13 +260,14 @@ def read_file(path: str | Path, cfg: PilotConfig, data: bytes | None = None,
         raise PilotError(f"{path} is not UTF-8. If it comes from Excel on Windows, set source.encoding: cp1252") from e
     except (pd.errors.ParserError, OSError) as e:
         raise PilotError(f"cannot read {path}: {e}") from e
+    broken = df.attrs.pop("dropped", 0)
     tcol = src.get("time_column")
     need = [tcol] + ([src["channel_column"], src["value_column"]] if src["layout"] == "long" else [])
     for c in need:
         if c not in df.columns:
             raise NoColumn(f"{path.name} has no column {c!r}; its columns are: {', '.join(map(str, df.columns[:30]))}")
     if df.empty:
-        return {}, 0
+        return {}, broken
     times = after(src.get("epoch"), parse_times(df[tcol], src.get("time_format"), src.get("timezone", "UTC")))
     good = np.asarray(times >= EARLIEST) & np.asarray(times <= LATEST)  # also False where unreadable
     if good.mean() < 0.5 and part != "later" and not (part and good.any()):
@@ -245,7 +290,7 @@ def read_file(path: str | Path, cfg: PilotConfig, data: bytes | None = None,
                 s = pd.Series(val.to_numpy()[idx], index=times[idx]).dropna()
                 if len(s):
                     out[str(c)] = s
-    return out, int((~good).sum())
+    return out, int((~good).sum()) + broken
 
 
 def _unreadable(path: Path, example: str | None = None) -> PilotError:
@@ -286,8 +331,9 @@ def csv_parts(path: str | Path, cfg: PilotConfig, tail: dict | None) -> Iterator
                 try:
                     yield from _parts(f, path, cfg, head, size, h, tail, True)
                     return
-                except PilotError:
-                    pass  # for example a block of unreadable times: then the whole file decides
+                except PilotError:  # for example a block of unreadable times: then the whole file decides ...
+                    if _ends_badly(f, path, cfg, head, size):  # ... but not when this is how the logger writes from now on
+                        raise
         f.seek(0)
         skip = cfg.source.get("skip_rows") or 0
         data = f.read(PART) if isinstance(skip, int) else b""
@@ -298,6 +344,19 @@ def csv_parts(path: str | Path, cfg: PilotConfig, tail: dict | None) -> Iterator
         f.seek(head)
         yield from _parts(f, path, cfg, data[:head], size, hashlib.sha256(data[:head]),
                           {"head": head, "offset": head, "settings": settings}, False)
+
+
+def _ends_badly(f, path: Path, cfg: PilotConfig, head: bytes, size: int) -> bool:
+    """Can none of the last FEW + 1 lines be read? In a long file these few would pass as dropped, round after round, for example when a
+    logger has a new column or another way to write times."""
+    f.seek(max(len(head), size - (1 << 16)))
+    last = f.read(size - f.tell()).splitlines(keepends=True)[-FEW - 2:]
+    last = [x for x in last if x.endswith(b"\n")][-FEW - 1:]
+    try:
+        batch, _ = read_file(path, cfg, head + b"".join(last))
+    except PilotError:
+        return len(last) > FEW
+    return not batch and len(last) > FEW
 
 
 def _parts(f, path: Path, cfg: PilotConfig, head: bytes, size: int, h, tail: dict, only_new: bool) -> Iterator[Part]:
