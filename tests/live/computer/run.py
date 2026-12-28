@@ -7,7 +7,7 @@ Needs QEMU with KVM (an Ubuntu machine of GitHub Actions has both ready to use) 
 computer's process at once: what its system had not written yet is gone. A disk that loses its own cache as well is not part of it.
 Nothing is typed inside after a restart; the services have to come back by themselves.
 """
-import argparse, json, os, random, shutil, subprocess, sys, time
+import argparse, json, random, socket, subprocess, sys, time
 from pathlib import Path
 
 HERE = Path(__file__).parent
@@ -44,6 +44,13 @@ class Computer:
         self.on = time.time()
 
     def cut_power(self):
+        if (monitor := self.work / "monitor").exists():  # a disk finishes the sector it is writing; a killed process may not
+            with socket.socket(socket.AF_UNIX) as s:
+                s.settimeout(10)
+                s.connect(str(monitor))
+                s.recv(1000)
+                s.sendall(b"stop\n")
+                time.sleep(2)
         self.p.kill()
         self.p.wait()
 
@@ -292,7 +299,8 @@ def main():
     p.add_argument("system", choices=["linux", "docker", "windows"])
     p.add_argument("--old", default="v0.5.1")
     p.add_argument("--new", required=True)
-    p.add_argument("--cuts", type=int, default=5)
+    p.add_argument("--cuts", type=int, default=5, help="power cuts with the new version")
+    p.add_argument("--old-cuts", type=int, default=3, help="and with the old one, to see what it left")
     p.add_argument("--work", type=Path, default=Path("/mnt/computer"))
     a = p.parse_args()
     a.work.mkdir(parents=True, exist_ok=True)
@@ -317,7 +325,7 @@ def main():
         c.restart()
         c.wait_up()
         s = check(c, f"restart of the computer with {a.old}", marks, s)
-        s = cuts(c, a.cuts, a.old, marks, s, known=True)
+        s = cuts(c, a.old_cuts, a.old, marks, s, known=True)
         c.backup()
         old = s.get("version")
         lost_before.extend(r for r in s["empty_reports"] if not any(m.replace("-", "").replace(":", "").replace(" ", "T") in r for m in marks))
