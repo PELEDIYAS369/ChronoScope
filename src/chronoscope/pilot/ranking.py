@@ -71,6 +71,7 @@ LEAD_FLOOR = 0.3  # a fourth score below this counts as this
 LEAD_CHANNELS = 15  # tested with at least this many channels
 LATE = 3  # times a channel's usual step without a new sample at the end of an event: its data are late
 GAP = 10  # samples: nobody sent anything for this long
+HUGE = 2.0 ** 50  # numbers further from their middle than this are scaled down before they are kept in single precision
 
 
 @dataclass
@@ -244,7 +245,10 @@ def _side_by_side(series: dict[str, list[pd.Series]], start: pd.Timestamp, end: 
     for k, (_, q) in enumerate(columns):
         x, p = q.to_numpy(float), q.index.searchsorted(at, "right") - 1
         middle = np.median(x[-10_000:])  # so that a large number keeps its small changes
-        v[:, k] = x[np.maximum(p, 0)] - middle
+        far = x[np.maximum(p, 0)] - middle
+        if (most_off := np.abs(far).max()) > HUGE:  # packed bits read as a number: as an infinity it would spoil the scores of all channels
+            far = np.ldexp(far, -int(np.frexp(most_off)[1]))  # a power of two, so nothing is rounded; the scores do not depend on the unit
+        v[:, k] = far
         holes[k] = ((at.asi8 - q.index.asi8[np.maximum(p, 0)])[before:] > LATE * np.median(np.diff(q.index[-10_000:].asi8))).any() if len(q) > 1 else True
         last = np.where(p >= 0, np.maximum(last, q.index.asi8[np.maximum(p, 0)]), last)
     busy = at.asi8 - last > GAP * step.value // pd.Timedelta(1, unit).value

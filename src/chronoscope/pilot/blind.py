@@ -27,6 +27,7 @@ import pandas as pd
 from src.chronoscope.pilot import dates
 from src.chronoscope.pilot.config import PilotError, utc
 from src.chronoscope.pilot.incident import _sha256, input_fingerprints
+from src.chronoscope.pilot.files import after
 from src.chronoscope.pilot.ranking import DEFAULT_LENGTH, RankResult, rank
 from src.chronoscope.pilot.store import Store
 from src.chronoscope.spacecraft.root_channel import chance_hit, paired_bootstrap, poisson_binomial_tail
@@ -66,11 +67,17 @@ def _table(path: Path) -> list[dict[str, str]]:
     return out
 
 
-def _times(cells: list[str | None], path: Path, timezone: str) -> list[pd.Timestamp | None]:
+def _times(cells: list[str | None], path: Path, timezone: str, clock: tuple[str, str | None] | None = None) -> list[pd.Timestamp | None]:
     """Times that are all written the same way; None where the cell is empty."""
     text = pd.Series([c or None for c in cells], dtype="string")
     if text.isna().all():
         return [None] * len(cells)
+    counts = pd.to_numeric(text.dropna(), errors="coerce").notna().all() and not dates.readings(text)  # Unix times and 20260301120000 are dates
+    if counts and not clock:
+        raise PilotError(f"{path}: times such as {text.dropna().iloc[0]!r} are counts, not dates. If your telemetry has the same counting clock, name its column "
+                         "too: --time-column NAME --time-format unix_s (and --epoch, the moment it was zero, if you know it)")
+    if counts:
+        return [None if t is pd.NaT else t for t in after(clock[1], dates.parse_times(text, clock[0]))]
     how = "write them with the year first, like 2026-03-01 12:00"
     try:
         found = dates.readings(text, timezone, good=0.5)  # a single slip is named below
@@ -85,14 +92,15 @@ def _times(cells: list[str | None], path: Path, timezone: str) -> list[pd.Timest
     return [None if t is pd.NaT else t for t in got]
 
 
-def read_events(path: str | Path, timezone: str = "UTC") -> tuple[list[dict], bool]:
-    """(anomalies with id, start and end; whether the list already names channels). Times without an offset are in ``timezone``."""
+def read_events(path: str | Path, timezone: str = "UTC", clock: tuple[str, str | None] | None = None) -> tuple[list[dict], bool]:
+    """(anomalies with id, start and end; whether the list already names channels). Times without an offset are in ``timezone``.
+    ``clock``: (unix format, epoch) of a telemetry whose times are plain counts; the list may then use the same counts."""
     path = Path(path)
     rows = _table(path)
     if not rows or "start" not in rows[0]:
         raise PilotError(f"{path} needs a header line with 'start' (and optionally 'id' and 'end') and one anomaly per line")
     # start and end together, so that one clear date settles how all of them are written
-    both = _times([r["start"] for r in rows] + [r.get("end") for r in rows], path, timezone)
+    both = _times([r["start"] for r in rows] + [r.get("end") for r in rows], path, timezone, clock)
     out = []
     for i, (r, start, end) in enumerate(zip(rows, both, both[len(rows):]), 1):
         if start is None:
@@ -154,13 +162,14 @@ def _inside(store: Store, events: list[dict], events_file) -> None:
                          + (", ..." if len(out) > 5 else "") + ". Nothing was ranked. Correct their dates, or take them off the list if there are no data for them")
 
 
-def answer(store: Store, events_file: str | Path, out: str | Path, log=print, zone: str = "UTC") -> dict:
+def answer(store: Store, events_file: str | Path, out: str | Path, log=print, zone: str = "UTC",
+           clock: tuple[str, str | None] | None = None) -> dict:
     """Rank every anomaly once and write the sealed answers and the empty form; refuses to replace earlier answers."""
     out = Path(out)
     if old := [f for f in (ANSWERS, FORM) if (out / f).exists()]:
         raise PilotError(f"{out / old[0]} exists. A fair test is run once: score it, or use another --out folder "
                          "and say that there was an earlier run")
-    events, named = read_events(events_file, zone)
+    events, named = read_events(events_file, zone, clock)
     _inside(store, events, events_file)  # before anything is ranked: a wrong date must not use up the one fair run
     out.mkdir(parents=True, exist_ok=True)  # before the long part, so that a wrong folder is noticed at once
     known = list(store.meta["known_events"])

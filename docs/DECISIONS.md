@@ -6,6 +6,25 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-069: What a practice trial with untidy data changed
+
+**Date:** 2026-12-27
+**Status:** Accepted with the merge of its pull request
+
+**Context:** version 0.5.0 was installed on an empty Linux computer and taken through [FIRST_TRY.md](FIRST_TRY.md) with real data in the form a team has it: the published files of EIRSAT-1 (the satellite's own clock, 16 files of four kinds, up to 258 columns), and a train compressor (MetroPT2) rewritten as monthly exports with decimal commas, drop-outs, lost hours, repeated rows and one month from a logger that writes its dates another way. 9 of 32 commands ended in an error.
+
+**Decision:**
+- *A number too large for single precision no longer spoils a ranking.* EIRSAT-1 has packed bits that read as 1.11e53. They became an infinity, and in a 30-minute report all 252 channels had the same score, with nothing but technical warnings to show for it. Such a channel is now scaled by a power of two first. `pilot start` reads rows of 30 or more digits as patterns, not numbers.
+- *A clock that only counts can be used.* `pilot start` names the column; `--epoch` (`source.epoch`) gives the moment it was zero; the list of problems may use the same counts.
+- *A folder is looked at before the import.* Files that do not belong together are named at once, not after some of them are stored. Files that write the time differently are read, unless day and month could be mixed up. An import that failed leaves nothing behind.
+- *Smaller things:* row numbers without a column name are left out, a log file gets every line at once, a large import says that it takes time, and the example commands use a date that the data have.
+
+**Rejected:** guessing the unit or the start of a counting clock, or joining files of different kinds by themselves. A wrong guess moves every problem to another time.
+
+**Not shown:** a better hit rate. On EIRSAT-1's seven ground-test faults an affected channel was among the first three for 4 before and 3 after, a plain z-score 3; seven are too few to tell, and the one that changed is a tie between equal scores. The person who ran the trial knew the program, so it does not replace a new user.
+
+---
+
 ## DEC-068: Weak hints are added to the order of short events
 
 **Date:** 2026-12-27

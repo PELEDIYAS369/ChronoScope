@@ -47,7 +47,8 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--name", help="The satellite's or machine's name, for the reports.")
     s.add_argument("--timezone", help="Zone of times that do not say one, also in the list of problems, e.g. Europe/Paris (default: UTC).")
     s.add_argument("--time-column", help="Column with the times, when it is not found.")
-    s.add_argument("--time-format", help="How they are written, when it is not clear: %%d/%%m/%%Y %%H:%%M:%%S has the day first, %%m/%%d/%%Y the month.")
+    s.add_argument("--time-format", help="How they are written, when it is not clear: %%d/%%m/%%Y %%H:%%M:%%S has the day first, %%m/%%d/%%Y the month; unix_s and unix_ms are counts.")
+    s.add_argument("--epoch", help="For a clock that only counts, such as a satellite's own: the moment it was zero, e.g. 2023-12-01T00:00:00Z.")
     s.add_argument("--channel-column", help="One row per sample: the column with the channel names.")
     s.add_argument("--value-column", help="One row per sample: the column with the values.")
     s.add_argument("--example", action="store_true", help="Practise on an invented satellite with one known problem.")
@@ -235,13 +236,13 @@ def _start(args: argparse.Namespace) -> None:
     if problems and not problems.exists():
         raise PilotError(f"there is no file {problems}")
     if problems:  # its mistakes first: the import can take minutes
-        blind.read_events(problems, args.timezone or "UTC")
+        blind.read_events(problems, args.timezone or "UTC", st.clock(out, args.time_format, args.epoch))
     if args.timezone:
         try:
             pd.Timestamp.now(args.timezone)
         except Exception as e:
             raise PilotError(f"unknown time zone {args.timezone!r}; write it like Europe/Paris") from e
-    store, cfg = st.start(data, out, name=args.name, timezone=args.timezone, time_column=args.time_column, time_format=args.time_format,
+    store, cfg = st.start(data, out, name=args.name, timezone=args.timezone, time_column=args.time_column, time_format=args.time_format, epoch=args.epoch,
                           channel_column=args.channel_column, value_column=args.value_column)
     lines, ready = st.quality(store)
     print("Your data:\n" + "\n".join(f"  {x}" for x in lines))
@@ -250,13 +251,14 @@ def _start(args: argparse.Namespace) -> None:
     where = args.out and f" --out {_quoted(args.out)}" or ""
     zone = f" --timezone {args.timezone}" if args.timezone else ""
     if not problems:
+        day = store.last_time().floor("D") - pd.Timedelta(days=1)  # a day that the telemetry has
         print("\nNext: write the times of past problems that you understand into a CSV file, for example problems.csv:\n\n"
-              "  start,end\n  2026-03-01 14:05,2026-03-01 15:00\n\nLeave out which channels were affected. Then run\n\n"
+              f"  start,end\n  {day:%Y-%m-%d} 14:05,{day:%Y-%m-%d} 15:00\n\nLeave out which channels were affected. Then run\n\n"
               f"  chronoscope pilot start {_quoted(data)} --problems problems.csv{where}{zone}\n\nOr look at one moment now:\n\n"
-              f"  chronoscope pilot report --store {_quoted(out / st.STORE)} --time 2026-03-01T14:05:00Z")
+              f"  chronoscope pilot report --store {_quoted(out / st.STORE)} --time {day:%Y-%m-%d}T14:05:00Z")
         return
     print("\nRanking your past problems, once:")
-    rec = blind.answer(store, problems, out / st.TEST, zone=args.timezone or "UTC")
+    rec = blind.answer(store, problems, out / st.TEST, zone=args.timezone or "UTC", clock=st.clock(out))
     if rec["channels_named_in_the_list"]:
         print("Warning: the list names channels, so this is not a blind test. The result will say so.")
     form = out / st.TEST / blind.FORM
@@ -521,9 +523,9 @@ def _run(args: argparse.Namespace) -> int | None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    for stream in (sys.stdout, sys.stderr):  # channel names may not fit the console's code page
+    for stream in (sys.stdout, sys.stderr):  # channel names may not fit the console's code page; a log file gets every line at once
         if hasattr(stream, "reconfigure"):
-            stream.reconfigure(errors="replace")
+            stream.reconfigure(errors="replace", line_buffering=True)
     try:
         code = _run(_parser().parse_args(argv))
     except PilotError as e:
