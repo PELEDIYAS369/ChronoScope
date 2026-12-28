@@ -11,6 +11,62 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-074: Live alerts for a whole spacecraft, tested on two space telescopes not opened before
+
+**Date:** 2026-12-28
+**Status:** PLAN. No reading of the test data has been looked at or scored.
+
+**Why:** EXP-073 beat today's alert (`channels.unusual`, DEC-051) on a river, but not a simple limit, and it was of no use where a sensor rests at one value and jumps. From here on the data are from spacecraft only.
+
+**Data, new to this project (public domain, archive.stsci.edu):**
+
+| | What | Channels | Used for |
+|---|---|---|---|
+| Kepler, 2009 to 2013 | pointing errors, wheel speeds, temperatures | 39 | practice |
+| K2, the second mission of the same telescope, 2014 to 2018 | the same | about 39 | **test** |
+| TESS, 2018 to 2026 | engineering data of the four cameras and their computers, star guiding | about 600 | **test** |
+
+ESA Mission 1, used many times before, is the second practice set.
+
+**Troubles:** what the mission teams wrote in their data release notes, for example a safe mode, a star tracker upset, a failed detector module or lost fine pointing, with the time they gave. All notes (121 of TESS, 65 of Kepler and K2) were searched by keyword and the lists written into the code before any telemetry of the test was looked at: 27 for TESS and 9 for K2.
+Left out, with the reason in the code: two full recorders after missed downlinks (nothing was wrong on board), one safe mode whose telemetry was given up, and everything in the first 67 days, which are the history. Planned work (engineering tests, shutdowns for an eclipse) is neither right nor wrong. Downlinks and momentum dumps are everyday work: a message then is wrong.
+
+**Why troubles are missed and messages are wrong (practice):**
+- Many wrong messages repeat one state: a heater that switches for weeks, a sensor that stays at a new level. On Kepler, at a level of 5, 36 of 84 wrong messages came from a channel that had already caused one in the two weeks before, and 14 others followed a gap in the data.
+- The more channels there are, the more often a fixed level is reached somewhere by chance. TESS has about 600.
+- Some troubles move every channel a little and none much. When detector module 3 failed in 2010, all temperatures sank together, and no channel alone was unusual.
+- In a safe mode the archive often holds no telemetry at all. Then only the return of the data can show it, hours later. In a live link the silence itself would be told first (`watch` does that today); this test does not count it, for any rule.
+
+**The rule (`spacecraft/space_alerts.py`), one message for the whole spacecraft when either is true:**
+1. *One channel:* its sum of weak signs (EXP-073, weights unchanged) is at least 5 instead of 4, and the highest sum of all channels was that high on at most 5% of the days of the past year.
+2. *All together:* the change of all channels over eight hours, whitened by how they moved together in the last 60 days, is as large as on at most one earlier day in 40.
+
+A channel that has spoken stays quiet until it was calm for three days. Messages less than six hours apart are one. The same two rules hold for the alerts compared with. How far the readings of 15 minutes lay apart is a channel of its own.
+
+**Practice.** The settings were chosen on these numbers after about 100 variants, and the weights were learned partly on ESA Mission 1, so they are optimistic. Troubles found, and wrong messages a month for the whole spacecraft:
+
+| | Troubles | New rule | Today's alert | Simple limit, best level with no more wrong messages |
+|---|---|---|---|---|
+| Kepler 2009 to 2013 | 16 | 8, 0.98 | 3, 1.18 | 3, 0.55 |
+| ESA Mission 1 | 115 | 53, 0.07 | 34, 0.25 | 26, 0.05 |
+
+On Kepler most of them are found late, 13 hours after the begin in the middle, because the data stop in a safe mode.
+
+**Rejected in practice:** the sum over all channels; the second or fourth highest channel; two samples in a row; one weighted sum of both halves; the common change over 15 minutes or two hours.
+
+**Compared with:** today's alert and a limit in standard deviations from the mean of the whole past, on the same channels. The level of the limit is chosen on the test itself: the one that finds most without more wrong messages than the new rule. That favours the limit.
+
+**A message counts** for a trouble from an hour before its begin to six hours after its end or its first day. A trouble with no reading at all in that time is left out for all rules.
+
+**Questions, on TESS and K2 together, run once:**
+1. *Better than today's alert:* more troubles found, with a 95% interval above zero (troubles drawn at random), and no more wrong messages.
+2. *Better than a simple limit:* the same, against the limit above.
+3. *Usable:* at least 40% of the troubles found, with at most one wrong message a month. This is the mark set after EXP-050.
+
+Only if all three pass does the rule become a proposal for the product. If not, it stays out.
+
+---
+
 ## EXP-073: A live alert that adds up weak signs. Does it find more real sensor troubles than today's alert?
 
 **Date:** 2026-12-28
