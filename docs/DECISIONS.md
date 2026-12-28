@@ -21,7 +21,9 @@ Format: most recent decisions at the top.
 - *One bad thing at a time:* a file, a channel or a marked time that fails does not hold up the others, and is told.
 - *A channel that is gone* is told to the `problems` targets when `expect_data` is set, after that time or twice its own longest gap, whichever is longer.
 
-**Checked:** all 102 runs are right now. EIRSAT-1's ground test (255 channels, seven faults) and in-orbit data of Quetzal-1 (95 channels) were replayed round by round: all 13 answers are the same as after one import, also with bad lines mixed in. A live round takes as long as before (1,000 channels: 7.6 s against 7.4 s).
+**Checked:** all 102 runs are right now. EIRSAT-1's ground test (255 channels, seven faults) and in-orbit data of Quetzal-1 (95 channels) were replayed round by round: all 13 answers are the same as after one import, also with bad lines mixed in. All 149 anomalies of ESA Missions 1 and 2 get the same answer as before (143 right). A live round takes as long as before (1,000 channels: 7.6 s against 7.4 s).
+
+Live mode then ran for five hours with 100 channels, a new line every second and a round every 5 s, with and without bad lines (`scripts/live_soak.py`). It was killed and started again half-way. All 19 faults put in were alerted and named first in their reports, no good sample was lost, and the end of the data was told. Memory levels off, at about 660 MB without bad lines (the version before: the same) and 820 MB with 95 of them; a round stays near one second. The faults were large ones on made-up data, so this shows endurance, not that alerts are right.
 
 **Not shown:** that the live alerts are right. They are still not validated. Databases, Kafka and MQTT were not part of this check.
 
