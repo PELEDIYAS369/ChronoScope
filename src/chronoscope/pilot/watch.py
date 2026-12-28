@@ -337,6 +337,11 @@ def cycle(cfg: PilotConfig, store: Store, out: Path, *, baseline_days: float = 3
         log(f"anomalies.jsonl: line {', '.join(map(str, sorted(set(bad) - told)))} cannot be read and is skipped; "
             "mark that time again with 'pilot mark'")
         told.update(bad)
+    if "orphans" not in state:  # once per start: before version 0.5.2 a power cut could take the mark and leave its report empty
+        state["orphans"] = _orphans(out, anomalies)
+        if state["orphans"]:
+            log(f"{len(state['orphans'])} report(s) in {out} are empty and their marks are gone, probably since a power cut. Mark these times "
+                f"again with 'pilot mark': {', '.join(state['orphans'])}")
     refused = state.setdefault("refused", {})
     for start, end in anomalies:
         key = str(start)
@@ -429,6 +434,19 @@ def _early(cfg: PilotConfig, store: Store, out: Path, start: pd.Timestamp, end: 
         log(f"early report written, the full one follows: {page}")
         _answered(cfg, store, res, page, "early", log)
         return
+
+
+def _orphans(out: Path, anomalies: list) -> list[str]:
+    """The start times of reports that are not whole and that no mark asks for any more, so nothing writes them again."""
+    known, found = {f"{start:%Y%m%dT%H%M%S}" for start, _ in anomalies}, []
+    for page in sorted(out.glob("anomaly_*.html")):
+        when = page.stem.removeprefix("anomaly_").removesuffix("_early")
+        if when not in known and not _whole(page):
+            try:
+                found.append(f"{pd.Timestamp(when):%Y-%m-%dT%H:%M:%SZ}")
+            except ValueError:  # not one of ours
+                pass
+    return sorted(set(found))
 
 
 def _whole(page: Path) -> bool:

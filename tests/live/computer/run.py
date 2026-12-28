@@ -20,6 +20,7 @@ notify:
   - {{type: webhook, name: desk, url: "http://127.0.0.1:9999/", send: [answers, limits]}}
 """
 failed = []
+lost_before = []  # empty reports whose mark the old version lost: nothing can write them again
 
 
 def say(*x):
@@ -239,8 +240,9 @@ def check(c, what, marks, before=None):
         problems.append(f"{s['missing']} samples missing")
     if gone := [m for m in marks if m not in s["marks"]]:
         problems.append(f"{len(gone)} of {len(marks)} marks lost")
-    if s["empty_reports"]:
-        problems.append(f"empty reports {s['empty_reports']}")
+    empty = [r for r in s["empty_reports"] if r not in lost_before]
+    if empty:
+        problems.append(f"empty reports {empty}")
     if without := [m for m in marks if m in s["marks"] and not any(m.replace("-", "").replace(":", "").replace(" ", "T") in r for r in s["reports"])]:
         problems.append(f"no report for {without}")
     for k in ("answers", "spikes", "people", "waiting") if before else ():
@@ -317,6 +319,7 @@ def main():
         s = cuts(c, a.cuts, a.old, marks, s)
         c.backup()
         old = s.get("version")
+        lost_before.extend(r for r in s["empty_reports"] if not any(m.replace("-", "").replace(":", "").replace(" ", "T") in r for m in marks))
         c.update(a.new)
         s = check(c, f"update to {a.new[:12]}", marks, s)
         result(s.get("version") != old, f"the new version runs: {s.get('version')}")

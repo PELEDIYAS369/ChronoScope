@@ -59,10 +59,10 @@ class Windows:
                                        "-nic", "user,model=e1000,hostfwd=tcp:127.0.0.1:5985-:5985", "-monitor", f"unix:{work}/monitor,server,nowait"])
         self.boot, self.n = None, 0
 
-    def do(self, text, check=True, timeout=900):
+    def do(self, text, check=True, timeout=900, patience=70):
         self.n += 1
         (self.shared / f"{self.n}.ps1").write_text("$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'\n" + text + "\n", encoding="utf-8-sig")
-        s = winrm.Session("http://127.0.0.1:5985/wsman", auth=("Administrator", PASSWORD), transport="basic", read_timeout_sec=70, operation_timeout_sec=60)
+        s = winrm.Session("http://127.0.0.1:5985/wsman", auth=("Administrator", PASSWORD), transport="basic", read_timeout_sec=patience, operation_timeout_sec=patience - 10)
         try:
             r = s.run_cmd(f"curl.exe -s -o C:\\{self.n}.ps1 http://10.0.2.2:8000/{self.n}.ps1 && powershell -NoProfile -ExecutionPolicy Bypass -File C:\\{self.n}.ps1")
         except Exception:
@@ -75,14 +75,23 @@ class Windows:
         return out
 
     def wait_up(self):
-        for i in range(200):
-            b = self.do("(Get-CimInstance Win32_OperatingSystem).LastBootUpTime.Ticks", check=False).strip()
+        end, seen = time.time() + 900, 0
+        while time.time() < end:
+            b = self.do("(Get-CimInstance Win32_OperatingSystem).LastBootUpTime.Ticks", check=False, patience=20).strip()
             if b and b != self.boot:
                 self.boot = b
                 return
+            if self.boot and time.time() - self.pc.on > 120 * (seen + 1) and seen < 4:
+                seen += 1
+                self.screen()
             time.sleep(4)
-        subprocess.run(f"echo 'screendump {self.pc.work}/screen.ppm' | sudo socat - unix-connect:{self.pc.work}/monitor", shell=True)
         raise RuntimeError("the virtual computer does not start")
+
+    def screen(self):
+        """What a person would see on it now."""
+        f = self.pc.work / "screen"
+        print("asking for the screen", flush=True); subprocess.run(f"echo 'screendump {f}.ppm' | socat - unix-connect:{self.pc.work}/monitor >/dev/null; sleep 2; pnmscale 2 {f}.ppm | pnmtopng > {f}.png 2>/dev/null; "
+                       f"echo SCREEN; tesseract {f}.png - 2>/dev/null | grep . | head -20", shell=True)
 
     def prepare(self):
         time.sleep(30)

@@ -304,3 +304,13 @@ def test_a_report_that_a_power_cut_left_empty_is_written_again(sat):
         page.write_bytes(left)
         w.cycle(cfg, st, s / "reports", log=lambda *_: None)
         assert page.read_bytes().rstrip().endswith(b"</html>")
+
+
+def test_an_empty_report_whose_mark_is_gone_is_named_once(sat):
+    s, cfg, said, state_ = sat / "s", load_config(sat / "sat.yaml"), [], {}
+    (s / "reports").mkdir(parents=True)
+    (s / "reports" / "anomaly_20260110T030000.html").write_bytes(b"")
+    (s / "reports" / "anomaly_mine.html").write_bytes(b"")
+    for _ in range(2):
+        w.cycle(cfg, Store(s, create=True), s / "reports", log=said.append, state=state_)
+    assert [x for x in said if "marks are gone" in x and x.endswith(": 2026-01-10T03:00:00Z")] and sum("marks are gone" in x for x in said) == 1
