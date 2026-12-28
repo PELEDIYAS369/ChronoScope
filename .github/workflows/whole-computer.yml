@@ -1,0 +1,34 @@
+name: whole computers
+
+# Virtual Linux, Docker and Windows computers that are restarted, lose their power, are updated and go back (DEC-072).
+# Takes about an hour, so it is started by hand, before a release: --old is the last release, --new what comes next.
+on:
+  workflow_dispatch:
+    inputs:
+      old:
+        description: The release that a team has now
+        default: v0.5.1
+
+permissions:
+  contents: read
+
+jobs:
+  computer:
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [linux, docker, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - name: QEMU, with the right to use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 qemu-utils cloud-image-utils ntfs-3g socat
+          sudo mkdir -p /mnt/computer && sudo chmod 777 /mnt/computer
+          pip install pywinrm
+      - run: python3 tests/live/computer/run.py ${{ matrix.system }} --old "$OLD" --new ${{ github.sha }}
+        env:
+          OLD: ${{ inputs.old }}
