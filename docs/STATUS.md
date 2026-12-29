@@ -78,6 +78,8 @@ Read this first in every session. Update it at the end. The detailed record is i
   In practice it had been well ahead. Most resets it missed moved several channels very far at once, which the rule does not count.
 - **A live alert that counts jumps (EXP-075, DEC-075), failed, not in the product:** on nine years of the X-ray satellite Suzaku, not used before, it found 21 of 76 troubles from the team's logs with 0.7 wrong messages a month. Today's alert found 29 with 4.8, a simple limit 10 with 0.5. The mark was 40% found.
   Its level sets itself, and that kept the wrong messages below one a month on a spacecraft it had never seen.
+- **A live alert that learns from the team's marks (EXP-076, DEC-076), failed, not in the product:** on eight years of the X-ray telescope NICER, not used before, it found 15 of 69 troubles from the team's log with 0.9 wrong messages a month; the same alert without learning found 14 with 0.5, a simple limit 6.
+  Resets and detector boxes that went off are found (11 of 13), a stuck star tracker (22 times) leaves no trace in the readings used. The next try needs better signs, not more learning.
 - **A frozen sensor (EXP-043), automatic alert failed:** on ESA Mission 2, 4 of 13 incidents matched an ESA label on the same channel, and half were needed. Not in live mode. A team can set
   the longest time a channel may keep one value (`channels.unchanged`, DEC-047), and `pilot rehearse` names limits that would have stayed quiet.
 - **Version 0.2.0, the first numbered one:** [published](https://github.com/PELEDIYAS369/ChronoScope/releases/tag/v0.2.0) on 2026-12-23, meant for trials. What it does and does not do is in [CHANGELOG.md](../CHANGELOG.md).
