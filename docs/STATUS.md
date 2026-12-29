@@ -3,7 +3,7 @@
 Read this first in every session. Update it at the end. The detailed record is in
 [DECISIONS.md](DECISIONS.md) and [EXPERIMENTS.md](EXPERIMENTS.md).
 
-**Last updated:** 2026-12-28
+**Last updated:** 2026-12-29
 
 ## Where we are
 
@@ -74,6 +74,8 @@ Read this first in every session. Update it at the end. The detailed record is i
   The shipped alert was repaired for coarse sensors and counters (DEC-051): on 11 years of Mission 1 it found the same 43 of 79 anomalies with 147 instead of 446 other alarms. A good sign on data used before, not a pass.
 - **A live alert learned from people's marks (EXP-073, DEC-073), two passes and one fail, not in the product:** on four years of river sensors not used before it found 11.0% of 1,114 marked troubles, today's alert 4.2%, with 74% instead of 67% of the messages right. A simple limit found 6.6% with fewer wrong messages, so one of three marks was missed.
   At a weather station it was of no use, it went off when it rained. About nine of ten marked troubles stay unseen.
+- **A live alert for a whole spacecraft (EXP-074, DEC-074), failed, not in the product:** on NASA's TESS and on Kepler's second mission, neither used before, it found 8 of 35 troubles from the teams' notes with 1.0 wrong messages a month. Today's alert found 14 with 4.4, a simple limit 11 with 0.8.
+  In practice it had been well ahead. Most resets it missed moved several channels very far at once, which the rule does not count.
 - **A frozen sensor (EXP-043), automatic alert failed:** on ESA Mission 2, 4 of 13 incidents matched an ESA label on the same channel, and half were needed. Not in live mode. A team can set
   the longest time a channel may keep one value (`channels.unchanged`, DEC-047), and `pilot rehearse` names limits that would have stayed quiet.
 - **Version 0.2.0, the first numbered one:** [published](https://github.com/PELEDIYAS369/ChronoScope/releases/tag/v0.2.0) on 2026-12-23, meant for trials. What it does and does not do is in [CHANGELOG.md](../CHANGELOG.md).

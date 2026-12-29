@@ -6,6 +6,21 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-074: The live alert for a whole spacecraft stays out of the product
+
+**Date:** 2026-12-28
+**Status:** Accepted with the merge of its pull request
+
+**Decision:** `channels.unusual` keeps the rule of DEC-051. The rule of EXP-074 (a sum of weak signs with a stricter level, no repeated messages, and a sign for all channels moving together) is kept as research code only. Live alerts are developed and tested on spacecraft data only from here on.
+
+**Why:** on two space telescopes not used before it found 8 of 35 troubles that the mission teams had written down, against 14 for today's alert and 11 for a simple limit. It sent fewer wrong messages than today's alert (1.0 instead of 4.4 a month), but missed all three marks set before.
+
+**Rejected:** offering the simple limit instead. Its level of 30 standard deviations was picked on the test, and it finds 31%, below the mark of 40%.
+
+**Consequences:** live alerts are still not validated. The next try should count how far several channels go at once, and be tested on TESS sectors that are not published yet.
+
+---
+
 ## DEC-073: The learned live alert stays out of the product for now
 
 **Date:** 2026-12-28
