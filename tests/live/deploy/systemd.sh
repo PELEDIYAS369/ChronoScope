@@ -17,6 +17,9 @@ sudo install -m 640 -o root -g chronoscope "$repo"/examples/pilot/demosat.{yaml,
 printf 'CHRONOSCOPE_HOOK_TOKEN=0123456789abcdef-test\nCHRONOSCOPE_PORT=18787\nCHRONOSCOPE_INTERVAL=5\n' | sudo tee /etc/chronoscope/demosat.env >/dev/null
 sudo chmod 600 /etc/chronoscope/demosat.env
 sudo cp "$repo"/deploy/systemd/chronoscope-* /etc/systemd/system/
+# the daily backup half a day from now, so that it never comes in the middle of this test
+sudo mkdir -p /etc/systemd/system/chronoscope-backup@demosat.timer.d
+printf '[Timer]\nOnCalendar=\nOnCalendar=*-*-* %s:00\n' "$(date -d '+12 hours' +%H:%M)" | sudo tee /etc/systemd/system/chronoscope-backup@demosat.timer.d/later.conf >/dev/null
 sudo systemctl daemon-reload
 sudo systemctl enable --now chronoscope-watch@demosat chronoscope-listen@demosat chronoscope-backup@demosat.timer
 until_ok page; echo "web page: watch is running"
