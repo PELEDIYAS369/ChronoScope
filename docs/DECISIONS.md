@@ -6,6 +6,21 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-075: The live alert that counts jumps stays out of the product
+
+**Date:** 2026-12-29
+**Status:** Accepted with the merge of its pull request
+
+**Decision:** `channels.unusual` keeps the rule of DEC-051. The rule of EXP-075 (far jumps of several channels, all channels together and weak signs, with a level that sets itself) is kept as research code only.
+
+**Why:** on Suzaku, a satellite not used before, it found 21 of 76 troubles that the team had written down, with 0.70 wrong messages a month. The mark was 40% found. Today's alert found 29, with 4.79 wrong messages a month. The new rule was clearly better than a simple limit (10 found), so one of three marks was reached.
+
+**Rejected:** a looser level that would have found 42% with 1.36 wrong messages a month. It was picked on the test and still misses the mark.
+
+**Consequences:** live alerts are still not validated. The self-set level is the part worth keeping for the next try, because it held the number of wrong messages on a spacecraft it had never seen. Star tracker and pointing troubles left few traces in the readings used.
+
+---
+
 ## DEC-074: The live alert for a whole spacecraft stays out of the product
 
 **Date:** 2026-12-28

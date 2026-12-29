@@ -11,6 +11,79 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-075: Live alerts that count how far a spacecraft's channels jump, tested on Suzaku
+
+**Date:** 2026-12-29
+**Status:** COMPLETE: questions 1 and 2 FAIL, question 3 PASS. On 76 troubles of Suzaku the new rule found 21, today's alert 29 and a simple limit 10. It is not in the product.
+Plan and code were pushed (acdb40b) before any reading of the test was looked at or scored; run once.
+
+**Why:** In EXP-074 the new rule found 8 of 35 troubles, less than today's alert and less than a simple limit. The missed resets had moved 5 to 11 channels by 50 to 158 standard deviations at once, and the rule counted only how seldom something happens, not how far it goes.
+
+**Test data, new to this project:** Suzaku, a Japanese X-ray satellite of JAXA with NASA, August 2005 to 2015. Housekeeping of all observations in NASA's public archive (3,055 in the listing): temperatures, voltages, currents, pressures, wheels, star tracker errors and stars in view, 467 channels, shortened to 15 minutes. Clocks, set points and states are left out by name. One observation was opened to read the names of its columns; no value was looked at.
+
+**Troubles:** what the team wrote in its operation logs (www-xray.isas.jaxa.jp/suzaku/log: operation, xis, hxd), with their times. The lists are in the code (`spacecraft/jump_alerts.py`):
+- 77 unexpected troubles on board: safe holds, star tracker failures, halted camera or detector computers, a stopped recorder, damaged or noisy detectors, low battery voltage. Entries on the same thing within six hours are one. An entry with only a date counts as the whole day.
+- 178 times when the housekeeping gave a camera's temperature wrongly, mostly for one orbit. They are counted for themselves and do not enter the questions, because nothing on board stopped and they would outnumber the rest. A message then is not wrong.
+- Neither right nor wrong: planned work, mistakes in the plan of an observation, solar flares, two unexpected modes the log leaves open, and five days whose housekeeping was not recorded properly.
+- Left out: full recorders, troubles at the ground station, one bad contact and one failed playback. A message at such a time is wrong.
+- The first 67 days with data are the history. A trouble without a reading at its time is left out for every rule.
+
+**The rule.** Three signs, each as how seldom any earlier day of the same spacecraft reached it (minus the logarithm of the share of days):
+1. *Far:* the mean logarithm of the distance of the six channels that jumped furthest within the last hour, in standard deviations from everything before. A jump counts only when it goes half as far again as anything that channel did in the three days before.
+2. *Together:* the change of all channels over eight hours against how they usually move together (EXP-074).
+3. *Weak signs:* the largest weighted sum of any channel (EXP-073).
+
+The root of the sum of their squares is compared with one level. Every week the level is set anew from the past year alone: the lowest that would have sent at most one message a month. Before 60 days are there it is 1.5. After a message the sum must stay below the level for a day before the next one.
+
+**Practice** (troubles found, and wrong messages a month for the whole spacecraft):
+
+| | Troubles | New rule | Today's alert | Simple limit of EXP-074 |
+|---|---|---|---|---|
+| ESA Mission 1 | 115 | 70, 0.23 | 34, 0.25 | 26, 0.05 |
+| Kepler | 16 | 3, 0.59 | 3, 1.18 | 3, 0.55 |
+| K2 | 9 | 4, 0.98 | 1 | 0 |
+| TESS | 26 | 14, 0.79 | 13 | 11 |
+
+On TESS and K2 together today's alert sent 4.41 and the limit 0.83 wrong messages a month. All four sets were used before and about 550 variants were tried on them, so the numbers of the new rule are optimistic. Choosing the variant without the mission it is then counted on gives 58, 3, 3 and 12. The mean share found is 45% as chosen and 37% that way, so a pass at 40% is not to be expected with confidence. On Kepler the rule is weak.
+
+**Rejected in practice:** adding today's alert as a fourth sign (no gain, 44.3% against 44.5%); one fixed level for all missions; the largest or the mean of the signs instead of squares; a silence of three days, because a rule that is always on sends few messages and the level then sinks to nothing.
+
+**Compared with** today's alert, the rule of EXP-074 (for information), and a limit in standard deviations from the mean of the whole past. The level of the limit is chosen on the test itself, the one that finds most without more wrong messages than the new rule, which favours the limit. A message counts from an hour before a trouble begins to six hours after its end or its first day.
+
+**Questions, run once:**
+1. *Usable:* at least 40% of the troubles found, with at most one wrong message a month.
+2. *Better than today's alert:* more troubles found, with a 95% interval above zero (troubles drawn at random), and no more wrong messages.
+3. *Better than a simple limit:* the same, against the limit above.
+
+Only if all three pass does the rule become a proposal for the product. If not, it stays out.
+
+**Result** (run once; 465 channels, 17 October 2005 to 30 May 2015, 112 months of data; 76 of the 77 troubles have readings):
+
+| | Found, of 76 | Within an hour | Wrong a month | Found by chance |
+|---|---|---|---|---|
+| New rule | **21 (28%)** | 5 | 0.70 | 3.4% |
+| Today's alert | 29 (38%) | 15 | 4.79 | 20.0% |
+| Simple limit, 50 standard deviations | 10 (13%) | 5 | 0.52 | 2.8% |
+| Rule of EXP-074, for information | 26 (34%) | 6 | 1.06 | 4.7% |
+
+1. *Usable:* **FAIL.** 28% found, 40% were needed. The wrong messages stayed below one a month.
+2. *Better than today's alert:* **FAIL.** 11 percentage points fewer troubles (interval 21 fewer to 0), with one seventh of the wrong messages.
+3. *Better than a simple limit:* **PASS.** 14 points more (7 to 22).
+
+"Chance" is the share found when the same messages are moved by a random time. Of the 176 wrong camera temperatures with readings the new rule told 2, today's alert 101. In the middle the new rule spoke 7 hours after the begin of a trouble.
+
+**Looked at afterwards, not planned:**
+- What was found depends on the kind of trouble: 6 of 9 low battery voltages, but 2 of 19 star tracker failures, 2 of 12 angular momentum errors and 1 of 5 noisy detectors. Of the other 31, 10 were found. Today's alert found 4 of the 19 star tracker failures, the limit 2.
+- In all 55 missed troubles the sum stayed below the level. 10 came to at least 80% of it, 26 not even to half.
+- The self-set level was too careful here. It holds all messages, right ones too, to one a month. With 1.5 allowed instead of 1, the rule would have found 28 (37%) with 0.95 wrong ones a month, and with 2 it would have found 32 (42%) with 1.36. These numbers were chosen on the test and prove nothing.
+- Whether a "wrong" message was something real that the logs do not mention cannot be checked.
+
+**What it means:** the level that sets itself carried over: 0.70 wrong messages a month on a spacecraft it had never seen, where the fixed limits needed 50 standard deviations for that. The share found did not: 45% in practice, 37% when chosen without the mission it was counted on, 28% here.
+
+**To beat:** 40% of the troubles with at most one wrong message a month. Suzaku is used up for alerts.
+
+---
+
 ## EXP-074: Live alerts for a whole spacecraft, tested on two space telescopes not opened before
 
 **Date:** 2026-12-28

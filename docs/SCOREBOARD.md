@@ -2,7 +2,7 @@
 
 One row per job that ChronoScope does. Every new version is compared with the best result here before it goes in. The numbers come from [EXPERIMENTS.md](EXPERIMENTS.md), failures included.
 
-**Last updated:** 2026-12-29, up to EXP-074 (EXP-048: first part, EXP-061: running).
+**Last updated:** 2026-12-29, up to EXP-075 (EXP-048: first part, EXP-061: running).
 
 | Job | Best so far | The simple method next to it | The next version has to beat |
 |---|---|---|---|
@@ -32,6 +32,7 @@ One row per job that ChronoScope does. Every new version is compared with the be
 | How long does live data take to become a report? | Samples 2 to 5 minutes old on arrival, then 9 to 12 s to the report, 0 of 442,151 samples lost, EXP-048 (two satellites, 40 minutes) | - | The same without a loss over a week, and on a source with a delay of seconds |
 | What was it last time? (one satellite's own past events) | Same main cause for 47 of 52 and 226 of 261, EXP-036 | Most common cause: 12 of 52 | The same between machines: 50 of 64 was not enough, EXP-040 |
 | Alert by itself, live, single sensors (a river, technicians' marks, 30 sensors) | **Partly passed.** 11.0% of 1,114 troubles found, 74% of the messages right, 0.64 wrong ones per sensor and year, EXP-073; not in the product. Weather station: 1 of 57 | today's alert 4.2%, 67%, 0.52. Limit at 5 standard deviations 6.6%, 75%, 0.43 | 11.0% with at most 0.43 wrong messages per sensor and year, at another place |
+| Alert by itself, live, one message for a whole spacecraft (Suzaku, 76 troubles from the team's logs) | **No pass.** 21 of 76 with 0.7 wrong messages a month, EXP-075; not in the product | today's alert 29 with 4.8 a month, limit at 50 standard deviations 10 with 0.5 | At least 40% found with at most one wrong message a month, on a spacecraft not used yet |
 | Alert by itself, live, one message for a whole spacecraft (TESS and K2, 35 troubles from the teams' notes) | **No pass.** 8 of 35 with 1.0 wrong messages a month, EXP-074; not in the product | today's alert 14 with 4.4 a month, limit at 30 standard deviations 11 with 0.8 | At least 40% found with at most one wrong message a month, on TESS sectors after 107 |
 | Alert by itself, live | **No pass on real machines.** Best sign: the repaired alert on 11 years of ESA Mission 1, 43 of 79 anomalies with 1.1 other alarms a month, EXP-050 | Fixed threshold there: 35 of 79 with 5.2 a month. A tuned one was ahead on most other sets, EXP-031, EXP-034 | At least 40% of the anomalies with at most one other alarm a month, on a satellite not used yet |
 | Alarm only when several channels jump together | **No pass.** 5 of 7 real faults within a minute, but 3.7 alarms a week in flight, EXP-049; then 3 other alarms in 11 years, but 12 of 79 anomalies, EXP-050 | The alert above | 40% of the anomalies with at most one other alarm a month |

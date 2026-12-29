@@ -76,6 +76,8 @@ Read this first in every session. Update it at the end. The detailed record is i
   At a weather station it was of no use, it went off when it rained. About nine of ten marked troubles stay unseen.
 - **A live alert for a whole spacecraft (EXP-074, DEC-074), failed, not in the product:** on NASA's TESS and on Kepler's second mission, neither used before, it found 8 of 35 troubles from the teams' notes with 1.0 wrong messages a month. Today's alert found 14 with 4.4, a simple limit 11 with 0.8.
   In practice it had been well ahead. Most resets it missed moved several channels very far at once, which the rule does not count.
+- **A live alert that counts jumps (EXP-075, DEC-075), failed, not in the product:** on nine years of the X-ray satellite Suzaku, not used before, it found 21 of 76 troubles from the team's logs with 0.7 wrong messages a month. Today's alert found 29 with 4.8, a simple limit 10 with 0.5. The mark was 40% found.
+  Its level sets itself, and that kept the wrong messages below one a month on a spacecraft it had never seen.
 - **A frozen sensor (EXP-043), automatic alert failed:** on ESA Mission 2, 4 of 13 incidents matched an ESA label on the same channel, and half were needed. Not in live mode. A team can set
   the longest time a channel may keep one value (`channels.unchanged`, DEC-047), and `pilot rehearse` names limits that would have stayed quiet.
 - **Version 0.2.0, the first numbered one:** [published](https://github.com/PELEDIYAS369/ChronoScope/releases/tag/v0.2.0) on 2026-12-23, meant for trials. What it does and does not do is in [CHANGELOG.md](../CHANGELOG.md).
