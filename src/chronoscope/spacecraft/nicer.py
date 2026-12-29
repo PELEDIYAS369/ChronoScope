@@ -385,13 +385,18 @@ def read(root: Path, workers: int = 3) -> tuple[pd.DataFrame, int]:
     files = sorted((root / "nicer/bins").glob("*.npz"))
     names = [f"{b}/{c.removeprefix('MPU_')}" for b in range(7) for c in BOX] + [f"{b}/{c.removeprefix('MPU_')}_{k}" for b in range(7) for c in DETECTOR for k in range(8)] + list(POINTING)
     at = {k: i for i, k in enumerate(sorted(names))}
-    v = np.full((3, end - begin, len(at)), np.nan, np.float32)
-    with ProcessPoolExecutor(workers) as pool:
-        for p in pool.map(_bins, files, chunksize=32):
-            for k, (u, m) in p.items():
-                ok = (u >= begin) & (u < end) & np.isfinite(m[0])
-                if k in at and ok.any():  # two observations can share a quarter of an hour: the later one stays
-                    v[:, u[ok] - begin, at[k]] = m[:, ok]
+    table = root / "nicer/table.npy"
+    if not table.exists():  # a quarter of an hour of reading, once
+        v = np.full((3, end - begin, len(at)), np.nan, np.float32)
+        with ProcessPoolExecutor(workers) as pool:
+            for p in pool.map(_bins, files, chunksize=32):
+                for k, (u, m) in p.items():
+                    ok = (u >= begin) & (u < end) & np.isfinite(m[0])
+                    if k in at and ok.any():  # two observations can share a quarter of an hour: the later one stays
+                        v[:, u[ok] - begin, at[k]] = m[:, ok]
+        np.save(root / "nicer/part.npy", v)
+        (root / "nicer/part.npy").rename(table)
+    v = np.load(table)
     index = pd.DatetimeIndex(pd.to_datetime(ZERO + 900.0 * np.arange(begin, end), unit="s"))
     some = np.flatnonzero(np.isfinite(v[0]).any(1))
     v, index = v[:, some[0]:some[-1] + 1], index[some[0]:some[-1] + 1]
