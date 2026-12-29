@@ -23,7 +23,8 @@ function Install([string[]] $more = @()) {
 try {
     New-Item -ItemType Directory -Force "$root\config" | Out-Null   # the example's data lie beside its mapping file
     Copy-Item "$repo\examples\pilot\demosat.csv" "$root\config\"
-    Install '-Config', "$repo\examples\pilot\demosat.yaml"
+    $later = (Get-Date).AddHours(12).ToString('HH:mm')   # so that the daily backup never comes in the middle of this test
+    Install '-Config', "$repo\examples\pilot\demosat.yaml", '-BackupAt', $later
     $token = ((Get-Content "$root\config\demosat.env") -match '^CHRONOSCOPE_HOOK_TOKEN=')[0].Split('=')[1]
     Wait-Until 'the web page says live mode runs' { Test-Page }
     Wait-Until 'the web page reads the mapping file' { Select-String -Path "$root\logs\demosat-listen.log" -Pattern 'told when live mode stops' -Quiet }

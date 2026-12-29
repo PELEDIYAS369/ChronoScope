@@ -11,6 +11,89 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-074: Live alerts for a whole spacecraft, tested on two space telescopes not opened before
+
+**Date:** 2026-12-28
+**Status:** COMPLETE: all three questions FAIL. On 35 troubles of TESS and K2 the new rule found 8, today's alert 14 and a simple limit 11. It is not in the product.
+Plan and code were pushed (24f2b80, 0f14667) before any reading of the test was scored; run once.
+
+**Why:** EXP-073 beat today's alert (`channels.unusual`, DEC-051) on a river, but not a simple limit, and it was of no use where a sensor rests at one value and jumps. From here on the data are from spacecraft only.
+
+**Data, new to this project (public domain, archive.stsci.edu):**
+
+| | What | Channels | Used for |
+|---|---|---|---|
+| Kepler, 2009 to 2013 | pointing errors, wheel speeds, temperatures | 39 | practice |
+| K2, the second mission of the same telescope, 2014 to 2018 | the same | about 39 | **test** |
+| TESS, 2018 to 2026 | engineering data of the four cameras and their computers, star guiding | about 600 | **test** |
+
+ESA Mission 1, used many times before, is the second practice set.
+
+**Troubles:** what the mission teams wrote in their data release notes, for example a safe mode, a star tracker upset, a failed detector module or lost fine pointing, with the time they gave. The test ends with the last note of TESS, on 7 September 2026. All notes (121 of TESS, 65 of Kepler and K2) were searched by keyword and the lists written into the code before any telemetry of the test was looked at: 27 for TESS and 9 for K2.
+With readings at that time, 26 and 9 are left. Left out, with the reason in the code: two full recorders after missed downlinks (nothing was wrong on board), one safe mode whose telemetry was given up, and everything in the first 67 days, which are the history. Planned work (engineering tests, shutdowns for an eclipse) is neither right nor wrong. Downlinks and momentum dumps are everyday work: a message then is wrong.
+
+**Why troubles are missed and messages are wrong (practice):**
+- Many wrong messages repeat one state: a heater that switches for weeks, a sensor that stays at a new level. On Kepler, at a level of 5, 36 of 84 wrong messages came from a channel that had already caused one in the two weeks before, and 14 others followed a gap in the data.
+- The more channels there are, the more often a fixed level is reached somewhere by chance. TESS has about 600.
+- Some troubles move every channel a little and none much. When detector module 3 failed in 2010, all temperatures sank together, and no channel alone was unusual.
+- In a safe mode the archive often holds no telemetry at all. Then only the return of the data can show it, hours later. In a live link the silence itself would be told first (`watch` does that today); this test does not count it, for any rule.
+
+**The rule (`spacecraft/space_alerts.py`), one message for the whole spacecraft when either is true:**
+1. *One channel:* its sum of weak signs (EXP-073, weights unchanged) is at least 5 instead of 4, and the highest sum of all channels was that high on at most 5% of the days of the past year.
+2. *All together:* the change of all channels over eight hours, whitened by how they moved together in the last 60 days, is as large as on at most one earlier day in 40.
+
+A channel that has spoken stays quiet until it was calm for three days. Messages less than six hours apart are one. The same two rules hold for the alerts compared with. How far the readings of 15 minutes lay apart is a channel of its own.
+
+**Practice.** The settings were chosen on these numbers after about 100 variants, and the weights were learned partly on ESA Mission 1, so they are optimistic. Troubles found, and wrong messages a month for the whole spacecraft:
+
+| | Troubles | New rule | Today's alert | Simple limit, best level with no more wrong messages |
+|---|---|---|---|---|
+| Kepler 2009 to 2013 | 16 | 8, 0.98 | 3, 1.18 | 3, 0.55 |
+| ESA Mission 1 | 115 | 53, 0.07 | 34, 0.25 | 26, 0.05 |
+
+On Kepler most of them are found late, 13 hours after the begin in the middle, because the data stop in a safe mode.
+
+**Rejected in practice:** the sum over all channels; the second or fourth highest channel; two samples in a row; one weighted sum of both halves; the common change over 15 minutes or two hours.
+
+**Compared with:** today's alert and a limit in standard deviations from the mean of the whole past, on the same channels. The level of the limit is chosen on the test itself: the one that finds most without more wrong messages than the new rule. That favours the limit.
+
+**A message counts** for a trouble from an hour before its begin to six hours after its end or its first day. A trouble with no reading at all in that time is left out for all rules.
+
+**Questions, on TESS and K2 together, run once:**
+1. *Better than today's alert:* more troubles found, with a 95% interval above zero (troubles drawn at random), and no more wrong messages.
+2. *Better than a simple limit:* the same, against the limit above.
+3. *Usable:* at least 40% of the troubles found, with at most one wrong message a month. This is the mark set after EXP-050.
+
+Only if all three pass does the rule become a proposal for the product. If not, it stays out.
+
+**Result** (run once; 35 troubles, 145 months of data; wrong messages a month for the whole spacecraft):
+
+| | Found, of 35 | TESS, of 26 | K2, of 9 | Wrong a month | Found by chance |
+|---|---|---|---|---|---|
+| New rule | **8 (23%)** | 6 | 2 | 1.02 | 3.5% |
+| Today's alert | 14 (40%) | 13 | 1 | 4.41 | 12.6% |
+| Simple limit, 30 standard deviations | 11 (31%) | 11 | 0 | 0.83 | 2.5% |
+
+1. *Better than today's alert:* **FAIL.** 17 points fewer found (95% interval 34 fewer to equal), with a quarter of the wrong messages.
+2. *Better than a simple limit:* **FAIL.** 9 points fewer (29 fewer to 11 more).
+3. *Usable:* **FAIL.** 23% instead of 40%, and 1.02 instead of at most 1.0 wrong messages a month.
+
+No rule here is usable: today's alert finds 40%, but with 4.4 wrong messages a month. "Chance" is the share found when the same messages are moved by a random time.
+
+**Looked at afterwards, not planned:**
+- Seven of the eight troubles that the limit found and the new rule missed are resets of the instrument or a computer, or a safe mode, on TESS. In the six resets among them, 5 to 11 channels at once were 50 to 158 standard deviations away from their past. The sum of weak signs does not count how far a value goes, only how rare that is. It was 7.1 for the first of them and 3.5 to 4.8 for
+  the next five, below the 5 that was needed; the likely reason is that a state seen before is no longer rare. The first was held back by the condition "that high on at most 5% of the days".
+- The sum reached 5 on 11% of the days on TESS, against 3% on K2: with about 1,100 columns a fixed level is reached more often.
+- The sign for all channels together found 3 of 35, with 0.25 wrong messages a month. In practice it found much more on ESA Mission 1.
+- The two find different things: 5 of the 8 of the new rule were not found by the limit. 17 of the 35 were found by none of the three.
+- Whether a "wrong" message was something real that the notes do not mention cannot be checked.
+
+**What it means:** the lead in practice (8 against 3 on Kepler, 53 against 34 on ESA Mission 1) did not carry over to a new spacecraft. The size of a jump, in several channels at once, was the best sign of a reset on TESS, and the rule threw it away.
+
+**To beat:** 40% of the troubles with at most one wrong message a month. TESS until Sector 107 and K2 are used up. TESS adds a sector about every month, with notes, so later sectors can be a new test.
+
+---
+
 ## EXP-073: A live alert that adds up weak signs. Does it find more real sensor troubles than today's alert?
 
 **Date:** 2026-12-28
