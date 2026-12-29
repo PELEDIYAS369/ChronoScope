@@ -6,6 +6,21 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-076: The live alert that learns from marks stays out of the product
+
+**Date:** 2026-12-29
+**Status:** Accepted with the merge of its pull request
+
+**Decision:** `channels.unusual` keeps the rule of DEC-051. The learning of EXP-076 (level and channel weights from the team's marks, checked on the team's own past, every version kept) is research code only.
+
+**Why:** on NICER, not used before, it found 15 of 69 troubles that the team had written down, the same alert without learning 14. The marks were 40% found and a clear lead over no learning. Only the lead over a simple limit was reached (6 found). In practice on five missions it had been 140 against 112 of 242.
+
+**Rejected:** a more flexible learner. More than 100 variants were tried in practice and weights for single channels added 3 troubles of 242. With about nine troubles a year there is little to learn from.
+
+**Consequences:** live alerts are still not validated. The level learned from wrong messages alone is worth keeping: it held them below one a month on a spacecraft it had never seen. The next try should add signs rather than learning, first of all status flags that almost never change.
+
+---
+
 ## DEC-075: The live alert that counts jumps stays out of the product
 
 **Date:** 2026-12-29

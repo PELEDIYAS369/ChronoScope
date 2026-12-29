@@ -11,6 +11,93 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-076: A live alert that learns from the team's marks, tested on NICER
+
+**Date:** 2026-12-29
+**Status:** COMPLETE: questions 1 and 2 FAIL, question 3 PASS. On 69 troubles of NICER the learning alert found 15, the same alert without learning 14 and a simple limit 6. It is not in the product.
+Plan, code, list of troubles and pass marks were pushed (6ea5239) before any reading of the test was looked at or scored; run once.
+
+**Why:** the alert of EXP-075 found 21 of 76 troubles on Suzaku with 0.70 wrong messages a month. It treats every channel alike and never hears whether a message was right. A team knows. If it marks each message as right or wrong, and adds the troubles that were missed, the alert could learn what matters on that spacecraft.
+
+**What is learned** (`spacecraft/self_learning.py`). The signs are those of EXP-075, unchanged. Marks are used from seven days after the end of a trouble, never earlier:
+1. *The level.* Every week it is set to the lowest that would have sent at most 0.9 **wrong** messages a month in the past year, a little below the one that is allowed. Without marks, right messages count too, as in EXP-075.
+2. *The weights.* Every four weeks a logistic regression is made anew around the unlearned sum: which channels, going up, going down or showing weak signs, came with troubles, and which came with everyday work. Examples of a trouble are the strongest hour of each marked trouble; all other hours that stood out are everyday work. With few marks the weights stay near zero and the alert stays as it was.
+3. *The check.* The version with weights is used only while it has found more of the marked troubles than the version without, each at its own level on the whole past. Every version is kept, so a team can see what changed and go back.
+
+**Practice** (every mission gone through in order, as if live; troubles found, and wrong messages a month):
+
+| | Troubles | Without learning | Only the level learned | Learning |
+|---|---|---|---|---|
+| Suzaku | 76 | 21, 0.70 | 26, 0.82 | 26, 0.84 |
+| ESA Mission 1 | 115 | 70, 0.23 | 89, 0.70 | 91, 0.73 |
+| Kepler | 16 | 3, 0.59 | 4, 0.76 | 5, 0.82 |
+| K2 | 9 | 4, 1.03 | 4, 0.95 | 4, 0.95 |
+| TESS | 26 | 14, 0.79 | 14, 0.97 | 14, 0.97 |
+| Together | 242 | 112 | 137 | 140 |
+
+All five were used before and more than 100 variants were tried on them, so these numbers are optimistic.
+
+**What practice already says:** almost all of the gain comes from the level. Marks let the alert be bolder, because right messages no longer use up the one message a month. The weights add little: 3 troubles of 242. Against the unlearned alert with a fixed level picked afterwards so that it sends as many wrong messages, learning only ties (with one wrong message a month allowed: Suzaku 26 and 26, ESA 92 and 91, Kepler 5 and 5, K2 4 and 4, TESS 15 and 15). So a pass of question 2 would mean that marks help to find the right boldness by itself, not that the alert knows the causes. This stricter comparison is reported with the result.
+
+**Test data, new to this project:** NICER, NASA's X-ray telescope on the International Space Station, June 2017 to 2025. Housekeeping of all its observations in NASA's public archive (63,687 in the listing): voltages, currents and temperatures of the seven detector boxes and their 56 detectors, error counters, pointing errors, stars in view, whether the star tracker and GPS solutions are valid; about 485 channels, shortened to 15 minutes. Set points, states and counts of photons from the sky are left out by name. Files of two observations were opened to read the names of the columns and to check the shortening; nothing was scored. Its instruments stand on a station, not on a satellite of their own.
+
+**Troubles:** what the team wrote in its public log ("NICER Significant Events", 1,284 entries). The lists are in the code (`spacecraft/nicer.py`):
+- 70 unexpected troubles: 22 times a stuck star tracker, 17 times no GPS (mostly with a safe mode), 6 times a diverged position solution, detector boxes that went off, computer resets, motor trouble, a light leak, overheating. Only entries whose begin is given. Entries less than six hours apart are one; without an end, a trouble lasts a day.
+- Neither right nor wrong, 6% of the time: planned work (folded away, switched off, detectors warmed up for repair, settings changed), mistakes of people, troubles of the station itself (power, attitude, leaks), 19 times when the log says only when a trouble was noticed (the two days before), and the time after July 2025, when motor and cooling had failed.
+- Everything else counts as wrong, also routine work such as updates and look-aways.
+
+The first 67 days with data are the history. A trouble without a reading at its time is left out for every rule.
+
+**Compared with** the same alert without learning as it ran on Suzaku; the version that learns only the level; today's alert; and a limit in standard deviations whose level is chosen on the test itself, the one that finds most without more wrong messages than the learning alert, which favours the limit. A message counts from an hour before a trouble begins to six hours after its end or its first day.
+
+**Questions, run once:**
+1. *Usable:* at least 40% of the troubles found, with at most one wrong message a month.
+2. *Better than without learning:* more troubles found, with a 95% interval above zero (troubles drawn at random), and at most one wrong message a month.
+3. *Better than a simple limit:* the same, against the limit above.
+
+Only if all three pass does learning become a proposal for the product. If not, it stays out.
+
+**What to expect:** star tracker troubles left few traces on Suzaku (2 of 19 found) and are a third of the list here, so 40% is not to be expected with confidence.
+
+**Result** (run once; 459 channels, 31 August 2017 to 4 July 2025, 93 months of data; 69 of the 70 troubles have readings and are judged):
+
+| | Found, of 69 | Within an hour | Wrong a month | Found by chance |
+|---|---|---|---|---|
+| Learning | **15 (22%)** | 4 | 0.90 | 3.3% |
+| Without learning | 14 (20%) | 3 | 0.47 | 2.0% |
+| Only the level learned | 14 (20%) | 4 | 0.85 | 3.0% |
+| Today's alert | 23 (33%) | 7 | 8.06 | 15.3% |
+| Simple limit, 50 standard deviations | 6 (9%) | 1 | 0.63 | 1.8% |
+
+1. *Usable:* **FAIL.** 22% found, 40% were needed. The wrong messages stayed below one a month.
+2. *Better than without learning:* **FAIL.** One trouble more, 1 percentage point (interval 4 fewer to 7 more), with twice the wrong messages.
+3. *Better than a simple limit:* **PASS.** 13 points more (4 to 22).
+
+The stricter comparison: without learning, at a fixed level picked afterwards (1.50), also 15 are found, with 0.74 wrong messages a month. Learning brought nothing here.
+
+**Looked at afterwards, not planned:**
+
+| Kind of trouble | Number | Learning | Without learning | Today's alert |
+|---|---|---|---|---|
+| Star tracker stuck | 22 | 0 | 0 | 1 |
+| No GPS | 17 | 2 | 1 | 6 |
+| Detector box went off | 8 | 6 | 7 | 7 |
+| Position solution diverged | 6 | 1 | 0 | 1 |
+| Computer reset itself | 5 | 5 | 5 | 5 |
+| Others | 11 | 1 | 1 | 3 |
+
+- *What shook many channels at once was found, with or without learning:* 11 and 12 of the 13 detector boxes and computer resets.
+- *A stuck star tracker leaves no trace in the readings used.* It stops storing pictures but goes on measuring. In all 22 cases each of the nine pointing channels looks like the three days before. No rule on these channels can find a third of the list.
+- *A diverged position solution shows in one channel only.* The flag that says the GPS solution is good drops clearly in 5 of 8 cases (two of them together with a stuck star tracker). The rule asks for several channels, so one flag never reaches the level, and eight marks in eight years are too few to learn it from.
+- *Being bolder did not help.* In practice more messages meant more troubles found, since many lay just below the level. Here 35 of the 54 missed troubles did not reach half of a level of 1.5, and only 6 came to 80% of it.
+- 16 of the 84 wrong messages came within six hours of another entry in the log, 8 would by chance: spacecraft docking, turns of the station, a spacewalk to repair the instrument that should have been on the list of planned work. Whether the others were something real cannot be checked.
+
+**What it means:** marks teach the alert how bold it may be, and it kept that promise on a new spacecraft (0.90 wrong messages a month). They do not make a trouble visible that the signs do not show, and a spacecraft has too few troubles, about nine a year here, to learn single channels from. The next gain must come from better signs, not from more learning: above all status flags that almost never change, where a single one should be enough.
+
+**To beat:** 40% of the troubles with at most one wrong message a month. NICER is used up for alerts.
+
+---
+
 ## EXP-075: Live alerts that count how far a spacecraft's channels jump, tested on Suzaku
 
 **Date:** 2026-12-29

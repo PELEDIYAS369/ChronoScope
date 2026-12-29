@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import http.client
 import io
 import json
 import re
@@ -279,7 +280,7 @@ def _web(url: str) -> bytes:
         try:
             with urllib.request.urlopen(url, timeout=120) as h:
                 return h.read()
-        except OSError:
+        except (OSError, http.client.IncompleteRead):
             if k == 5:
                 raise
             time.sleep(2 ** k)
