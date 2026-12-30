@@ -29,7 +29,7 @@ import numpy as np
 import pandas as pd
 
 from src.chronoscope.spacecraft import jump_alerts as jumps
-from src.chronoscope.spacecraft import rxte
+from src.chronoscope.spacecraft import rxte, self_learning
 from src.chronoscope.spacecraft import space_alerts as whole
 
 DAY, START, HOUR = jumps.DAY, jumps.START, jumps.HOUR
@@ -242,9 +242,10 @@ def main(argv: list[str] | None = None) -> None:
     e = all_changes(s)
     np.savez_compressed(a.json.with_name(a.json.stem + "_changes.npz"), changes=e, names=np.array(s.names))
     appears, gone = status(e, s.names, round((t[0] - rxte.ZERO) / 900), there)
-    q = whole.scores(v, plain)
-    base = jumps.strength(q, there)
-    np.savez_compressed(a.json.with_suffix(".npz"), t=t, there=there, appears=appears, missing=gone, values=base, furthest=jumps.furthest(q["far"]), together=q["together"], top=q["top"])
+    del s
+    q = self_learning.tables(v, plain, a.json.parent / "rxte_parts")  # the rule of EXP-075, a part of the channels at a time
+    base = q["strength"]
+    np.savez_compressed(a.json.with_suffix(".npz"), t=t, there=there, appears=appears, missing=gone, values=base)
 
     def sent(high: np.ndarray, allowed: float) -> np.ndarray:
         return whole.messages(jumps.tuned(high, t, there, allowed)[0], t)
@@ -255,7 +256,7 @@ def main(argv: list[str] | None = None) -> None:
 
     told = {"values": sent(base, VALUES), "appears": sent(appears, APPEARS), "missing": sent(gone, GONE)}
     told = {"new": joined(told.values())} | told | {f"values, {k} allowed": sent(base, k) for k in (1.25, 1.5, 1.75, 2.0, 2.5, 3.0)}
-    told |= {"today": plainly(whole.quiet(q["today"], 1))} | {f"limit at {k}": plainly(whole.quiet(q["far"], k)) for k in whole.LEVELS}
+    told |= {"today": plainly(q["today"])} | {f"limit at {k}": plainly(q["limits"][:, i]) for i, k in enumerate(whole.LEVELS)}
     out = judge(told, t, there, found, neither)
     a.json.write_text(json.dumps(out, indent=1))
     for k, r in out["rules"].items():
