@@ -38,6 +38,7 @@ that test was set up so it could fail, what else was tested, and what did fail.
 | The part that failed, or one that only reacts to it? 198 natural troubles of real drones (EXP-059) | The system that failed in the first three for 64%, the version before 52%, simple methods 28 to 41%, chance 41% | Pass |
 | The same after a repair for GPS troubles, 60 sensor failures of a simulated drone (EXP-060) | GPS 10 of 10 as before; all six sensors 80%, the version before 25%, z-score 55%, chance 23% | Pass |
 | Delay on two real satellites followed live for 40 minutes, 114 channels (EXP-048, first part) | Samples 2 to 5 minutes old on arrival, reports 9 to 12 s after their data, none of 442,151 samples lost | Pass |
+| 48 real solar flares on the same satellites in the week after (EXP-048, second part) | An X-ray channel in the first three for 18 of 48; z-score 23, luck about 5. The order in use since 24 December: 26, measured afterwards | Fail |
 | A live alarm when several channels jump together: EIRSAT-1 (EXP-049), then 11 years of ESA Mission 1 (EXP-050) | 5 of 7 real faults, but 3.7 alarms a week in flight; then 3 false alarms in 11 years, but 12 of 79 anomalies | Fail, fail |
 | Automatic alert for a frozen channel: ESA Mission 2, then a metro compressor (EXP-043) | 4 of 13 incidents matched an ESA label, half were needed; 41% of invented freezes announced | Fail, fail |
 | Do geomagnetic storms make CubeSats reset more? 8 CubeSats (EXP-011) | Rate ratio 0.96 (95% CI 0.83 to 1.11) | No detectable effect |

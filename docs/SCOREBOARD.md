@@ -2,7 +2,7 @@
 
 One row per job that ChronoScope does. Every new version is compared with the best result here before it goes in. The numbers come from [EXPERIMENTS.md](EXPERIMENTS.md), failures included.
 
-**Last updated:** 2026-12-30, up to EXP-077 (EXP-048: first part, EXP-061: running).
+**Last updated:** 2026-12-30, up to EXP-077 (EXP-061: running).
 
 | Job | Best so far | The simple method next to it | The next version has to beat |
 |---|---|---|---|
@@ -30,6 +30,7 @@ One row per job that ChronoScope does. Every new version is compared with the be
 | Which part keeps failing, when the trouble comes back for minutes over days? | **No pass.** 9 of 31 problems on 9 real wind turbines (EXP-052); 8 of 19 in the two years after, when all the returns are compared (EXP-053) | `pilot rank` on the same problems: 9 of 31 and 8 of 19 | Right for at least half, and 3 more than `pilot rank`, with samples every minute or faster and the fault named by a repair report |
 | How soon is that answer right? | After 2 minutes for 31 of 51 attacks, 1 wrong early answer, EXP-046 | z-score at 2 minutes: 23 of 51, and it does not say when to trust it | More than 31 of 51 within 10 minutes, with at least 97% right and at most 3 of 100 ordinary moments |
 | How long does live data take to become a report? | Samples 2 to 5 minutes old on arrival, then 9 to 12 s to the report, 0 of 442,151 samples lost, EXP-048 (two satellites, 40 minutes) | - | The same without a loss over a week, and on a source with a delay of seconds |
+| Which sensor shows a real solar flare, as it happens? (two satellites, 114 channels, 10 minutes) | **Failed.** 18 of 48 flares in the first three, EXP-048. Today's order 26 of 48 (measured afterwards) | z-score: 23 of 48; luck about 5 | 26 of 48 and more than the z-score, on flares that have not happened yet; at most 10 early answers at 100 ordinary moments (23 now) |
 | What was it last time? (one satellite's own past events) | Same main cause for 47 of 52 and 226 of 261, EXP-036 | Most common cause: 12 of 52 | The same between machines: 50 of 64 was not enough, EXP-040 |
 | Alert by itself, live, single sensors (a river, technicians' marks, 30 sensors) | **Partly passed.** 11.0% of 1,114 troubles found, 74% of the messages right, 0.64 wrong ones per sensor and year, EXP-073; not in the product. Weather station: 1 of 57 | today's alert 4.2%, 67%, 0.52. Limit at 5 standard deviations 6.6%, 75%, 0.43 | 11.0% with at most 0.43 wrong messages per sensor and year, at another place |
 | Alert by itself, live, one message for a whole spacecraft, with status signals (RXTE, 44 troubles from the team's pages) | **No pass, closely.** 17 of 44 (39%) with 1.26 wrong messages a month, EXP-077; not in the product | without status signals 8 with 0.85 a month, today's alert 10 with 1.31, limit at 30 standard deviations 5 with 1.26 | At least 40% found with at most one wrong message a month, on a spacecraft not used yet |
@@ -63,6 +64,7 @@ One row per job that ChronoScope does. Every new version is compared with the be
 | a step is missing or comes twice | it comes only a little later than usual | the wait has to stand out from the usual spread: one glitch 100%, a late sensor 43%, EXP-057 |
 | there is a sample every few seconds | there is one every 5 minutes | nothing can be seen in 2 minutes; the answer then takes as long as a few samples |
 | all channels arrive at about the same time | some arrive minutes later | the first report lacks them and is updated: a score just above the level can fall below it again, EXP-048 |
+| the trouble is stronger than what the past holds | the same thing happened often before, only weaker or as strong | a move that is not rare gets a low score: flares stronger than two thirds of the earlier ones 16 of 32, weaker ones 2 of 16, EXP-048 |
 | past stretches come from the same machine | they come from another machine | which sensors a machine has says almost as much as the fault, EXP-040 |
 | a fault moves many channels at once and far | it moves few channels or only a little | a high bar for alarms keeps the lost readings and mode changes out, and the small faults with them: 44 of 79 anomalies never went beyond it, EXP-050 |
 | a lost reading is left out by the receiver | it arrives as a 0 in several sensors at once | it looks like a jump of all of them: 26 of 32 false alarms in flight, EXP-049 |
@@ -81,5 +83,5 @@ One row per job that ChronoScope does. Every new version is compared with the be
 ## Not covered yet
 
 - Any team's own data. Faults that nobody made on purpose, in short events, on a spacecraft.
-- Real data as it arrives, with a real event: the delay is measured (EXP-048), the solar flares of 23 to 30 December are being counted. No real fault yet.
+- Real data as it arrives, with a real event: the delay is measured and real solar flares were counted (EXP-048, failed). No real fault yet.
 - A better order for events longer than a day: today only the first day is looked at, and the report says so. Three attempts failed (EXP-051 to EXP-053).

@@ -2080,7 +2080,7 @@ Of the other six, three are restarts of a payload, one a payload's settings chan
 ## EXP-048: Two real satellites followed live, NOAA's GOES-18 and GOES-19
 
 **Date:** 2026-12-23
-**Status:** Part 1, the delay: PASS on all three marks. Part 2, a week of solar flares: RUNNING, judged once on 2026-12-30. Plan and code were pushed before the live run and before any of the flares that count.
+**Status:** Part 1, the delay: PASS on all three marks. Part 2, a week of solar flares: FAIL, 18 of 48 in the first three where 24 and more than the z-score's 23 were needed. Plan and code were pushed before the live run and before any of the flares that count.
 
 **Why:** every test so far replayed recordings. Nothing measured how old real data are when they arrive, or tried the ranking on events that had not happened yet.
 
@@ -2120,6 +2120,35 @@ A message about late data is now sent only when the first channel changes, or wh
 
 **Also seen:** one of the three marked times brought an early answer at 3.53, just above the 3.29 level, for a proton channel. Nothing is known to have happened then. Four minutes after the end the channel's next
 sample was in and the score was below the level again, 3.23. Three marks are too few for a rate; part 2 counts early answers at 100 ordinary moments.
+
+**Result of part 2 (2026-12-30, run once): FAIL.** 48 flares, 33 of class B and 15 of class C. 114 channels, 888,681 samples since 16 December. The run used the code that was pushed with the plan (123509b).
+
+| X-ray channel among the first three, of 48 | After 2 min | 5 min | **10 min (the mark)** | 30 min |
+|---|---|---|---|---|
+| Short-event score of the plan | 13 | 19 | **18** | 15 |
+| z-score | 6 | 13 | **23** | 21 |
+
+| Mark | Needed | Measured | |
+|---|---|---|---|
+| Right after 10 minutes | at least 24 of 48 | 18 | missed |
+| Chance of doing as well by luck | below 1% | below 0.001% (luck finds about 5) | met |
+| Against the z-score | more often right | 18 against 23 | missed |
+
+At 23 of 100 ordinary moments a channel reached the level of an early answer. On the test plant it was 3 (EXP-046).
+
+The feed has no gap in the week. NOAA itself gave no extreme-ultraviolet values of GOES-19 for 20 hours on 22 December. NOAA's list holds only 7 days, so the saved lists were joined.
+
+**Looked at afterwards (not a test; these flares are used up):**
+
+- **Weak flares are missed.** Class C 11 of 15, class B 7 of 33; z-score 13 and 10. Of the 32 flares stronger than two thirds of the earlier ones 16 were right (z-score 22), of the 16 weaker ones 2 (z-score 1).
+  The score asks how rare a move is, and the past already held 19 to 66 other flares.
+- **The missed ones are often still on the Sun.** In 36 of 48 one of the first three is an X-ray or an extreme-ultraviolet channel, both of which look at the Sun; z-score 28, luck about 21. The plan counted X-ray channels only.
+- **Today's `pilot rank`,** which takes out what the other channels explain (DEC-057, decided during this week): 26 of 48, class C 13 of 15, class B 13 of 33. The z-score has 23. The two differ on only 5 flares, so this is no proof of being better.
+
+**What it means:** as shipped before 24 December, the ranking was worse than a z-score at this job. Today's version is about level with it. Early answers are not reliable on a source like this one, where particle and ultraviolet
+channels are restless.
+
+**What to beat:** 26 of 48, and more than the z-score, on flares that have not happened yet; at most 10 of 100 ordinary moments with an early answer.
 
 ---
 

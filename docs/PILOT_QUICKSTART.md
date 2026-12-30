@@ -533,7 +533,7 @@ chronoscope pilot watch --store goes_store --config examples/pilot/goes_live.yam
 ```
 
 Mark any time with `chronoscope pilot mark --store goes_store --time ...`, and see the web page below with `pilot listen --store goes_store`. These channels measure the Sun and space around the satellites, not the satellites' own health.
-Measured on a 40-minute run (EXP-048): samples were 2 to 5 minutes old when they arrived, up to 9 minutes on the 5-minute channels, and a report followed its data after 9 to 12 seconds.
+Measured on a 40-minute run (EXP-048): samples were 2 to 5 minutes old when they arrived, up to 9 minutes on the 5-minute channels, and a report followed its data after 9 to 12 seconds. In the week after, the ranking named an X-ray channel for only 18 of 48 solar flares (z-score 23), and 23 of 100 ordinary moments would have brought an early answer: treat early answers with care on restless channels.
 
 ### Let your own alarms start the report
 
