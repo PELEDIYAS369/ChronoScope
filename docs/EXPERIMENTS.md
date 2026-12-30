@@ -11,6 +11,86 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-077: A live alert that also listens to status signals, tested on RXTE
+
+**Date:** 2026-12-30
+**Status:** COMPLETE: questions 1 and 2 FAIL, question 3 PASS. On 44 troubles of RXTE the new alert found 17 (39%) with 1.26 wrong messages a month, the alert of EXP-075 8 with 0.85. It is not in the product.
+Plan, code, list of troubles and pass marks were pushed (1a475ab) before any reading of the test was looked at or scored; run once. A first start ran out of memory before anything was scored; the channels were then taken part by part, as in EXP-076, with the same rule.
+
+**Why:** the alerts of EXP-075 and EXP-076 want several measured values to move together. A diverged position solution on NICER showed in one flag alone, and Suzaku's attitude computer gave an error number while its temperatures and voltages stayed as they were. Such status signals (on or off, mode, error number) had been left out by name.
+
+**What is new** (`spacecraft/status_alerts.py`). The alert of EXP-075 on the measured values stays as it is. Beside it, every whole-number signal that has shown at most 12 values so far is watched for two things:
+1. *A state appears* that the signal was in on few earlier days.
+2. *A usual state is missing* for two hours of readings: a switch that stays off, or something that always moves and stops.
+
+Each change is as rare as the share of earlier days with the same, or, if that is more common, the share of earlier days on which this signal did anything as rare. So a signal that often shows something new is quiet. All changes within an hour are added as squares; signals named after errors (ERR, FAIL, ABN, REJ and the like) are also looked at alone, because they drown among thousands of others. The levels set themselves every week from the past year as in EXP-075, with 1.0 message a month allowed for the measured values, 0.3 for states that appear and 0.2 for states that are missing. Nothing is learned from marks.
+
+**Practice** (each mission gone through in order, as if live; troubles found, and wrong messages a month):
+
+| | Troubles | EXP-075 | With status signals |
+|---|---|---|---|
+| Suzaku, 6,350 whole-number signals | 76 | 21, 0.70 | 27, 0.94 |
+| NICER, 74 | 69 | 14, 0.47 | 19, 0.60 |
+
+It helps on both. But more messages are sent too. On Suzaku the alert of EXP-075 alone finds as many (28 with 0.95) when it is allowed 1.5 messages a month; on NICER more boldness did not help (14 with 0.85, EXP-076). About 100 variants were tried on these two, so the numbers are optimistic. Tried and left out: how long an unusual state lasts, one rank for every part of the spacecraft, only signals with two or three values, and one common strength for values and states.
+
+**Test data, new to this project:** RXTE, NASA's X-ray satellite, 1996 to January 2012. Housekeeping of its pointed observations in NASA's public archive (110,948 folders in the listing), 20 tables of each, chosen by the names of tables and columns: the five counters, both X-ray clusters, the event analysers, attitude electronics and modes, instrument power, temperatures, spacecraft power and transmitters; shortened to 15 minutes. Slews have folders of their own and are left out. One observation was opened to read the names of the columns, and a dozen to check that the shortening works; nothing was scored.
+
+**Troubles:** what the team wrote in "XTE Big Events" and "RXTE Data Anomalies"; the lists are in the code (`spacecraft/rxte.py`):
+- 44 times something on board stopped, went wrong or was upset: 14 times an X-ray cluster stopped rocking (12 of them from December 2005 to May 2006), 9 times one stayed idle, off or in the wrong mode, 5 safe holds, event analysers, counters that lost their propane, a transmitter, a memory card, star trackers.
+- Neither right nor wrong: planned work, mistakes of people (commands, schedules, the ground), and data lost for a reason that is not given.
+- Everything else counts as wrong. Also the breakdowns of the counters, about 13 a month, which switch a counter off for a short time by design: a message for each would be a nuisance.
+
+The first 67 days are the history. A trouble without a reading at its time is left out for every rule.
+
+**Compared with** the alert of EXP-075 alone; the same with more messages allowed, chosen on the test itself so that it has no more wrong messages than the new alert, which favours it; today's alert; and a limit in standard deviations chosen in the same way. Counted as in EXP-074 to EXP-076.
+
+**Questions, run once:**
+1. *Usable:* at least 40% of the troubles found, with at most one wrong message a month.
+2. *Better than without status signals:* more troubles found than the alert of EXP-075, with a 95% interval above zero (troubles drawn at random), and at most one wrong message a month.
+3. *Better than a simple limit:* the same, against the limit above.
+
+Only if all three pass does it become a proposal for the product. If not, it stays out.
+
+**What to expect:** the second change, a usual state that is missing, was partly chosen with the published list in mind (a cluster that stops rocking); no reading was used for it. Practice found 28% and 36%, so 40% is not to be expected with confidence.
+
+**Result** (run once; 1,194 whole-number signals and 218 measured values, 8 March 1996 to 5 January 2012, 174 months of data; all 44 troubles have readings):
+
+| | Found, of 44 | Within an hour | Wrong a month | Found by chance |
+|---|---|---|---|---|
+| With status signals | **17 (39%)** | 3 | 1.26 | 5.5% |
+| Measured values alone (EXP-075) | 8 (18%) | 3 | 0.85 | 3.2% |
+| Part of it: states that appear | 8 (18%) | 0 | 0.29 | 1.4% |
+| Part of it: usual states that are missing | 4 (9%) | 0 | 0.18 | 1.3% |
+| Today's alert | 10 (23%) | 3 | 1.31 | 4.7% |
+| Simple limit, 30 standard deviations | 5 (11%) | 2 | 1.26 | 4.7% |
+
+1. *Usable:* **FAIL**, on both halves and closely: 39% found where 40% were needed, 1.26 wrong messages a month where one was allowed.
+2. *Better than without status signals:* **FAIL.** 9 troubles more, 20 percentage points (interval 9 to 32), a clear lead, but with more than one wrong message a month.
+3. *Better than a simple limit:* **PASS.** 27 points more (16 to 41).
+
+The stricter comparison: the alert of EXP-075 with more messages allowed still finds 8 at 1.35 wrong messages a month, and 12 at 2.58. So the gain comes from the status signals, not from sending more.
+
+**Looked at afterwards, not planned:**
+
+| Kind of trouble | Number | With status signals | Measured values alone | Today's alert |
+|---|---|---|---|---|
+| X-ray cluster stopped rocking | 14 | 6 | 0 | 4 |
+| X-ray cluster idle, off or in the wrong mode | 9 | 1 | 0 | 0 |
+| Safe hold | 5 | 4 | 4 | 2 |
+| Others | 16 | 6 | 4 | 4 |
+
+- *Status signals cost little.* They sent 0.44 of the 1.26 wrong messages a month and found 12 troubles by themselves. The measured values sent most of the wrong ones. The allowance was shared out wrongly: half as much for the measured values gives 16 found with 0.83 wrong a month, status signals alone with 1.0 and 0.5 allowed 18 (41%) with 0.88. Chosen on the test itself, so this proves nothing.
+- *The trace was there more often than it was told.* In 12 of the 27 missed troubles an error flag of the X-ray clusters ("the last command did not work") was up. It had been up on one day in 10 to 50 before, too often for a message. Most of these are the same trouble coming back. A team that has seen it once would want to hear of it again.
+- *Slow.* Half of the 17 took more than three hours. States that appear took 14 hours in the middle: for three of the clusters that stopped, the first sign was the restart by the team.
+- *No trace in the tables used:* the event analysers (5 troubles, none found), star trackers (one quarter of an hour of readings in a day).
+
+**What it means:** one status signal can be enough, and on a spacecraft never opened before it doubled what was found. This is the first change since EXP-075 that clearly found more troubles. It misses the mark by one trouble and by a quarter of a wrong message a month.
+
+**To beat:** 17 of 44 with 1.26 wrong messages a month, and the mark of 40% with at most one, on a spacecraft not used yet. First to try: most of the allowance for the status signals, and an error flag that was up during a known trouble counts more when it comes back. RXTE is used up for alerts.
+
+---
+
 ## EXP-076: A live alert that learns from the team's marks, tested on NICER
 
 **Date:** 2026-12-29
