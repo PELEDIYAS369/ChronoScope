@@ -135,7 +135,7 @@ Read this first in every session. Update it at the end. The detailed record is i
 - The sandbox cannot reach NASA's mirrors, GFZ or CDAWeb: checks on real files run in GitHub Actions.
 - **ISS Live recorder (DEC-037, EXP-028):** GitHub Actions records NASA's public ISS Live feed into one release
   per month. It is started every hour, since GitHub skipped most of the three-hourly runs. A run that is
-  receiving data starts the next one itself. Up to the afternoon of 2026-12-20 the feed had sent nothing, so its rates
+  receiving data starts the next one itself. Up to 2026-12-30 the feed had sent nothing, so its rates
   and volume are still to measure. The pilot kit was tried on 11 days of ISS telemetry recorded by others (EXP-030).
 
 ## Operator gap list (ranked 2026-12-11)

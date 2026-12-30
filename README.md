@@ -96,6 +96,11 @@ check them.
 | A live alarm when several channels jump together, on Ireland's small satellite EIRSAT-1 (EXP-049) | 5 of 7 real faults found within a minute, but 3.7 alarms a week in normal flight, 1 was allowed. **FAIL** |
 | The same with a repair, on 11 years of ESA Mission 1 (EXP-050) | 3 false alarms in 11 years, but only 12 of 79 anomalies found, 32 were needed. **FAIL**, not used. On the same years the repaired alert for single channels found 43 of 79 with 147 other alarms, against 43 and 446 before; a good sign on data used before, not a test |
 | An automatic alert for a frozen channel, ESA Mission 2 and a metro compressor (EXP-043) | 4 of 13 incidents matched an ESA label on the same channel, half were needed; on the metro 41% of invented freezes announced. **FAIL**. A team can set its own limit per channel instead |
+| A live alert that adds up weak signs, learned from technicians' marks: 1,114 sensor troubles in a river (EXP-073) | 11.0% found, today's alert 4.2%, a simple limit 6.6% but with fewer wrong messages. **FAIL** on one of three marks, not used |
+| Live alerts for a whole spacecraft: 35 troubles of NASA's TESS and K2 telescopes, from the teams' notes (EXP-074) | 8 found with 1.0 wrong messages a month, today's alert 14 with 4.4, a simple limit 11 with 0.8. **FAIL**, not used |
+| The same, counting how far the channels jump: 76 troubles of the X-ray satellite Suzaku (EXP-075) | 21 found with 0.7 wrong messages a month; 40% were needed. **FAIL**, not used |
+| The same, learning from the team's marks: 69 troubles of the X-ray telescope NICER (EXP-076) | 15 found with 0.9 wrong messages a month, 14 without learning. **FAIL**, not used |
+| The same, also listening to status signals: 44 troubles of NASA's X-ray satellite RXTE (EXP-077) | 17 found (39%) with 1.26 wrong messages a month, 8 without status signals; 40% with at most one were needed. **FAIL**, closely, not used |
 | Do geomagnetic storms make CubeSats reset more? 8 CubeSats, public SatNOGS data (EXP-009, EXP-011) | No detectable effect: rate ratio 0.96 (95% CI 0.83 to 1.11) |
 | Which channel moved first, as a guide to the labelled channel (EXP-008, EXP-010) | No better than chance. **FAIL** |
 
@@ -211,7 +216,7 @@ a very small sample). Separately, the causal engine recovers known space-weather
 physics from ten years of DSCOVR data.
 
 What's **not validated**: finding the cause of a spacecraft anomaly; live automatic
-detection (EXP-015 failed); any CubeSat team's own data; status-only telemetry
+detection (EXP-015 and most tests since failed); any CubeSat team's own data; status-only telemetry
 (Mission 3 was a tie).
 
 **Licence.** ChronoScope is source-available, not open source (see [License](#license)). The default
@@ -325,7 +330,7 @@ yourself: `docs/CHECK_IT_YOURSELF.md`.
 
 | Source | Type | Status |
 |---|---|---|
-| NOAA DSCOVR | Solar wind plasma + magnetic field | ✅ Live + 10yr archive |
+| NOAA DSCOVR | Solar wind plasma + magnetic field | ✅ 10yr archive. The live feed has carried SOLAR-1 since NOAA stopped DSCOVR on 2026-06-30 |
 | GFZ Potsdam | Kp / ap geomagnetic indices | ✅ Labels |
 | Richardson & Cane | ICME interval catalog | ✅ Labels |
 | NOAA ACE | Solar wind backup source | ✅ Ready |
@@ -363,6 +368,8 @@ yourself: `docs/CHECK_IT_YOURSELF.md`.
 | Oak Ridge weather towers, Tennessee ([zenodo.org/records/15171289](https://zenodo.org/records/15171289), CC BY 4.0) | Six towers, 97 sensors, 2017 to 2022, with odd-looking values marked by hand | ✅ EXP-072 |
 | EIRSAT-1 telemetry ([zenodo.org/records/15256385](https://zenodo.org/records/15256385), CC BY 4.0) | Housekeeping of a real CubeSat, about 200 channels: ground tests with staged and real faults, and four months in orbit | ✅ EXP-049 |
 | NOAA GOES-18 and GOES-19 ([services.swpc.noaa.gov/json/goes](https://services.swpc.noaa.gov/json/goes/), public) | 114 live channels of two weather satellites: X-rays, extreme ultraviolet, magnetic field, particles | ✅ EXP-048; `scripts/goes_feed.py` |
+| Kepler, K2 and TESS engineering data ([archive.stsci.edu](https://archive.stsci.edu), public domain) | Three missions of two NASA space telescopes, with the troubles that their teams wrote down | ✅ EXP-074 |
+| Suzaku, NICER and RXTE housekeeping ([heasarc.gsfc.nasa.gov](https://heasarc.gsfc.nasa.gov), public) | Three X-ray observatories, 1996 to 2025, with the troubles from their teams' logs | ✅ EXP-075, 076, 077 |
 | NOAA real-time solar wind ([services.swpc.noaa.gov/json/rtsw](https://services.swpc.noaa.gov/json/rtsw/), public) | The same solar wind measured by SOLAR1, ACE and IMAP, 21 channels, one value a minute | 🟡 Being recorded; EXP-061 is judged in January 2027 |
 | NASA ISS Live (public feed) | About 300 live International Space Station channels, recorded around the clock; no anomaly labels | 🟡 Recorder in place ([DEC-037](docs/DECISIONS.md), [notes](docs/ISS_LIVE_DATA.md)); no data yet: the feed has sent nothing since recording began (EXP-028). An older 11-day recording by others (August 2025) reads in the pilot kit (EXP-030) |
 
@@ -436,7 +443,7 @@ python -m uvicorn src.chronoscope.api.app:app --port 8000
 
 ## Deployment
 
-Runs fully on-premise. No cloud dependency. No API keys required for NOAA DSCOVR
+Runs fully on-premise. No cloud dependency. No API keys required for NOAA
 data. Python 3.11 or newer. The pilot kit reads CSV, Excel,
 Parquet, InfluxDB and Yamcs, and can be started by Grafana or Yamcs alarms. Its
 readers pass tests against real InfluxDB (1.8, 2.7 and 3), Grafana and Yamcs servers in CI, but

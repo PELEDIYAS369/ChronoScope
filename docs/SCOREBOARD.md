@@ -84,4 +84,4 @@ One row per job that ChronoScope does. Every new version is compared with the be
 
 - Any team's own data. Faults that nobody made on purpose, in short events, on a spacecraft.
 - Real data as it arrives, with a real event: the delay is measured and real solar flares were counted (EXP-048, failed). No real fault yet.
-- A better order for events longer than a day: today only the first day is looked at, and the report says so. Three attempts failed (EXP-051 to EXP-053).
+- A good order for events longer than two days. The order has looked at the whole event since EXP-065, but on river sensors it is right for 26% beyond two days (EXP-066), and three attempts on wind turbines failed (EXP-051 to EXP-053).

@@ -1,7 +1,7 @@
 """
 ChronoScope AI — Sale Demo Script
 Run this to demonstrate ChronoScope to any buyer.
-Shows the complete platform working end-to-end on live NOAA DSCOVR data.
+Shows the complete platform working end-to-end on live NOAA solar wind data.
 No API keys. No synthetic data. Needs an internet connection.
 Set CHRONOSCOPE_AUDIT_KEY first to show a signed audit trail.
 """
@@ -38,14 +38,14 @@ def run_sale_demo():
     header("ChronoScope AI — Live Platform Demonstration")
     print("""
   Telemetry replay, audit trail and rule-based anomaly flags.
-  Live NOAA DSCOVR solar-wind data. No synthetic data anywhere.
+  Live NOAA solar-wind data. No synthetic data anywhere.
   Running live right now.
     """)
 
     # ── Step 1: Live data ingestion ──────────────────────────────────
     section("Step 1 of 6 — Live NOAA Data Ingestion")
     print("\n  Connecting to NOAA Space Weather Prediction Center...")
-    print(f"  Spacecraft: DSCOVR (L1 Lagrange Point, 1.5M km from Earth)")
+    print("  Spacecraft: SOLAR-1 (L1 Lagrange Point, 1.5M km from Earth)")
 
     ingester = NOAADscovrIngester()
     available = ingester.is_available()
@@ -232,7 +232,7 @@ def run_sale_demo():
     print(f"""
   What just happened — in 60 seconds:
 
-  ✓  Pulled live NOAA DSCOVR telemetry
+  ✓  Pulled live NOAA solar wind telemetry
   ✓  Ingested {result.packets_ingested} real telemetry packets
   ✓  Loaded session into deterministic replay engine
   ✓  Seeked to any point in the timeline instantly
