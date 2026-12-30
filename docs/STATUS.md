@@ -3,7 +3,7 @@
 Read this first in every session. Update it at the end. The detailed record is in
 [DECISIONS.md](DECISIONS.md) and [EXPERIMENTS.md](EXPERIMENTS.md).
 
-**Last updated:** 2026-12-29
+**Last updated:** 2026-12-30
 
 ## Where we are
 
@@ -63,7 +63,9 @@ Read this first in every session. Update it at the end. The detailed record is i
 - **Short sensor failures (EXP-071), good as it is, the change failed:** 572 real failures of at most two hours at weather and river stations not used before, about 86 sensors to choose from. Version 0.4.0 has the failed sensor among the first three for 71%, the best simple method 42%, chance 7%. Mixing a channel's own score back in gave 72%, not clearly better, so nothing changes (DEC-067).
 - **Readings that only look odd (EXP-072, DEC-068), passed:** 715 stretches of at most two hours that a researcher marked by hand at six weather towers not used before, about 90 sensors to choose from. With three weak hints added the marked sensor is among the first three for 51%, version 0.4.0 has 45%, simple methods at most 7%, chance 4%. Pressure sensors gain nothing. In the short order since version 0.5.0, only with enough history.
 - **Real data as they arrive (EXP-048), delay passed:** two NOAA satellites followed live for 40 minutes, 114 channels. Samples were 2 to 5 minutes old on arrival (5-minute channels up to 9), reports followed their
-  data after 9 to 12 seconds, no sample was lost. Whether the ranking finds real solar flares is counted until 2026-12-30. Late data no longer repeat a message (DEC-050).
+  data after 9 to 12 seconds, no sample was lost. Late data no longer repeat a message (DEC-050).
+- **Real solar flares as they happened (EXP-048, second part), failed:** an X-ray channel among the first three for 18 of 48 flares, z-score 23. Today's order gets 26, looked at afterwards, so not a proof.
+  23 of 100 ordinary moments would have brought an early answer on these satellites, 3 on the test plant.
 - **"Seen before?" (EXP-036, DEC-044), passed on one satellite's own past events:** the most similar one had the same main cause for 47 of 52 (Mission 1) and
   226 of 261 (Mission 2). Between machines it narrowly failed (oil wells, 50 of 64 faults, EXP-040), so it stays within one satellite.
 - **Live alert on real machines, not shown to work:** a cross-channel rule (EXP-035) and a slow-fault rule (EXP-037) failed and are not used. The shipped
