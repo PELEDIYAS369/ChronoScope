@@ -324,9 +324,9 @@ def files(root: Path) -> list[Path]:
     return sorted((root / "rxte/obs").glob("*/*.npz"))
 
 
-def _values(path: Path) -> dict[str, tuple[np.ndarray, np.ndarray]]:
+def _values(path: Path) -> list[tuple[list[str], np.ndarray, np.ndarray]]:
     with np.load(path) as z:
-        return {f"{k[2:]}/{c}": (z["u:" + k[2:]], z[k][:, :, i]) for k in z.files if k.startswith("v:") for i, c in enumerate(z["c:" + k[2:]].tolist())}
+        return [([f"{k[2:]}/{c}" for c in z["c:" + k[2:]].tolist()], z["u:" + k[2:]], z[k]) for k in z.files if k.startswith("v:")]
 
 
 def read(root: Path, workers: int = 3) -> tuple[pd.DataFrame, int]:
@@ -336,14 +336,16 @@ def read(root: Path, workers: int = 3) -> tuple[pd.DataFrame, int]:
     v = np.zeros((3, 0, 0), np.float32)
     with ProcessPoolExecutor(workers) as pool:
         for p in pool.map(_values, files(root), chunksize=64):
-            new = [k for k in p if k not in at]
+            new = [k for names, _, _ in p for k in names if k not in at]
             if new:
                 at |= {k: len(at) + i for i, k in enumerate(new)}
                 v = np.concatenate([v if v.size else np.zeros((3, end - begin, 0), np.float32), np.full((3, end - begin, len(new)), np.nan, np.float32)], 2)
-            for k, (u, m) in p.items():
-                ok = (u >= begin) & (u < end) & np.isfinite(m[0])
-                if ok.any():  # two observations can share a quarter of an hour: the later one stays
-                    v[:, u[ok] - begin, at[k]] = m[:, ok]
+            for names, u, m in p:
+                c = np.array([at[k] for k in names])
+                ok, there = (u >= begin) & (u < end), np.isfinite(m[0])
+                for i, q in enumerate(u.tolist()):
+                    if ok[i]:  # two observations can share a quarter of an hour: the later one stays
+                        v[:, q - begin, c[there[i]]] = m[:, i][:, there[i]]
     index = pd.DatetimeIndex(pd.to_datetime(ZERO + 900.0 * np.arange(begin, end), unit="s"))
     some = np.flatnonzero(np.isfinite(v[0]).any(1))
     v, index = v[:, some[0]:some[-1] + 1], index[some[0]:some[-1] + 1]
