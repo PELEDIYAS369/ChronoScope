@@ -11,6 +11,48 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-077: A live alert that also listens to status signals, tested on RXTE
+
+**Date:** 2026-12-30
+**Status:** PLAN. Written before any reading of the test was looked at or scored; to be run once.
+
+**Why:** the alerts of EXP-075 and EXP-076 want several measured values to move together. A diverged position solution on NICER showed in one flag alone, and Suzaku's attitude computer gave an error number while its temperatures and voltages stayed as they were. Such status signals (on or off, mode, error number) had been left out by name.
+
+**What is new** (`spacecraft/status_alerts.py`). The alert of EXP-075 on the measured values stays as it is. Beside it, every whole-number signal that has shown at most 12 values so far is watched for two things:
+1. *A state appears* that the signal was in on few earlier days.
+2. *A usual state is missing* for two hours of readings: a switch that stays off, or something that always moves and stops.
+
+Each change is as rare as the share of earlier days with the same, or, if that is more common, the share of earlier days on which this signal did anything as rare. So a signal that often shows something new is quiet. All changes within an hour are added as squares; signals named after errors (ERR, FAIL, ABN, REJ and the like) are also looked at alone, because they drown among thousands of others. The levels set themselves every week from the past year as in EXP-075, with 1.0 message a month allowed for the measured values, 0.3 for states that appear and 0.2 for states that are missing. Nothing is learned from marks.
+
+**Practice** (each mission gone through in order, as if live; troubles found, and wrong messages a month):
+
+| | Troubles | EXP-075 | With status signals |
+|---|---|---|---|
+| Suzaku, 6,350 whole-number signals | 76 | 21, 0.70 | 27, 0.94 |
+| NICER, 74 | 69 | 14, 0.47 | 19, 0.60 |
+
+It helps on both. But more messages are sent too. On Suzaku the alert of EXP-075 alone finds as many (28 with 0.95) when it is allowed 1.5 messages a month; on NICER more boldness did not help (14 with 0.85, EXP-076). About 100 variants were tried on these two, so the numbers are optimistic. Tried and left out: how long an unusual state lasts, one rank for every part of the spacecraft, only signals with two or three values, and one common strength for values and states.
+
+**Test data, new to this project:** RXTE, NASA's X-ray satellite, 1996 to January 2012. Housekeeping of its pointed observations in NASA's public archive (110,948 folders in the listing), 20 tables of each, chosen by the names of tables and columns: the five counters, both X-ray clusters, the event analysers, attitude electronics and modes, instrument power, temperatures, spacecraft power and transmitters; shortened to 15 minutes. Slews have folders of their own and are left out. One observation was opened to read the names of the columns, and a dozen to check that the shortening works; nothing was scored.
+
+**Troubles:** what the team wrote in "XTE Big Events" and "RXTE Data Anomalies"; the lists are in the code (`spacecraft/rxte.py`):
+- 44 times something on board stopped, went wrong or was upset: 14 times an X-ray cluster stopped rocking (12 of them from December 2005 to May 2006), 9 times one stayed idle, off or in the wrong mode, 5 safe holds, event analysers, counters that lost their propane, a transmitter, a memory card, star trackers.
+- Neither right nor wrong: planned work, mistakes of people (commands, schedules, the ground), and data lost for a reason that is not given.
+- Everything else counts as wrong. Also the breakdowns of the counters, about 13 a month, which switch a counter off for a short time by design: a message for each would be a nuisance.
+
+The first 67 days are the history. A trouble without a reading at its time is left out for every rule.
+
+**Compared with** the alert of EXP-075 alone; the same with more messages allowed, chosen on the test itself so that it has no more wrong messages than the new alert, which favours it; today's alert; and a limit in standard deviations chosen in the same way. Counted as in EXP-074 to EXP-076.
+
+**Questions, run once:**
+1. *Usable:* at least 40% of the troubles found, with at most one wrong message a month.
+2. *Better than without status signals:* more troubles found than the alert of EXP-075, with a 95% interval above zero (troubles drawn at random), and at most one wrong message a month.
+3. *Better than a simple limit:* the same, against the limit above.
+
+Only if all three pass does it become a proposal for the product. If not, it stays out.
+
+**What to expect:** the second change, a usual state that is missing, was partly chosen with the published list in mind (a cluster that stops rocking); no reading was used for it. Practice found 28% and 36%, so 40% is not to be expected with confidence.
+
 ## EXP-076: A live alert that learns from the team's marks, tested on NICER
 
 **Date:** 2026-12-29
