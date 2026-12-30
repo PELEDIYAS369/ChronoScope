@@ -3,7 +3,7 @@
 Read this first in every session. Update it at the end. The detailed record is in
 [DECISIONS.md](DECISIONS.md) and [EXPERIMENTS.md](EXPERIMENTS.md).
 
-**Last updated:** 2026-12-29
+**Last updated:** 2026-12-30
 
 ## Where we are
 
@@ -80,6 +80,8 @@ Read this first in every session. Update it at the end. The detailed record is i
   Its level sets itself, and that kept the wrong messages below one a month on a spacecraft it had never seen.
 - **A live alert that learns from the team's marks (EXP-076, DEC-076), failed, not in the product:** on eight years of the X-ray telescope NICER, not used before, it found 15 of 69 troubles from the team's log with 0.9 wrong messages a month; the same alert without learning found 14 with 0.5, a simple limit 6.
   Resets and detector boxes that went off are found (11 of 13), a stuck star tracker (22 times) leaves no trace in the readings used. The next try needs better signs, not more learning.
+- **A live alert that also listens to status signals (EXP-077, DEC-077), failed closely, not in the product:** on sixteen years of the X-ray satellite RXTE, not used before, it found 17 of 44 troubles from the team's pages (39%) with 1.26 wrong messages a month; the marks were 40% and one. Without status signals 8 were found, by a simple limit 5.
+  Status signals doubled what was found and sent only a third of the wrong messages. The next try gives them most of the allowance.
 - **A frozen sensor (EXP-043), automatic alert failed:** on ESA Mission 2, 4 of 13 incidents matched an ESA label on the same channel, and half were needed. Not in live mode. A team can set
   the longest time a channel may keep one value (`channels.unchanged`, DEC-047), and `pilot rehearse` names limits that would have stayed quiet.
 - **Version 0.2.0, the first numbered one:** [published](https://github.com/PELEDIYAS369/ChronoScope/releases/tag/v0.2.0) on 2026-12-23, meant for trials. What it does and does not do is in [CHANGELOG.md](../CHANGELOG.md).

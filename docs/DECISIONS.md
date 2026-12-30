@@ -6,6 +6,21 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-077: The live alert with status signals stays out of the product, the status signals are kept for the next try
+
+**Date:** 2026-12-30
+**Status:** Accepted with the merge of its pull request
+
+**Decision:** `channels.unusual` keeps the rule of DEC-051. The alert of EXP-077 (measured values as in EXP-075, and beside them status signals, where a single one is enough) is research code only.
+
+**Why:** on RXTE, not used before, it found 17 of 44 troubles that the team had written down (39%) with 1.26 wrong messages a month. The marks were 40% and one a month. The same alert without status signals found 8, a simple limit 5.
+
+**Rejected:** changing the allowance afterwards and calling it a pass. With less for the measured values the same test gives 16 to 18 found with 0.8 to 0.9 wrong a month, but that was chosen on the test itself.
+
+**Consequences:** live alerts are still not validated. The next try starts from the status signals, not from the measured values, and needs a spacecraft that was not used yet.
+
+---
+
 ## DEC-076: The live alert that learns from marks stays out of the product
 
 **Date:** 2026-12-29
