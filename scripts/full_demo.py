@@ -2,7 +2,7 @@
 ChronoScope AI — Full End-to-End Demo
 Demonstrates the complete system pipeline:
 
-  Live DSCOVR data
+  Live solar wind data
        ↓
   Mission Session
        ↓
@@ -21,7 +21,7 @@ Demonstrates the complete system pipeline:
   Full Audit Export
 
 This is the demo you show to a buyer or SBIR reviewer.
-Every step uses live NOAA DSCOVR data (needs internet).
+Every step uses live NOAA solar wind data (needs internet).
 """
 
 import sys
@@ -46,7 +46,7 @@ def sep(title: str = "") -> None:
 
 def run():
     sep("ChronoScope AI — Full System Demo")
-    print("  Live NOAA DSCOVR spacecraft data")
+    print("  Live NOAA solar wind data")
     print("  Complete pipeline: Ingest → Replay → Rule-based flags → Audit")
     print("  No synthetic data. No placeholders.")
 
@@ -85,7 +85,7 @@ def run():
     # ----------------------------------------------------------------
     # Step 3 — Ingest real data
     # ----------------------------------------------------------------
-    sep("Step 3: Ingest Real DSCOVR Telemetry")
+    sep("Step 3: Ingest Real Solar Wind Telemetry")
     print("  Connecting to NOAA Space Weather Prediction Center...")
 
     result = cs.ingest(

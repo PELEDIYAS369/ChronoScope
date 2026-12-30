@@ -37,10 +37,18 @@ that test was set up so it could fail, what else was tested, and what did fail.
 | Natural troubles in a real distillation plant: is the place that its experts named among the first three? 26 troubles at 22 places (EXP-058) | 23%, 60% were needed; no better than at ordinary moments (25%). Largest z-score 47% | Fail |
 | The part that failed, or one that only reacts to it? 198 natural troubles of real drones (EXP-059) | The system that failed in the first three for 64%, the version before 52%, simple methods 28 to 41%, chance 41% | Pass |
 | The same after a repair for GPS troubles, 60 sensor failures of a simulated drone (EXP-060) | GPS 10 of 10 as before; all six sensors 80%, the version before 25%, z-score 55%, chance 23% | Pass |
+| A sensor that is wrong but steady, 776 faults put into a greenhouse for space missions (EXP-062) | 73% in the first three, the version before 70%, simple methods 10 to 25% | Pass, a small gain |
+| A sensor that stands still, put into river data; then 201 real sensor failures there (EXP-063) | 75%, the version before 17%; then 57%, 64% were needed | Pass, fail |
+| Real sensor failures outside spacecraft: three lakes (EXP-064), a river (EXP-065), a forest (EXP-067), weather stations (EXP-071) | First three for 64%, 52%, 60% and 71%; the best simple method 48%, 28%, 42% and 42% | Pass |
+| The river of EXP-065 two years later, longer troubles, about 82 sensors (EXP-066) | 36%, 52% were needed; the version before 28% | Fail |
+| Saying which answers are sure (EXP-070) | 77% of the "sure" ones right, 90% were needed | Fail, no answer is called sure |
+| Readings that only looked odd to a researcher, six weather towers (EXP-072) | 51%, the version before 45%, simple methods at most 7% | Pass |
 | Delay on two real satellites followed live for 40 minutes, 114 channels (EXP-048, first part) | Samples 2 to 5 minutes old on arrival, reports 9 to 12 s after their data, none of 442,151 samples lost | Pass |
 | 48 real solar flares on the same satellites in the week after (EXP-048, second part) | An X-ray channel in the first three for 18 of 48; z-score 23, luck about 5. The order in use since 24 December: 26, measured afterwards | Fail |
 | A live alarm when several channels jump together: EIRSAT-1 (EXP-049), then 11 years of ESA Mission 1 (EXP-050) | 5 of 7 real faults, but 3.7 alarms a week in flight; then 3 false alarms in 11 years, but 12 of 79 anomalies | Fail, fail |
 | Automatic alert for a frozen channel: ESA Mission 2, then a metro compressor (EXP-043) | 4 of 13 incidents matched an ESA label, half were needed; 41% of invented freezes announced | Fail, fail |
+| A live alert learned from technicians' marks, on a river (EXP-073) | 11.0% of 1,114 troubles, today's alert 4.2%, a simple limit 6.6% with fewer wrong messages | Fail on one of three marks |
+| Live alerts for a whole spacecraft: TESS and K2 (EXP-074), Suzaku (EXP-075), NICER (EXP-076), RXTE (EXP-077) | 8 of 35, 21 of 76, 15 of 69 and 17 of 44 troubles found; 40% with at most one wrong message a month was needed | Fail, all four; the last one closely |
 | Do geomagnetic storms make CubeSats reset more? 8 CubeSats (EXP-011) | Rate ratio 0.96 (95% CI 0.83 to 1.11) | No detectable effect |
 | Which channel moved first, as a guide to the affected one (EXP-008, EXP-010) | No better than chance | Fail |
 
@@ -159,8 +167,8 @@ days of history before it, as a new team might have.
   shared a 1-second timestamp with another value of the same channel. Only the last was kept, without a word.
   `pilot ingest` now warns when that happens.
 
-The kit reads CSV, Parquet, InfluxDB, Yamcs, raw CCSDS packets with a team's own XTCE file,
-PostgreSQL/TimescaleDB, Kafka and MQTT. In CI, the readers are tested against real InfluxDB 2, Yamcs,
+The kit reads CSV, Excel, Parquet, InfluxDB, Yamcs, raw CCSDS packets with a team's own XTCE file,
+PostgreSQL/TimescaleDB, Kafka and MQTT. In CI, the readers are tested against real InfluxDB (1.8, 2.7 and 3), Yamcs,
 TimescaleDB, Kafka and Mosquitto servers, and the CCSDS reader matched an independent decoder on NASA packets.
 None has run on a team's own system yet.
 
@@ -214,7 +222,7 @@ counted.
 ## What this does not show
 
 - **The cause of any anomaly.** ESA's labels say which channels look wrong, not why.
-- **Detection you can rely on in a live stream** (EXP-015, EXP-025, EXP-031 to EXP-033).
+- **Detection you can rely on in a live stream** (EXP-015, EXP-025, EXP-031 to EXP-039, EXP-049, EXP-050, EXP-073 to EXP-077).
 - **Results on any team's own data.** No satellite team has run ChronoScope on its own archive yet.
 - **Breadth.** Most of the evidence comes from one mission. Mission 2 adds 6 anomalies, and Mission 3 is a tie.
 
@@ -247,7 +255,7 @@ for companies ([LICENSE](https://github.com/PELEDIYAS369/ChronoScope/blob/main/L
 
 - Every number above, with its plan, freeze record and counts:
   [docs/EXPERIMENTS.md](https://github.com/PELEDIYAS369/ChronoScope/blob/main/docs/EXPERIMENTS.md)
-  (EXP-008 to EXP-033).
+  (EXP-008 to EXP-077).
 - The frozen ranking method:
   [src/chronoscope/spacecraft/root_channel.py](https://github.com/PELEDIYAS369/ChronoScope/blob/main/src/chronoscope/spacecraft/root_channel.py).
 - The pilot-kit run on real ESA data, in GitHub Actions:

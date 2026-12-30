@@ -45,7 +45,8 @@ developer's own description, not an outside audit or certification.
 
 | Version | Supported |
 |---|---|
-| 0.1.x (current) | ✅ Yes |
+| Newest release (0.5.x) | ✅ Yes |
+| Older | ❌ No, please update |
 
 ## Disclosure Policy
 
