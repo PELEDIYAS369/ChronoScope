@@ -105,6 +105,10 @@ def test_two_programs_in_the_same_days_become_one_table(tmp_path):
     for name, second, state in (("a", 0.0, 1), ("b", 1800.0, 2)):
         np.savez(tmp_path / f"{name}.npz", **{"t:I-UDL": np.array([day + second]), "wc:I-UDL": np.array(["S", name]), "w:I-UDL": np.array([[state, 5]]), "wn:I-UDL": np.ones((1, 2), bool), "rc:I-UDL": np.array(["V"]),
                                              "r:I-UDL": np.array([[state]], np.float32)})
+    with np.load(tmp_path / "b.npz") as z:  # the second program has a signal without a value in these days
+        b = dict(z)
+    b |= {"wc:I-UDL": np.array(["S", "b", "never"]), "w:I-UDL": np.array([[2, 5, 0]]), "wn:I-UDL": np.array([[True, True, False]])}
+    np.savez(tmp_path / "b.npz", **b)
     number = int(day // (hubble.DAYS * 86400))
     hubble._days((number, [(str(tmp_path / f"{n}.npz"), "I-UDL") for n in "ab"], tmp_path))
     with np.load(tmp_path / f"{number:05d}.npz") as z:

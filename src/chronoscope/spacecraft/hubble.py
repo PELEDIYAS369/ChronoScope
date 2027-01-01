@@ -713,6 +713,8 @@ def _days(job: tuple[int, list[tuple[str, str]], Path]) -> None:
         x, here, v = x[o], here[o], v[o]
         for c, name in enumerate(cols):
             g = here[:, c]
+            if not g.any():
+                continue  # a signal of the program, but without a value in these days
             r = rxte.runs(b[g], x[g, c:c + 1], integral.FEW)[0]
             if r is None:
                 many.append(len(names))
