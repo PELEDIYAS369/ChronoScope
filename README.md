@@ -372,7 +372,7 @@ yourself: `docs/CHECK_IT_YOURSELF.md`.
 | Kepler, K2 and TESS engineering data ([archive.stsci.edu](https://archive.stsci.edu), public domain) | Three missions of two NASA space telescopes, with the troubles that their teams wrote down | ✅ EXP-074 |
 | INTEGRAL housekeeping ([heasarc.gsfc.nasa.gov](https://heasarc.gsfc.nasa.gov), public) | Gamma-ray satellite, 2003 to 2009, with the troubles from the weekly reports of its control team | ✅ EXP-078 |
 | Suzaku, NICER and RXTE housekeeping ([heasarc.gsfc.nasa.gov](https://heasarc.gsfc.nasa.gov), public) | Three X-ray observatories, 1996 to 2025, with the troubles from their teams' logs | ✅ EXP-075, 076, 077 |
-| NOAA real-time solar wind ([services.swpc.noaa.gov/json/rtsw](https://services.swpc.noaa.gov/json/rtsw/), public) | The same solar wind measured by SOLAR1, ACE and IMAP, 21 channels, one value a minute | 🟡 Being recorded; EXP-061 is judged in January 2027 |
+| NOAA real-time solar wind ([services.swpc.noaa.gov/json/rtsw](https://services.swpc.noaa.gov/json/rtsw/), public) | The same solar wind measured by SOLAR1, ACE and IMAP, 21 channels, one value a minute | ✅ EXP-061 (failed); still being recorded, `scripts/solar_wind_feed.py` |
 | NASA ISS Live (public feed) | About 300 live International Space Station channels, recorded around the clock; no anomaly labels | 🟡 Recorder in place ([DEC-037](docs/DECISIONS.md), [notes](docs/ISS_LIVE_DATA.md)); no data yet: the feed has sent nothing since recording began (EXP-028). An older 11-day recording by others (August 2025) reads in the pilot kit (EXP-030) |
 
 ### Citing the spacecraft datasets

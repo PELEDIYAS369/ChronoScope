@@ -1185,7 +1185,8 @@ range, and only the other sensors show that it is wrong.
 ## EXP-061: Three spacecraft measure the same solar wind. Which one is wrong?
 
 **Date:** 2026-12-26
-**Status:** RUNNING, judged once after 2027-01-01 06:00 UTC. Plan and code were pushed on 2026-12-26, before any of the test days happened.
+**Status:** COMPLETE: FAIL, both questions. The broken channel is among the first three for 43%, 64% were needed; the right spacecraft comes first for 49%, as with a simple vote of two against one. Plan and code were pushed (068bc71) on
+2026-12-26, before any of the test days happened; run once on 2027-01-01. Nothing in the product changes.
 
 **Why:** the best results so far come from recordings of machines. This is a live source, about 5 minutes old, and the first in which the same thing is measured three times, so a wrong channel can be told from a real change: a real change
 reaches all three.
@@ -1232,6 +1233,44 @@ By kind on the quiet day, right spacecraft first, ChronoScope and the vote: nois
 **What follows:** nothing in the product changes with this test. It says what the next improvement has to beat.
 
 **FREEZE RECORD, 2026-12-26:** `src/chronoscope/spacecraft/solar_wind.py`; the command is `python -m src.chronoscope.spacecraft.solar_wind --feed feed.csv --since 2026-12-29T06:00 --until 2027-01-01T06:00 --json exp061.json`.
+
+### Result, run once on 2027-01-01
+
+336 faults at 200 different moments. The recording has no hole since 2026-12-25 04:46 UTC.
+
+| Faults put in | ChronoScope | Up to 0.2.0 | z of the mean | Largest z | Vote | Chance |
+|---|---|---|---|---|---|---|
+| Broken channel among the first three | **43%** | 47% | 22% | 39% | 52% | 14% |
+| Right spacecraft first | **49%** | 54% | 40% | 48% | 49% | 33% |
+| Lead of ChronoScope, right spacecraft (95%) | | -4 points (-8 to -2) | 9 (0.3 to 18) | 1 (-5 to 8) | 1 (-6 to 9) | |
+
+| Right spacecraft first, by kind (84 each) | ChronoScope | Up to 0.2.0 | Largest z | Vote |
+|---|---|---|---|---|
+| Noisy | 86% | 89% | 65% | 35% |
+| Shifted | 52% | 56% | 42% | 65% |
+| Drifting | 37% | 48% | 46% | 56% |
+| Stuck | 23% | 23% | 39% | 38% |
+
+- **Question 1: FAIL.** 43% where 64% were needed, and not clearly ahead of the largest z.
+- **Question 2: FAIL.** Level with the vote, not better.
+- **Part B:** 32 real disagreements, 27 of them ACE's. The first channel was of the spacecraft that stood alone in 14 (ChronoScope), 17 (up to 0.2.0), 24 (largest z), 13 (vote). Chance gives about 11.
+
+### Looked at afterwards (not a test)
+
+- **The wind decides.** Where the quantity itself moved little during the event, the right spacecraft comes first for 59%; where it moved most, for 38%. The test days were windier than the quiet practice day: a field of up to 18 nT on 29 December.
+- **The size decides.** Five usual distances are often less than what the wind does by itself in half an hour. With faults of 10 the channel is among the first three for 52%, with 20 for 60%. The vote has 65% and 74%.
+- **More history did not make up for it.** Practice had at most 2 days of past, the test 6 to 9, and the result is between the two practice days.
+- **The order of DEC-057 costs something here.** The version before it is ahead at every size: 47% against 43%, 60% against 52%, 71% against 60%. It finds 37 faults that the new order loses, and misses 22 that the new one finds. The obvious reason, that a healthy
+  channel of the same quantity is blamed, holds for only 4 of the 37. The reason is not known.
+- **Today's `pilot rank` is level:** with DEC-060, DEC-061 and DEC-068 the same faults give 46% for the channel and 50% for the spacecraft, at size 10 57% and 57%, at size 20 64% and 68%. Those changes were made before or during the test days, without these data.
+- **The code of the test and `pilot rank` of that day** name the same first three channels in the same order for 95% of the faults, and the shares differ by less than one point.
+
+**When it works:** a noisy instrument, a calm wind, a large fault. **When it does not:** a slow drift or a small shift while the wind itself moves, and a stuck value, which only 2% of the time is among the first three.
+
+**What it means:** with three instruments for the same thing, ChronoScope does not use the best clue it could have, because nobody tells it which channels belong together. A simple rule that knows this finds the channel more often.
+
+**What to beat:** 52% for the channel (the vote) and 54% for the spacecraft (the order up to 0.2.0), on solar wind recorded after 2027-01-01 06:00 UTC. The first thing to try: a team names the channels that measure the same, and the comparison within that
+group counts as a score of its own.
 
 ---
 
