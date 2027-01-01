@@ -101,6 +101,7 @@ check them.
 | The same, counting how far the channels jump: 76 troubles of the X-ray satellite Suzaku (EXP-075) | 21 found with 0.7 wrong messages a month; 40% were needed. **FAIL**, not used |
 | The same, learning from the team's marks: 69 troubles of the X-ray telescope NICER (EXP-076) | 15 found with 0.9 wrong messages a month, 14 without learning. **FAIL**, not used |
 | The same, also listening to status signals: 44 troubles of NASA's X-ray satellite RXTE (EXP-077) | 17 found (39%) with 1.26 wrong messages a month, 8 without status signals; 40% with at most one were needed. **FAIL**, closely, not used |
+| The same, also remembering the troubles the team has noted: 156 troubles of ESA's gamma-ray satellite INTEGRAL (EXP-078) | 112 found (72%), 21 by the alert of EXP-077, but 2.06 wrong messages a month; at most one was allowed. **FAIL**, not used |
 | Do geomagnetic storms make CubeSats reset more? 8 CubeSats, public SatNOGS data (EXP-009, EXP-011) | No detectable effect: rate ratio 0.96 (95% CI 0.83 to 1.11) |
 | Which channel moved first, as a guide to the labelled channel (EXP-008, EXP-010) | No better than chance. **FAIL** |
 
@@ -369,6 +370,7 @@ yourself: `docs/CHECK_IT_YOURSELF.md`.
 | EIRSAT-1 telemetry ([zenodo.org/records/15256385](https://zenodo.org/records/15256385), CC BY 4.0) | Housekeeping of a real CubeSat, about 200 channels: ground tests with staged and real faults, and four months in orbit | ✅ EXP-049 |
 | NOAA GOES-18 and GOES-19 ([services.swpc.noaa.gov/json/goes](https://services.swpc.noaa.gov/json/goes/), public) | 114 live channels of two weather satellites: X-rays, extreme ultraviolet, magnetic field, particles | ✅ EXP-048; `scripts/goes_feed.py` |
 | Kepler, K2 and TESS engineering data ([archive.stsci.edu](https://archive.stsci.edu), public domain) | Three missions of two NASA space telescopes, with the troubles that their teams wrote down | ✅ EXP-074 |
+| INTEGRAL housekeeping ([heasarc.gsfc.nasa.gov](https://heasarc.gsfc.nasa.gov), public) | Gamma-ray satellite, 2003 to 2009, with the troubles from the weekly reports of its control team | ✅ EXP-078 |
 | Suzaku, NICER and RXTE housekeeping ([heasarc.gsfc.nasa.gov](https://heasarc.gsfc.nasa.gov), public) | Three X-ray observatories, 1996 to 2025, with the troubles from their teams' logs | ✅ EXP-075, 076, 077 |
 | NOAA real-time solar wind ([services.swpc.noaa.gov/json/rtsw](https://services.swpc.noaa.gov/json/rtsw/), public) | The same solar wind measured by SOLAR1, ACE and IMAP, 21 channels, one value a minute | 🟡 Being recorded; EXP-061 is judged in January 2027 |
 | NASA ISS Live (public feed) | About 300 live International Space Station channels, recorded around the clock; no anomaly labels | 🟡 Recorder in place ([DEC-037](docs/DECISIONS.md), [notes](docs/ISS_LIVE_DATA.md)); no data yet: the feed has sent nothing since recording began (EXP-028). An older 11-day recording by others (August 2025) reads in the pilot kit (EXP-030) |

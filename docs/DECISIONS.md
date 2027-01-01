@@ -6,6 +6,21 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-078: The live alert that remembers earlier troubles stays out of the product, the memory is kept for the next try
+
+**Date:** 2027-01-01
+**Status:** Accepted with the merge of its pull request
+
+**Decision:** `channels.unusual` keeps the rule of DEC-051. The alert of EXP-078 (status signals that changed in a noted trouble count more when they return) is research code only.
+
+**Why:** on INTEGRAL, not used before, it found 112 of 156 troubles from the control team's reports (72%), the best alert before 21. But it sent 2.06 wrong messages a month, and one was the mark. Nearly half of the troubles are one that keeps returning; without it 45 of 88 were found (51%).
+
+**Rejected:** a level that sets itself from the wrong messages, used afterwards and called a pass. It gives 97 found with 0.98 wrong a month on the same data, but it was chosen on the test itself, and without the commonest trouble it finds 33%.
+
+**Consequences:** live alerts are still not validated. The next try keeps the memory, lets it set its own level, and needs a spacecraft, or years, not used yet. The memory helps only a team that notes its troubles, and only with troubles that return.
+
+---
+
 ## DEC-077: The live alert with status signals stays out of the product, the status signals are kept for the next try
 
 **Date:** 2026-12-30

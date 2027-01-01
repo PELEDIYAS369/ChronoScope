@@ -2,7 +2,7 @@
 
 One row per job that ChronoScope does. Every new version is compared with the best result here before it goes in. The numbers come from [EXPERIMENTS.md](EXPERIMENTS.md), failures included.
 
-**Last updated:** 2026-12-30, up to EXP-077 (EXP-061: running).
+**Last updated:** 2027-01-01, up to EXP-078 (EXP-061: running).
 
 | Job | Best so far | The simple method next to it | The next version has to beat |
 |---|---|---|---|
@@ -33,6 +33,7 @@ One row per job that ChronoScope does. Every new version is compared with the be
 | Which sensor shows a real solar flare, as it happens? (two satellites, 114 channels, 10 minutes) | **Failed.** 18 of 48 flares in the first three, EXP-048. Today's order 26 of 48 (measured afterwards) | z-score: 23 of 48; luck about 5 | 26 of 48 and more than the z-score, on flares that have not happened yet; at most 10 early answers at 100 ordinary moments (23 now) |
 | What was it last time? (one satellite's own past events) | Same main cause for 47 of 52 and 226 of 261, EXP-036 | Most common cause: 12 of 52 | The same between machines: 50 of 64 was not enough, EXP-040 |
 | Alert by itself, live, single sensors (a river, technicians' marks, 30 sensors) | **Partly passed.** 11.0% of 1,114 troubles found, 74% of the messages right, 0.64 wrong ones per sensor and year, EXP-073; not in the product. Weather station: 1 of 57 | today's alert 4.2%, 67%, 0.52. Limit at 5 standard deviations 6.6%, 75%, 0.43 | 11.0% with at most 0.43 wrong messages per sensor and year, at another place |
+| Alert by itself, live, one message for a whole spacecraft, remembering the troubles a team has noted (INTEGRAL, 156 troubles from the control team's reports) | **No pass.** 112 of 156 (72%) found, but 2.06 wrong messages a month, EXP-078; not in the product. Without the commonest trouble 45 of 88 (51%) | the alert of EXP-077 21 with 1.01 a month, today's alert 55 with 9.36, limit at 100 standard deviations 14 with 0.91 | At least 40% found with at most one wrong message a month, also without the commonest trouble, on a spacecraft not used yet |
 | Alert by itself, live, one message for a whole spacecraft, with status signals (RXTE, 44 troubles from the team's pages) | **No pass, closely.** 17 of 44 (39%) with 1.26 wrong messages a month, EXP-077; not in the product | without status signals 8 with 0.85 a month, today's alert 10 with 1.31, limit at 30 standard deviations 5 with 1.26 | At least 40% found with at most one wrong message a month, on a spacecraft not used yet |
 | Alert by itself, live, one message for a whole spacecraft, learning from the team's marks (NICER, 69 troubles from the team's log) | **No pass.** 15 of 69 with 0.9 wrong messages a month, EXP-076; not in the product. Detector boxes and computer resets 11 of 13, star tracker 0 of 22 | the same without learning 14 with 0.5 a month, today's alert 23 with 8.1, limit at 50 standard deviations 6 with 0.6 | At least 40% found with at most one wrong message a month, on a spacecraft not used yet |
 | Alert by itself, live, one message for a whole spacecraft (Suzaku, 76 troubles from the team's logs) | **No pass.** 21 of 76 with 0.7 wrong messages a month, EXP-075; not in the product | today's alert 29 with 4.8 a month, limit at 50 standard deviations 10 with 0.5 | At least 40% found with at most one wrong message a month, on a spacecraft not used yet |
