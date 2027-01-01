@@ -3,7 +3,7 @@
 Read this first in every session. Update it at the end. The detailed record is in
 [DECISIONS.md](DECISIONS.md) and [EXPERIMENTS.md](EXPERIMENTS.md).
 
-**Last updated:** 2026-12-30
+**Last updated:** 2027-01-01
 
 ## Where we are
 
@@ -84,6 +84,8 @@ Read this first in every session. Update it at the end. The detailed record is i
   Resets and detector boxes that went off are found (11 of 13), a stuck star tracker (22 times) leaves no trace in the readings used. The next try needs better signs, not more learning.
 - **A live alert that also listens to status signals (EXP-077, DEC-077), failed closely, not in the product:** on sixteen years of the X-ray satellite RXTE, not used before, it found 17 of 44 troubles from the team's pages (39%) with 1.26 wrong messages a month; the marks were 40% and one. Without status signals 8 were found, by a simple limit 5.
   Status signals doubled what was found and sent only a third of the wrong messages. The next try gives them most of the allowance.
+- **A live alert that remembers the troubles a team has noted (EXP-078, DEC-078), failed on wrong messages, not in the product:** on six years of the gamma-ray satellite INTEGRAL, not used before, it found 112 of 156 troubles from the control team's reports (72%), the best alert before 21. But it sent 2.06 wrong messages a month; one was the mark.
+  Nearly half of the troubles are one that keeps returning; without it 45 of 88 are found. Most wrong messages rest on one or two signals, by coincidence. The next try lets the memory set its own level.
 - **A frozen sensor (EXP-043), automatic alert failed:** on ESA Mission 2, 4 of 13 incidents matched an ESA label on the same channel, and half were needed. Not in live mode. A team can set
   the longest time a channel may keep one value (`channels.unchanged`, DEC-047), and `pilot rehearse` names limits that would have stayed quiet.
 - **Version 0.2.0, the first numbered one:** [published](https://github.com/PELEDIYAS369/ChronoScope/releases/tag/v0.2.0) on 2026-12-23, meant for trials. What it does and does not do is in [CHANGELOG.md](../CHANGELOG.md).

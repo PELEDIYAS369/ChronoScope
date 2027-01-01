@@ -186,8 +186,9 @@ def gather(files: list[Path], workers: int = 3) -> States:
     return States(list(at), signal[order], value, first, last, np.array(many, np.int64).reshape(-1, 2), {k: np.unique(np.concatenate(u)) for k, u in there.items()})
 
 
-def judge(told: dict[str, np.ndarray], t: np.ndarray, there: np.ndarray, found: list[tuple[str, float, float]], neither: list[tuple[float, float]]) -> dict:
-    """``told``: the messages of every rule, among them "new", "values" (EXP-075), "today" and limits. Counted as in EXP-074 to EXP-076."""
+def judge(told: dict[str, np.ndarray], t: np.ndarray, there: np.ndarray, found: list[tuple[str, float, float]], neither: list[tuple[float, float]], base: str = "values") -> dict:
+    """``told``: the messages of every rule, among them "new", ``base`` (the best so far; here EXP-075), "today" and limits. Counted as in EXP-074
+    to EXP-076."""
     months, span = there[START:].sum() / DAY / jumps.MONTH, t[-1] - t[START]
     rules, hit, late = {}, {}, {}
     shifts = np.random.default_rng(whole.SEED).uniform(30 * 86400, span - 30 * 86400, 50)
@@ -201,19 +202,19 @@ def judge(told: dict[str, np.ndarray], t: np.ndarray, there: np.ndarray, found: 
     # the limit at the level that finds most without more wrong messages than the new rule: chosen on the test itself, in favour of the limit
     limits = [k for k in told if k.startswith("limit")]
     level = max((k for k in limits if rules[k]["wrong"] <= rules["new"]["wrong"]), key=lambda k: (rules[k]["found"], -rules[k]["wrong"]), default=limits[-1])
-    # the rule of EXP-075 with a larger allowance, chosen in the same way: is it the status signals, or only that more messages may be sent?
-    looser = max((k for k in told if k.startswith("values") and rules[k]["wrong"] <= rules["new"]["wrong"]), key=lambda k: (rules[k]["found"], -rules[k]["wrong"]), default="values")
+    # the best so far with a larger allowance, chosen in the same way: is it the new part, or only that more messages may be sent?
+    looser = max((k for k in told if k.startswith(base) and rules[k]["wrong"] <= rules["new"]["wrong"]), key=lambda k: (rules[k]["found"], -rules[k]["wrong"]), default=base)
     draw = np.random.default_rng(whole.SEED).integers(0, len(found), (whole.DRAWS, len(found)))
 
     def lead(other: str) -> list[float]:
         d = hit["new"] - hit[other]
         return [round(float(q), 3) for q in (d.mean(), *np.quantile(d[draw].mean(1), [0.025, 0.975]))]
 
-    ahead = {k: lead(k) for k in dict.fromkeys(("values", looser, "today", level))}
-    return {"troubles": len(found), "months": round(float(months), 1), "limit used": level, "values with as many wrong messages": looser, "rules": rules, "ahead of": ahead,
-            "each": {f"{pd.Timestamp(a, unit='s'):%Y-%m-%d %H:%M} {n}": {k: None if np.isnan(late[k][i]) else round(float(late[k][i]), 1) for k in ("new", "values", "appears", "missing", "today", level)} for i, (n, a, _) in enumerate(found)},
+    ahead = {k: lead(k) for k in dict.fromkeys((base, looser, "today", level))}
+    return {"troubles": len(found), "months": round(float(months), 1), "limit used": level, f"{base} with as many wrong messages": looser, "rules": rules, "ahead of": ahead,
+            "each": {f"{pd.Timestamp(a, unit='s'):%Y-%m-%d %H:%M} {n}": {k: None if np.isnan(late[k][i]) else round(float(late[k][i]), 1) for k in ("new", base, "appears", "missing", "today", level)} for i, (n, a, _) in enumerate(found)},
             "questions": {"1 usable": bool(rules["new"]["share"] >= 0.4 and rules["new"]["wrong a month"] <= 1.0),
-                          "2 better than the same alert without status signals": bool(ahead["values"][1] > 0 and rules["new"]["wrong a month"] <= 1.0),
+                          "2 better than the best so far": bool(ahead[base][1] > 0 and rules["new"]["wrong a month"] <= 1.0),
                           "3 better than a simple limit": bool(ahead[level][1] > 0)}}
 
 

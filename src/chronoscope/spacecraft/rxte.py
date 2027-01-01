@@ -201,8 +201,8 @@ def tables(raw: bytes) -> Iterator[Table]:
         p += (n + int(head.get("PCOUNT", 0)) + 2879) // 2880 * 2880
 
 
-def runs(b: np.ndarray, x: np.ndarray) -> list[list[tuple[int, int, int]] | None]:
-    """States of whole-number columns as (value, first, last quarter of an hour); None for a column with more than FEW values. ``b`` is sorted."""
+def runs(b: np.ndarray, x: np.ndarray, few: int = FEW) -> list[list[tuple[int, int, int]] | None]:
+    """States of whole-number columns as (value, first, last quarter of an hour); None for a column with more than ``few`` values. ``b`` is sorted."""
     u, at = np.unique(b, return_inverse=True)
     i = np.r_[0, np.flatnonzero(np.diff(b)) + 1]
     lo, hi = np.minimum.reduceat(x, i), np.maximum.reduceat(x, i)
@@ -213,9 +213,9 @@ def runs(b: np.ndarray, x: np.ndarray) -> list[list[tuple[int, int, int]] | None
             out.append([(int(lo[0, c]), int(u[0]), int(u[-1]))])
             continue
         values = np.unique(x[::STEP, c] if len(x) > 4000 else x[:, c])
-        if len(values) <= FEW and len(x) > 4000:
+        if len(values) <= few and len(x) > 4000:
             values = np.unique(x[:, c])
-        if len(values) > FEW:
+        if len(values) > few:
             out.append(None)
             continue
         r: list[tuple[int, int, int]] = []
@@ -329,24 +329,30 @@ def _values(path: Path) -> list[tuple[list[str], np.ndarray, np.ndarray]]:
         return [([f"{k[2:]}/{c}" for c in z["c:" + k[2:]].tolist()], z["u:" + k[2:]], z[k]) for k in z.files if k.startswith("v:")]
 
 
-def read(root: Path, workers: int = 3) -> tuple[pd.DataFrame, int]:
+def _columns(path: Path) -> list[str]:
+    with np.load(path) as z:
+        return [f"{k[2:]}/{c}" for k in z.files if k.startswith("c:") for c in z[k].tolist()]
+
+
+def read(root: Path) -> tuple[pd.DataFrame, int]:
+    return joined(files(root), ZERO, "1996-01-01", "2012-02-01")
+
+
+def joined(paths: list[Path], zero: float, *span: str, workers: int = 3) -> tuple[pd.DataFrame, int]:
     """The measured values of all observations as one table, as in EXP-074 to EXP-076."""
-    begin, end = (int((pd.Timestamp(q).timestamp() - ZERO) // 900) for q in ("1996-01-01", "2012-02-01"))
-    at: dict[str, int] = {}
-    v = np.zeros((3, 0, 0), np.float32)
+    begin, end = (int((pd.Timestamp(q).timestamp() - zero) // 900) for q in span)
     with ProcessPoolExecutor(workers) as pool:
-        for p in pool.map(_values, files(root), chunksize=64):
-            new = [k for names, _, _ in p for k in names if k not in at]
-            if new:
-                at |= {k: len(at) + i for i, k in enumerate(new)}
-                v = np.concatenate([v if v.size else np.zeros((3, end - begin, 0), np.float32), np.full((3, end - begin, len(new)), np.nan, np.float32)], 2)
+        chunk = min(64, 1 + len(paths) // 100)
+        at = {k: i for i, k in enumerate(dict.fromkeys(k for names in pool.map(_columns, paths, chunksize=chunk) for k in names))}
+        v = np.full((3, end - begin, len(at)), np.nan, np.float32)
+        for p in pool.map(_values, paths, chunksize=chunk):
             for names, u, m in p:
                 c = np.array([at[k] for k in names])
                 ok, there = (u >= begin) & (u < end), np.isfinite(m[0])
                 for i, q in enumerate(u.tolist()):
                     if ok[i]:  # two observations can share a quarter of an hour: the later one stays
                         v[:, q - begin, c[there[i]]] = m[:, i][:, there[i]]
-    index = pd.DatetimeIndex(pd.to_datetime(ZERO + 900.0 * np.arange(begin, end), unit="s"))
+    index = pd.DatetimeIndex(pd.to_datetime(zero + 900.0 * np.arange(begin, end), unit="s"))
     some = np.flatnonzero(np.isfinite(v[0]).any(1))
     v, index = v[:, some[0]:some[-1] + 1], index[some[0]:some[-1] + 1]
     return whole.prepare(v, list(at), index)

@@ -11,6 +11,89 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-078: A live alert that remembers earlier troubles, tested on INTEGRAL
+
+**Date:** 2026-12-31
+**Status:** COMPLETE: questions 1 and 2 FAIL, question 3 PASS. On 156 troubles of INTEGRAL the new alert found 112 (72%), the alert of EXP-077 21 (13%), but with 2.06 wrong messages a month where one was allowed. It is not in the product.
+Plan, code, list of troubles and pass marks were pushed (b4c5295) before any reading of the test was looked at or scored; run once.
+
+**Why:** on RXTE the status signals doubled what was found (EXP-077), and most wrong messages came from the measured values. In 12 of the 27 missed troubles an error flag was up, but it had been up on other days too, too often for an alert that knows nothing about the past troubles. Most of these were the same trouble coming back.
+
+**What is new** (`spacecraft/returning_flags.py`). A change is one state of one status signal that appears, or that is missing, as in EXP-077.
+1. *A memory of noted troubles.* From a week after the end of a trouble that the team has noted, every change seen during it counts as a sign of trouble. When the same change comes back, its weight is k / (k + n + 1): k noted troubles in which it was seen, n earlier days with it outside any trouble. A weight of one half or more sends a message by itself: the change was seen in more noted troubles than on other days.
+2. *Most of the allowance for status signals.* Messages allowed a month: 0.3 for the measured values (it was 1.0), 0.3 for states that appear (as before), 0.1 for states that are missing (0.2).
+
+Nothing else is learned, and every number is fixed.
+
+**Practice** (each mission gone through in order, as if live; troubles found, and wrong messages a month):
+
+| | Troubles | EXP-077 | Less allowance, no memory | Memory alone | New |
+|---|---|---|---|---|---|
+| RXTE | 44 | 17, 1.26 | 14, 0.64 | 18, 0.13 | 24, 0.73 |
+| NICER | 69 | 19, 0.64 | 19, 0.62 | 26, 0.13 | 35, 0.72 |
+| Suzaku | 76 | 27, 0.94 | 18, 0.47 | 37, 0.43 | 44, 0.85 |
+
+More than half are found on each, with less than one wrong message a month. All three were used before and about 60 variants were tried on them, so the numbers are optimistic. A check that the memory does not see the answer: with the notes moved to other times, the memory alone finds none, once 2 and once 1 of them. Tried and left out: a weight that sets its own level from past wrong messages (as good, not better), one third as the level (more found, up to 1.3 wrong a month), only states that appear.
+
+**The comparison is not even, on purpose:** the new alert uses the team's notes from a week after each trouble, the others do not. It can only be used by a team that notes its troubles.
+
+**Test data, new to this project:** INTEGRAL, ESA's gamma-ray satellite, July 2003 to October 2009. Housekeeping of its pointings, and of times without a plan, in NASA's public archive (revolutions 85 to 855): spacecraft, spectrometer, imager, both X-ray monitors, optical camera and modes, all columns, shortened to 15 minutes. Slews of a few minutes are left out. No science is done, and mostly nothing is archived, while it passes the radiation belts every three days. For the reader one revolution of 2012 was opened, outside the test; of the test period, only names of files and columns.
+
+**Troubles:** the control centre's weekly mission reports (numbers 36 to 368) and their numbered problem reports; the lists are in the code (`spacecraft/integral.py`):
+- 160 times something on board stopped, went wrong or changed by itself: 71 resets of the radiation monitor alone, broken-down high voltages and latched-up detector modules of the imager, X-ray monitors whose program was not loaded after an eclipse, computer resets, battery regulators and power lines that switched by themselves, two safe modes.
+- Neither right nor wrong: problem reports without a time that could be found, and reports about programs, packets and commands with nothing wrong on board.
+- Everything else counts as wrong, also values out of limits for which the team noted "no action".
+
+The first 67 days are the history. A trouble without a reading at its time is left out for every rule.
+
+**Compared with** the alert of EXP-077 unchanged, the best so far; the same with more messages allowed, chosen on the test itself so that it has no more wrong messages than the new alert; today's alert; and a limit in standard deviations chosen in the same way. Counted as in EXP-074 to EXP-077.
+
+**Questions, run once:**
+1. *Usable:* at least 40% of the troubles found, with at most one wrong message a month.
+2. *Better than the best so far:* more troubles found than the alert of EXP-077, with a 95% interval above zero, and at most one wrong message a month.
+3. *Better than a simple limit:* the same, against the limit above.
+
+**One trouble is nearly half of the list**, and an alert that knows only that one would pass. So all is counted a second time without the 71 resets of the radiation monitor (they are then neither right nor wrong). Only if all three questions pass both times does it become a proposal for the product.
+
+**Result** (run once; 5,837 whole-number signals and 1,279 measured values, 30 August 2003 to 16 October 2009, 67 months of data; 156 of the 160 troubles have readings):
+
+| | Found, of 156 | Within an hour | Wrong a month | Found by chance | Found without the monitor resets, of 88 |
+|---|---|---|---|---|---|
+| New: with a memory of troubles | **112 (72%)** | 89 | **2.06** | 11% | 45 (51%) |
+| Part of it: the memory alone | 106 (68%) | 86 | 1.43 | 9% | 39 (44%) |
+| Part of it: all but the memory | 18 (12%) | 7 | 0.67 | 2.6% | 17 (19%) |
+| The best so far (EXP-077) | 21 (13%) | 10 | 1.01 | 4.0% | 20 (23%) |
+| The same, twice as many messages allowed | 29 (19%) | 12 | 1.85 | 6.8% | 27 (31%) |
+| Today's alert | 55 (35%) | 15 | 9.36 | 26% | 42 (48%) |
+| Simple limit, 100 standard deviations | 14 (9%) | 6 | 0.91 | 3.3% | 13 (15%) |
+
+1. *Usable:* **FAIL.** 72% found, far above the 40% needed, but twice as many wrong messages as allowed. Without the monitor resets 51%, with the same wrong messages.
+2. *Better than the best so far:* **FAIL**, only because of the wrong messages. 91 troubles more, 58 percentage points (interval 50 to 66); without the monitor resets 28 points (18 to 39).
+3. *Better than a simple limit:* **PASS.** 63 points more (54 to 71); without the monitor resets 36 (25 to 48).
+
+Against the alert of EXP-077 with more messages allowed the lead stays 53 points (44 to 62), without the resets 20 (10 to 31). So the gain comes from the memory, not from sending more.
+
+**Looked at afterwards, not planned:**
+
+| Kind of trouble | Number | New | EXP-077 | Today's alert |
+|---|---|---|---|---|
+| Reset of the radiation monitor | 72 | 70 | 2 | 15 |
+| Imager | 29 | 15 | 3 | 9 |
+| X-ray monitors | 14 | 9 | 3 | 8 |
+| Spectrometer | 13 | 3 | 4 | 7 |
+| All others | 28 | 15 | 9 | 16 |
+
+- *It works where the same trouble returns.* After the first few, nearly every reset of the radiation monitor is told within a quarter of an hour. Troubles that came once or twice (battery regulators, star tracker, most of the spectrometer) gain nothing.
+- *Most of the wrong messages are coincidences.* 60 of the 96 wrong messages of the memory rest on one or two signals. With about 6,000 status signals, a few do something rare during any trouble, by chance. Seen once in a trouble and on no other day was enough for a message. INTEGRAL has five times as many signals as RXTE and three times as many troubles a month as Suzaku or NICER, so there are more such coincidences than in practice.
+- *A few were not wrong.* At least three of the messages counted as wrong are restarts of the radiation monitor that the team made on purpose (28 April, 27 June and 29 August 2006). They were not in the list; the count stays as it was fixed.
+- *What would have helped.* If the memory sets its own level every week from its own wrong messages of the past year (0.2 a month allowed), the whole alert finds 97 (62%) with 0.98 wrong a month; on RXTE 24 with 0.84, NICER 34 with 0.83, Suzaku 39 with 0.68. This had been tried in practice and left out as no better. Chosen on the test itself, so it proves nothing. Without the monitor resets it finds 29 of 88 (33%), still below the mark.
+
+**What it means:** a team's own notes are the strongest sign found so far for a live alert: five times as many troubles found as by the best alert before, on a spacecraft never opened before. What fails is the number of wrong messages, and with fixed numbers it cannot be known beforehand for a new spacecraft. The alert knows what it has seen before; a trouble of a new kind it finds no better than the alert of EXP-077.
+
+**To beat:** 112 of 156 with 2.06 wrong messages a month (45 of 88 without the commonest trouble), and the mark of 40% with at most one, both with and without the commonest trouble, on a spacecraft not used yet. First to try: the memory sets its own level from its own wrong messages, and a single coincidence is no longer enough. INTEGRAL from 2003 to 2009 is used up for alerts.
+
+---
+
 ## EXP-077: A live alert that also listens to status signals, tested on RXTE
 
 **Date:** 2026-12-30
