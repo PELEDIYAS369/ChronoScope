@@ -14,7 +14,8 @@ Format: most recent experiments at the top. Number them sequentially
 ## EXP-079: A live alert that makes itself stricter, tested on Hubble
 
 **Date:** 2027-01-01
-**Status:** PLANNED. Rules, code, list of troubles and pass marks are pushed before any reading of the test is scored. Run once.
+**Status:** COMPLETE: all four questions FAIL. On Hubble the alert kept to 0.82 wrong messages a month, where the alert of EXP-078 sent 2.95, but it found only 39 of 476 troubles (8%). It is not in the product.
+Rules, code, list of troubles and pass marks were pushed (e493b22) before any reading of the test was scored; run once. After that and before the test one repair of the reader (3da3cae): signals without a value in a file are left out.
 
 **Why:** the alert of EXP-078 remembers the signals of earlier troubles. On INTEGRAL it found 112 of 156, but with 2.06 wrong messages a month where one was allowed. Nothing in it noticed that it was wrong too often, and 60 of its 96 wrong messages from the memory rested on one or two signals.
 
@@ -56,6 +57,32 @@ Everything else counts as wrong. The first 67 days are the history. A trouble wi
 4. *Stricter without losing much:* fewer wrong messages than the alert of EXP-078, and at least 80% of what it finds.
 
 Only if all four pass does it become a proposal for the product.
+
+**Result** (run once; 1,514 whole-number signals and 905 measured values, 20 September 2010 to 9 November 2015, 38 months with readings; 476 of the 481 troubles have readings):
+
+| | Found, of 476 | Within an hour | Wrong a month | Found by chance | Found without the guide stars, of 30 |
+|---|---|---|---|---|---|
+| New: stricter memory | **39 (8%)** | 33 | **0.82** | 1.7% | 5 (17%) |
+| Part of it: the memory alone | 33 (7%) | 30 | 0.26 | 1.0% | 3 (10%) |
+| Part of it: all but the memory | 11 (2%) | 5 | 0.58 | 0.8% | 3 (10%) |
+| EXP-078, without the strictness | 117 (25%) | 92 | 2.95 | 5.6% | 9 (30%) |
+| EXP-077 | 12 (3%) | 7 | 1.05 | 1.4% | 4 (13%) |
+| Today's alert | 135 (28%) | 30 | 26.2 | 26% | 19 (63%; by chance 59%) |
+| Simple limit, 200 standard deviations | 8 (2%) | 3 | 0.61 | 0.6% | 1 (3%) |
+
+1. *Usable:* **FAIL.** The wrong messages stay below one a month, but 8% are found where 40% were needed; 17% without the guide stars.
+2. *Better than the best quiet alert so far:* **FAIL.** With all troubles 5.7 percentage points more (interval 3.6 to 8.0); without the guide stars 3.3 points (-6.7 to 13.3), so not shown.
+3. *Better than a simple limit:* **FAIL**, narrowly. With all troubles 6.5 points more (4.2 to 9.0); without the guide stars 13 points (0 to 30), and zero does not count as above zero.
+4. *Stricter without losing much:* **FAIL.** 31 wrong messages instead of 112, but only 39 of 117 troubles kept (33%; 80% needed).
+
+**Looked at afterwards, not planned:**
+- *Most troubles hardly show in these readings.* In 183 of the 446 guide star troubles not one status signal changed in a way the alert listens to. The signals that tell such a trouble from an ordinary day (19, mostly "the exposure was interrupted" and "the target was not centred") reach 105 of the 446 (24%). There are readings only at exposures, so this is a weak place to look for a fault, and 40% was hardly within reach of a memory.
+- *The strictness works, but it is blunt.* After half a year the level rose from 0.6 to 0.75, and then stayed between 0.65 and 0.85. It is one level for all signals, so the good ones are silenced together with the bad ones: the memory sent 0.26 wrong messages a month where up to 0.6 were allowed, and found 33 where the fixed level found 112.
+- *Some wrong messages look like the same trouble, not noted.* At least five of the 31 come with an interrupted exposure or a target that was not centred, on days without a report. They count as wrong, as fixed before.
+
+**What it means:** an alert can hold itself to one wrong message a month on a spacecraft it has never seen, where the same alert with fixed numbers sent three. That part held on the new spacecraft as in practice. But it does so by staying silent, and it does not find enough. Practice had said 42% to 62%. How much can be found depends first on whether the troubles show in the readings at all.
+
+**To beat:** 39 of 476 with 0.82 wrong messages a month, 5 of 30 without the commonest trouble, and the mark of 40% with at most one, both times. First to try: a level for every signal by itself, so that a signal that proved right stays loud while the others go quiet; and a test on readings that run all day, not only at exposures. Hubble from 2010 to 2015 is used up for alerts.
 
 ---
 
