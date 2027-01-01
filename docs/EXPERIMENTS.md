@@ -11,6 +11,54 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-079: A live alert that makes itself stricter, tested on Hubble
+
+**Date:** 2027-01-01
+**Status:** PLANNED. Rules, code, list of troubles and pass marks are pushed before any reading of the test is scored. Run once.
+
+**Why:** the alert of EXP-078 remembers the signals of earlier troubles. On INTEGRAL it found 112 of 156, but with 2.06 wrong messages a month where one was allowed. Nothing in it noticed that it was wrong too often, and 60 of its 96 wrong messages from the memory rested on one or two signals.
+
+**What is new** (`spacecraft/strict_memory.py`). What a returning status change is worth, and the allowances of the other parts, stay as in EXP-078.
+1. *It sets its own level, every week.* The weight needed for a message is the lowest one with which the whole alert, all parts together, would have sent at most 0.85 wrong messages a month in the last three years. The memory may always send 0.1 a month and never more than 0.6. Only notes at least a week old are used. Until there are 60 days to look back on, the level is 0.6 (it was 0.5, fixed).
+2. *Few signals count less.* When only one or two signals say that a trouble is back, the weight counts 0.85 times.
+
+**Practice** (each spacecraft gone through in order, as if live; troubles found, in brackets those found without the commonest trouble, and wrong messages a month):
+
+| | Troubles | Without the memory | EXP-078 | New |
+|---|---|---|---|---|
+| RXTE | 44 | 14 (7), 0.64 | 24 (10), 0.73 | 22 (8), 0.72 |
+| NICER | 69 | 19 (19), 0.62 | 35 (34), 0.72 | 33 (32), 0.84 |
+| Suzaku | 76 | 18 (18), 0.47 | 44 (30), 0.85 | 42 (29), 0.90 |
+| INTEGRAL | 156 | 18 (16), 0.67 | 112 (39), 2.06 | 97 (23), 0.89 |
+
+Below one wrong message a month on all four. The price: a little less is found, and on INTEGRAL without the commonest trouble only 23 of 80 (29%), which would not have been enough for question 1. More than 100 variants were tried on these four, so the numbers are optimistic. Left out because not clearly better: other ways to add up the signals, a model learned from the other spacecraft, a trust for every table of signals, separate levels for few and many signals, a look back of one year, one controller for all parts.
+
+**Test data, new to this project:** the Hubble Space Telescope, 15 July 2010 to 10 November 2015. Two small files of every exposure in the public archive: the telemetry of the instrument at the exposure, and how steadily the telescope pointed (`spacecraft/hubble.py`). Judgements that the ground software itself writes into these files are left out. For the reader a few files were opened, without comparing them with the troubles.
+
+**Troubles:** the control team's daily reports (numbers 5189 to 7059), which list every anomaly with a number and a time; the lists are in the code:
+- 451 times a guide star was not found, was found late, or was lost; those within six hours count as one, each lasts one orbit;
+- 30 other troubles: instruments suspended or in safe mode, lock-ups, recorders, gyroscopes;
+- neither right nor wrong: 33 planned works and losses of data.
+
+Everything else counts as wrong. The first 67 days are the history. A trouble without a reading at its time is left out for every rule.
+
+**Known limits of this test, before it is run:**
+- nearly all troubles are of one kind, so the count without it rests on at most 30 and will be uncertain;
+- there are readings only when something is observed, and some of the 30 may not show in them;
+- a guide star that is not found shows in the pointing file of the same exposure. Finding it says that the alert recognises a trouble it was told about, not that it foresees one.
+
+**Compared with** the alert of EXP-077 (the best so far that kept to one wrong message a month on practice), the alert of EXP-078, the new one without its memory, today's alert, and a limit in standard deviations chosen on the test itself so that it has no more wrong messages than the new alert. Counted as in EXP-074 to EXP-078.
+
+**Questions, run once** (everything is counted twice, with and without the guide stars; without them, they are neither right nor wrong):
+1. *Usable:* at most one wrong message a month, and at least 40% of the troubles found, both times.
+2. *Better than the best quiet alert so far:* more found than by the alert of EXP-077, with a 95% interval above zero, both times, and at most one wrong message a month.
+3. *Better than a simple limit:* the same against the limit above, both times.
+4. *Stricter without losing much:* fewer wrong messages than the alert of EXP-078, and at least 80% of what it finds.
+
+Only if all four pass does it become a proposal for the product.
+
+---
+
 ## EXP-078: A live alert that remembers earlier troubles, tested on INTEGRAL
 
 **Date:** 2026-12-31
