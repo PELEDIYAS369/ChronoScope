@@ -1259,10 +1259,10 @@ By kind on the quiet day, right spacecraft first, ChronoScope and the vote: nois
 
 - **The wind decides.** Where the quantity itself moved little during the event, the right spacecraft comes first for 59%; where it moved most, for 38%. The test days were windier than the quiet practice day: a field of up to 18 nT on 29 December.
 - **The size decides.** Five usual distances are often less than what the wind does by itself in half an hour. With faults of 10 the channel is among the first three for 52%, with 20 for 60%. The vote has 65% and 74%.
-- **More history did not make up for it.** Practice had at most 2 days of past, the test 6 to 9, and the result is between the two practice days.
+- **More history did not make up for it.** Practice had at most 2 days of past, the test about 5 to 8. The channel result (43%) is between the two practice days (58% and 40%), the spacecraft result (49%) just below both (60% and 51%).
 - **The order of DEC-057 costs something here.** The version before it is ahead at every size: 47% against 43%, 60% against 52%, 71% against 60%. It finds 37 faults that the new order loses, and misses 22 that the new one finds. The obvious reason, that a healthy
   channel of the same quantity is blamed, holds for only 4 of the 37. The reason is not known.
-- **Today's `pilot rank` is level:** with DEC-060, DEC-061 and DEC-068 the same faults give 46% for the channel and 50% for the spacecraft, at size 10 57% and 57%, at size 20 64% and 68%. Those changes were made before or during the test days, without these data.
+- **Today's `pilot rank` is level:** with DEC-060, DEC-061 and DEC-068 the same faults give 46% for the channel and 50% for the spacecraft, at size 10 57% and 57%, at size 20 64% and 68%. Those changes were made without looking at the test days.
 - **The code of the test and `pilot rank` of that day** name the same first three channels in the same order for 95% of the faults, and the shares differ by less than one point.
 
 **When it works:** a noisy instrument, a calm wind, a large fault. **When it does not:** a slow drift or a small shift while the wind itself moves, and a stuck value, which only 2% of the time is among the first three.
