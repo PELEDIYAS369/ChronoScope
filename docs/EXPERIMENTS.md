@@ -11,6 +11,62 @@ Format: most recent experiments at the top. Number them sequentially
 
 ---
 
+## EXP-080: A team says which channels measure the same. Is the broken one easier to find?
+
+**Date:** 2027-01-02
+**Status:** PLANNED. Rules, code and pass marks are pushed before any of the test days happen. Run once, on or after 2027-01-05 06:00 UTC.
+
+**Why:** in EXP-061 one of three spacecraft was broken and ChronoScope had the broken channel among its first three for 43%. A simple vote of two against one had 52%, because it is told which channels measure the same thing. This gives ChronoScope the same knowledge.
+
+**What is new** (`spacecraft/same_thing.py`). The team writes down groups of channels that measure the same. Here these are seven groups of three: each quantity on SOLAR1, ACE and IMAP.
+1. *Four looks at every channel:* how far the mean of the event, and the mean of its second half, are from an equally long time just before; the mean itself, in case the start is marked too late; and how rough the channel is.
+2. *Compared within the group.* How much the three usually differ in each look is learned from all earlier stretches. What counts is how much less unusual the whole group would be without this one channel. What all three show is no fault. When the wind itself moves a lot, larger differences are allowed.
+3. *A repeated value:* a channel that sends one value for half the event or longer is compared with how long it did that before.
+4. *Order:* the largest of these, plus the score that `pilot rank` goes by today.
+
+**Data:** the recording of EXP-061, which goes on by itself. Used for practice: everything before 2027-01-01 06:00 UTC. Nothing after that has been looked at.
+
+**Test days:** 2027-01-02 06:00 to 2027-01-05 06:00 UTC. If all three spacecraft send at fewer than 40 of the drawn moments, the end moves by whole days until there are 40. If the recorder leaves a hole of more than 6 hours in which nobody sends, the end moves by as many whole days as are needed to make up for it.
+
+**Faults:** those of EXP-061, made by the same code. One channel is broken for 30 minutes: shifted, drifting, stuck at its last value or noisy, 5 times the usual distance between the spacecraft. 3 spacecraft, 7 quantities, 4 kinds, four times each: 336 faults at random moments (seed 80).
+
+**Compared with, on the same faults:** the order of `pilot rank` today, the order up to 0.2.0, the vote, both z-scores, and a new simple rule that knows as much: the vote counted from the time just before. Chance: 14% for the channel, 33% for the spacecraft.
+
+**Question 1, is it better than the best so far? Pass (all four):**
+1. the broken channel is among the first three for more than 52%;
+2. the right spacecraft comes first for more than 54%;
+3. channel: ahead of the vote and of today's order on the same faults, 95% intervals above zero (whole 6-hour blocks drawn);
+4. spacecraft: ahead of the order up to 0.2.0 and of today's order on the same faults, 95% intervals above zero.
+
+**Question 2, is it worth more than a simple rule? Pass:** the channel is among the first three more often than with the vote counted from the time just before, 95% interval above zero.
+
+**Counted, no pass mark:** faults of half the size, and a start that is marked 10 minutes late (a quarter of the faults each); real disagreements, as in EXP-061.
+
+**Practice** (252 faults each, channel among the first three / right spacecraft first):
+
+| | New | Today | Up to 0.2.0 | Vote | Vote since before | Largest z |
+|---|---|---|---|---|---|---|
+| 29 December to 1 January, the days of EXP-061 | 86% / 81% | 45% / 51% | 45% / 56% | 49% / 45% | 48% / 52% | 34% / 44% |
+| 27 to 29 December | 90% / 82% | 56% / 60% | 49% / 56% | 45% / 54% | 45% / 51% | 36% / 46% |
+| Half the size, both periods (63 each) | 68 and 75% | 33 and 46% | 38 and 48% | 52 and 65% | 54 and 51% | 17 and 25% |
+| Marked 10 minutes late, both periods (63 each) | 78 and 86% | 46 and 60% | 44 and 56% | 76 and 73% | 43 and 38% | 35 and 38% |
+
+By kind, channel among the first three: stuck 98 to 100%, shifted 87 to 92%, noisy 84 to 92%, drifting 73 to 79%. ACE 64 to 77%, IMAP 94 to 95%, SOLAR1 99 to 100%.
+
+**Said in advance:**
+- Practice figures often come out too high. The rule was chosen on these days, with about 20 variants; most of them lay within a few points of each other.
+- The faults are staged and start exactly at the marked time. Real ones are harder (EXP-058).
+- A large part of the gain on stuck values comes from a plain fact: real solar wind never shows the same digits for 15 minutes. An instrument that rounds strongly would gain less.
+- ACE is at another place and sees the wind some minutes later, so its faults are harder to tell from the wind.
+- On real disagreements the new order is **not** better in practice: the channel that stands alone is among the first three for 23 of 55, the vote has 35. Most of them are ACE's delay, which is ordinary for it. Nobody knows who was right there.
+- A group needs at least three channels. With two it can only say that they differ.
+
+**What follows:** it goes into the product, as a setting in which a team names such groups, only if both questions pass and its owner agrees. Otherwise nothing changes.
+
+**FREEZE RECORD, 2027-01-02:** `src/chronoscope/spacecraft/same_thing.py` and `spacecraft/solar_wind.py`; the command is `python -m src.chronoscope.spacecraft.same_thing --feed feed.csv --since 2027-01-02T06:00 --until 2027-01-05T06:00 --json exp080.json`.
+
+---
+
 ## EXP-079: A live alert that makes itself stricter, tested on Hubble
 
 **Date:** 2027-01-01
