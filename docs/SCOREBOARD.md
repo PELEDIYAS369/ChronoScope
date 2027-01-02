@@ -2,7 +2,7 @@
 
 One row per job that ChronoScope does. Every new version is compared with the best result here before it goes in. The numbers come from [EXPERIMENTS.md](EXPERIMENTS.md), failures included.
 
-**Last updated:** 2027-01-01, up to EXP-079 (EXP-061: running).
+**Last updated:** 2027-01-02, up to EXP-079.
 
 | Job | Best so far | The simple method next to it | The next version has to beat |
 |---|---|---|---|
@@ -15,6 +15,7 @@ One row per job that ChronoScope does. Every new version is compared with the be
 | Which system failed, when everything else reacts to it? (natural troubles of seconds to minutes) | **Passed.** The system in the first three for 64% of 198 troubles of real drones, first for 40%, EXP-059. Mechanical 88%, GPS 67%, altitude 55%, external position 45% | version before 52%, z-score of the mean 41%, largest z-score 36%, BARO 28%; chance 41% | 64% on another machine, with GPS not below 80% of 40 (level after the repair of EXP-060, used data) |
 | Which sensor failed? (simulated drone, six sensors, 30 seconds) | **Passed.** 80% of 60 in the first three, first for 63%, EXP-060. Remote control 0 of 10 | version before 25%, z-score of the mean 55%, largest z-score 17%; chance 23% | 80% on real flights |
 | Which sensor is wrong, when others measure nearly the same? (faults put into real sensors, 2 hours) | **Passed.** 73% of 776 in the first three, first for 59%, EXP-062. Drifting 74%, stuck 37% | version before 70%, largest z-score 25%, BARO 12%, z-score of the mean 10% | 73%, then the same on real sensor failures |
+| Which of three spacecraft is wrong, when they measure the same solar wind? (faults put into new live data, 30 minutes, 21 channels) | **Failed.** 43% of 336 channels in the first three, right spacecraft first for 49%, EXP-061; 64% were needed. Noisy 86%, drifting 37%. Version up to 0.2.0: 47% and 54% | vote of two against one 52% and 49%, largest z-score 39% and 48%, z-score of the mean 22% and 40%, chance 14% and 33% | 52% and 54% on solar wind recorded after 1 January 2027 |
 | Which sensor is stuck at one value? (freezes put into real river sensors, 2 hours, about 35 sensors) | **Passed.** 75% of 175 in the first three, first for 64%, EXP-063. pH 7% | version before 17%, z-score of the mean 8%, largest z-score 6%, BARO 0% | 75%, and real standstills: only 4 so far |
 | Which sensor failed, when nobody staged it? (technicians' marks, about 35 sensors) | **Failed.** 57% of 201 in the first three, first for 40%, EXP-063; 64% were needed. Failures that show a jump 86%, others 34% | BARO 48% (turbidity spikes 93%), largest z-score 38%, z-score of the mean 31%, chance 9% | 64%, and clearly more than BARO |
 | The same, written down by the people who run the sensors (three lakes, about 58 sensors) | **Passed.** 66% of 50 in the first three with a new score that is not used; 64% as it is, first for 50%, EXP-064. Troubles up to 2 hours 82%, longer ones 29% | largest z-score 48%, z-score of the mean 36%, BARO 26%, chance 7% | 64% on another site (the 29% come from the order for short events on the first two hours; see the next row) |
@@ -56,6 +57,7 @@ One row per job that ChronoScope does. Every new version is compared with the be
 | the history holds many stretches as long as the event | the history is hours or days | a rarity cannot be larger than the past allows: about 1,950 stretches are needed for the 3.29 level. The order can still be right, EXP-047 |
 | a channel has moved a little before | it never left its usual range in a short history | the size of a step was then divided by almost nothing, so the unit decided: bytes came before seconds. Repaired, EXP-054 |
 | other channels measure nearly the same | the sensor is alone | a value inside the usual range is only wrong compared with something: 86% for 38 lamp temperatures, 62% for tanks and pipes, EXP-062 |
+| what is measured is calm | what is measured moves a lot by itself | a fault smaller than the natural change is lost in it: right spacecraft first for 59% in calm solar wind, 38% in moving wind, EXP-061 |
 | a sensor that normally moves stands still | a sensor that often rests | standing still is only rare where it is rare: water level 97%, pH with rounded values 7%, EXP-063 |
 | the trouble is short and marked as such | it lasts for days and only its first two hours are looked at | fouling and spikes come and go; the first hours may hold nothing: 82% against 29% of real failures in lakes, EXP-064 |
 | the failure makes the sensor jump | the value is a little wrong | small errors are lost among 35 healthy sensors: 86% against 34% of real failures, EXP-063 |
