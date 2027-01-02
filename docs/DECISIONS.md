@@ -6,6 +6,21 @@ Format: most recent decisions at the top.
 
 ---
 
+## DEC-079: The live alert that makes itself stricter stays out of the product
+
+**Date:** 2027-01-01
+**Status:** Accepted with the merge of its pull request
+
+**Decision:** `channels.unusual` keeps the rule of DEC-051. The alert of EXP-079 (the memory of EXP-078, which sets its own level every week) is research code only.
+
+**Why:** on the Hubble Space Telescope, not used before, it kept to 0.82 wrong messages a month, where the same memory with a fixed level sent 2.95. But it found only 39 of 476 troubles (8%), and 5 of the 30 that are not about guide stars. At least 40% was the mark, both times.
+
+**Rejected:** a lower mark because most of Hubble's troubles hardly show in the public readings. That was seen afterwards; the marks were fixed before.
+
+**Consequences:** live alerts are still not validated. Kept for the next try: the alert watches its own wrong messages. To change: one level for all signals silences the good ones too, so every signal should get its own. The next test needs readings that run all day, and a check before the test that the troubles can show in them at all.
+
+---
+
 ## DEC-078: The live alert that remembers earlier troubles stays out of the product, the memory is kept for the next try
 
 **Date:** 2027-01-01

@@ -48,7 +48,7 @@ that test was set up so it could fail, what else was tested, and what did fail.
 | A live alarm when several channels jump together: EIRSAT-1 (EXP-049), then 11 years of ESA Mission 1 (EXP-050) | 5 of 7 real faults, but 3.7 alarms a week in flight; then 3 false alarms in 11 years, but 12 of 79 anomalies | Fail, fail |
 | Automatic alert for a frozen channel: ESA Mission 2, then a metro compressor (EXP-043) | 4 of 13 incidents matched an ESA label, half were needed; 41% of invented freezes announced | Fail, fail |
 | A live alert learned from technicians' marks, on a river (EXP-073) | 11.0% of 1,114 troubles, today's alert 4.2%, a simple limit 6.6% with fewer wrong messages | Fail on one of three marks |
-| Live alerts for a whole spacecraft: TESS and K2 (EXP-074), Suzaku (EXP-075), NICER (EXP-076), RXTE (EXP-077), INTEGRAL (EXP-078) | 8 of 35, 21 of 76, 15 of 69, 17 of 44 and 112 of 156 troubles found; 40% with at most one wrong message a month was needed | Fail, all five; the last one sent 2.06 wrong messages a month |
+| Live alerts for a whole spacecraft: TESS and K2 (EXP-074), Suzaku (EXP-075), NICER (EXP-076), RXTE (EXP-077), INTEGRAL (EXP-078), Hubble (EXP-079) | 8 of 35, 21 of 76, 15 of 69, 17 of 44, 112 of 156 and 39 of 476 troubles found; 40% with at most one wrong message a month was needed | Fail, all six; INTEGRAL with 2.06 wrong messages a month, Hubble with 0.82 but too few found |
 | Do geomagnetic storms make CubeSats reset more? 8 CubeSats (EXP-011) | Rate ratio 0.96 (95% CI 0.83 to 1.11) | No detectable effect |
 | Which channel moved first, as a guide to the affected one (EXP-008, EXP-010) | No better than chance | Fail |
 
@@ -222,7 +222,7 @@ counted.
 ## What this does not show
 
 - **The cause of any anomaly.** ESA's labels say which channels look wrong, not why.
-- **Detection you can rely on in a live stream** (EXP-015, EXP-025, EXP-031 to EXP-039, EXP-049, EXP-050, EXP-073 to EXP-078).
+- **Detection you can rely on in a live stream** (EXP-015, EXP-025, EXP-031 to EXP-039, EXP-049, EXP-050, EXP-073 to EXP-079).
 - **Results on any team's own data.** No satellite team has run ChronoScope on its own archive yet.
 - **Breadth.** Most of the evidence comes from one mission. Mission 2 adds 6 anomalies, and Mission 3 is a tie.
 
@@ -255,7 +255,7 @@ for companies ([LICENSE](https://github.com/PELEDIYAS369/ChronoScope/blob/main/L
 
 - Every number above, with its plan, freeze record and counts:
   [docs/EXPERIMENTS.md](https://github.com/PELEDIYAS369/ChronoScope/blob/main/docs/EXPERIMENTS.md)
-  (EXP-008 to EXP-078).
+  (EXP-008 to EXP-079).
 - The frozen ranking method:
   [src/chronoscope/spacecraft/root_channel.py](https://github.com/PELEDIYAS369/ChronoScope/blob/main/src/chronoscope/spacecraft/root_channel.py).
 - The pilot-kit run on real ESA data, in GitHub Actions:
